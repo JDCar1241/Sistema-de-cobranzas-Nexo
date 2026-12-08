@@ -639,3 +639,21 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .opcion-direccion { border-color: var(--pri-300); }
 .opcion-direccion .opcion-ic { background: var(--pri-900); color: var(--pri-200); }
 .persona-txt { display: flex; flex-direction: column; line-height: 1.25; }
+
+/* ---------- aviso: servidor despertando ---------- */
+.aviso-servidor {
+  position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: .85rem; max-width: calc(100% - 2rem);
+  background: var(--pri-900); color: #fff; border-radius: 14px; padding: .85rem 1.15rem;
+  box-shadow: 0 12px 32px rgba(6, 20, 27, .35); animation: aviso-entra .2s ease-out;
+}
+.aviso-servidor strong { display: block; }
+.aviso-servidor-sub { display: block; font-size: .85rem; color: var(--pri-300); }
+.aviso-servidor-giro {
+  width: 22px; height: 22px; flex: none; border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, .2); border-top-color: var(--pri-200);
+  animation: giro .8s linear infinite;
+}
+@keyframes giro { to { transform: rotate(360deg); } }
+@keyframes aviso-entra { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media print { .aviso-servidor { display: none; } }

@@ -160,12 +160,14 @@ export default function Usuarios() {
                   <div>
                     <h3>{g.nombre}</h3>
                     <span className="suave chico">
-                      {g.sub ? `${g.sub} · ` : ''}{act.length} {act.length === 1 ? 'activo' : 'activos'}
+                      {g.sub ? `${g.sub} · ` : ''}{cargando ? '…' : `${act.length} ${act.length === 1 ? 'activo' : 'activos'}`}
                     </span>
                   </div>
                 </header>
 
-                {act.length ? (
+                {cargando ? (
+                  <p className="suave chico sede-vacia">Cargando…</p>
+                ) : act.length ? (
                   <div className="avatares" aria-label={`Equipo de ${g.nombre}`}>
                     {act.slice(0, MAX_AVATARES).map((u) => (
                       <span key={u.id} className={`avatar ${tonoAvatar(u.nombre)}`} title={`${u.nombre} · ${ETIQUETA_ROL[u.rol]}`}>
@@ -182,7 +184,7 @@ export default function Usuarios() {
 
                 <div className="chips">
                   {porRol.map(([r, n]) => <span key={r} className="chip">{ETIQUETA_ROL[r]} · {n}</span>)}
-                  {!g.alerta && g.clave !== DIRECCION && !porRol.some(([r]) => r === 'cobranzas') && (
+                  {!cargando && !g.alerta && g.clave !== DIRECCION && !porRol.some(([r]) => r === 'cobranzas') && (
                     <span className="chip chip-aviso">Sin cobranzas</span>
                   )}
                 </div>

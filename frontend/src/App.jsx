@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import PrivateRoute from './components/PrivateRoute.jsx';
 import Layout from './components/Layout.jsx';
+import AvisoServidor from './components/AvisoServidor.jsx';
 import Login from './pages/Login.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Pronto from './pages/Pronto.jsx';
@@ -41,6 +42,8 @@ const VEN_PAGOS = ['administrador', 'cobranzas', 'gerente'];
 
 export default function App() {
   return (
+    <>
+    <AvisoServidor />
     <Routes>
       <Route path="/login" element={<Login />} />
 
@@ -70,5 +73,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

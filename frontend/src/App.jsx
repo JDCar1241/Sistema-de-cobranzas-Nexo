@@ -20,6 +20,7 @@ import Usuarios from './pages/Usuarios.jsx';
 import UsuarioNuevo from './pages/UsuarioNuevo.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Contrato from './pages/Contrato.jsx';
+import PagoResultado from './pages/PagoResultado.jsx';
 import { RUTAS } from './config/rutas.js';
 
 // Pantallas ya construidas. Las que falten siguen como "Pronto".
@@ -46,6 +47,7 @@ export default function App() {
     <AvisoServidor />
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/pago/resultado" element={<PagoResultado />} />
 
       <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
         <Route index element={<Inicio />} />

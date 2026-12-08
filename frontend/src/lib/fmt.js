@@ -23,7 +23,14 @@ export const tasa30Dias = (tcea) => (Math.pow(1 + Number(tcea) / 100, 30 / 360) 
 
 export const pct = (n) => `${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })} %`;
 
-export const METODO = { tarjeta: 'Tarjeta', yape: 'Yape', efectivo: 'Efectivo' };
+export const METODO = { tarjeta: 'Tarjeta', yape: 'Yape', efectivo: 'Efectivo', mercado_pago: 'Mercado Pago' };
+
+// Número para wa.me: los celulares peruanos de 9 dígitos llevan el 51 delante
+export function numeroWhatsapp(tel) {
+  const d = String(tel || '').replace(/\D/g, '');
+  if (d.length < 9) return null;
+  return d.length === 9 ? '51' + d : d;
+}
 
 export function descargarCsv(nombre, cabecera, filas) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;

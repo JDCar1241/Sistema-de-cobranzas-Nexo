@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, fechaHora } from '../lib/fmt';
+import { soles, fecha, fechaHora, numeroWhatsapp } from '../lib/fmt';
 import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
+import LinkDePago from '../components/LinkDePago.jsx';
 
 const MEDIOS = [
   ['whatsapp', 'WhatsApp'], ['llamada', 'Llamada'], ['sms', 'SMS'],
@@ -11,9 +12,8 @@ const MEDIOS = [
 ];
 
 function enlaceWhatsapp(tel) {
-  const d = String(tel || '').replace(/\D/g, '');
-  if (d.length < 9) return null;
-  return `https://wa.me/${d.length === 9 ? '51' + d : d}`;
+  const n = numeroWhatsapp(tel);
+  return n ? `https://wa.me/${n}` : null;
 }
 
 export default function Cobranza() {
@@ -25,6 +25,7 @@ export default function Cobranza() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [abierto, setAbierto] = useState(null);       // prestamo_id con formulario abierto
+  const [conLink, setConLink] = useState(null);       // prestamo_id con link de pago abierto
   const [medio, setMedio] = useState('whatsapp');
   const [comentario, setComentario] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -42,7 +43,13 @@ export default function Cobranza() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  function abrirLink(f) {
+    setConLink(conLink === f.prestamo_id ? null : f.prestamo_id);
+    setAbierto(null);
+  }
+
   function abrir(f) {
+    setConLink(null);
     setAbierto(abierto === f.prestamo_id ? null : f.prestamo_id);
     setMedio('whatsapp'); setComentario(''); setErrorForm('');
   }
@@ -132,12 +139,23 @@ export default function Cobranza() {
                       {f.direccion && <div className="suave chico">{f.direccion}</div>}
                     </td>
                     <td>{f.ultima_notificacion ? fechaHora(f.ultima_notificacion) : <span className="suave">Nunca</span>}</td>
-                    <td>
+                    <td className="celda-acciones">
+                      <button className="btn btn-auto btn-chico" onClick={() => abrirLink(f)}>
+                        {conLink === f.prestamo_id ? 'Cerrar' : 'Link de pago'}
+                      </button>
                       <button className="btn btn-sec btn-auto btn-chico" onClick={() => abrir(f)}>
                         {abierto === f.prestamo_id ? 'Cerrar' : 'Registrar contacto'}
                       </button>
                     </td>
                   </tr>
+                  {conLink === f.prestamo_id && (
+                    <tr className="fila-form">
+                      <td colSpan="6">
+                        <LinkDePago prestamoId={f.prestamo_id} clienteId={f.cliente_id} telefono={f.telefono}
+                          onEnviado={cargar} />
+                      </td>
+                    </tr>
+                  )}
                   {abierto === f.prestamo_id && (
                     <tr className="fila-form">
                       <td colSpan="6">

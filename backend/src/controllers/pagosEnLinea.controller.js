@@ -1,0 +1,198 @@
+import { supabase } from '../config/supabase.js';
+import { asyncH, HttpError } from '../utils/HttpError.js';
+import {
+  pasarelaActiva, crearPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
+} from '../services/mercadoPago.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VEN_TODAS = ['administrador', 'gerente'];
+const DIAS_VIGENCIA = 7;
+const soles = (n) => `S/ ${Number(n).toFixed(2)}`;
+
+// req.user no trae la sede: se lee del perfil
+async function sedeDelUsuario(id) {
+  const { data, error } = await supabase.from('perfiles').select('sede').eq('id', id).maybeSingle();
+  if (error) throw new HttpError(500, 'No se pudo verificar la sede del usuario');
+  return data?.sede ?? null;
+}
+
+async function exigirSede(user, sedeCliente) {
+  if (VEN_TODAS.includes(user.rol)) return;
+  const sede = await sedeDelUsuario(user.id);
+  if (!sede || sede !== sedeCliente) throw new HttpError(403, 'El préstamo no pertenece a tu sede');
+}
+
+// Aplica en Nexo un pago de Mercado Pago (idempotente: el mismo id se aplica una vez)
+async function aplicarPago(pago) {
+  if (!pago) return 'no_existe';
+  if (pago.status !== 'approved') return pago.status ?? 'desconocido';
+  if (pago.currency_id !== 'PEN') {
+    console.error(`[mercadopago] Pago ${pago.id} en ${pago.currency_id}: no se aplica`);
+    return 'moneda_invalida';
+  }
+  const enlace = pago.external_reference;
+  if (!UUID.test(enlace ?? '')) return 'sin_enlace';   // no lo generó Nexo
+
+  const { data, error } = await supabase.rpc('registrar_pago_en_linea', {
+    p_enlace_id: enlace,
+    p_mp_payment_id: String(pago.id),
+    p_importe: pago.transaction_amount,
+  });
+  if (error) {
+    if (/no existe/.test(error.message ?? '')) return 'sin_enlace';
+    console.error('[mercadopago] No se pudo registrar el pago', pago.id, error.message);
+    throw new HttpError(500, 'No se pudo registrar el pago');
+  }
+  return data;   // 'registrado' | 'ya_registrado' | 'revisar'
+}
+
+const formatoEnlace = (e, p) => ({
+  id: e.id,
+  url: e.url,
+  importe: Number(e.importe),
+  estado: e.estado,
+  vence_at: e.vence_at,
+  cuota_numero: p.cuota_numero,
+  prestamo_codigo: p.codigo,
+  cliente: p.cliente?.nombre_mostrar ?? '',
+  telefono: p.cliente?.telefono ?? null,
+});
+
+// POST /api/pagos-en-linea/enlaces  { prestamo_id }
+export const crearEnlace = asyncH(async (req, res) => {
+  if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
+  const prestamoId = req.body?.prestamo_id;
+  if (!UUID.test(prestamoId ?? '')) throw new HttpError(400, 'Préstamo inválido');
+
+  const { data: p, error } = await supabase
+    .from('prestamos')
+    .select('id, codigo, estado, saldo_pendiente, cliente:clientes(nombre_mostrar, telefono, correo, sede)')
+    .eq('id', prestamoId).maybeSingle();
+  if (error) throw new HttpError(500, 'No se pudo leer el préstamo');
+  if (!p) throw new HttpError(404, 'El préstamo no existe');
+  await exigirSede(req.user, p.cliente?.sede);
+  if (p.estado === 'cancelado') throw new HttpError(400, 'El préstamo ya está cancelado');
+
+  const { data: cuota, error: e2 } = await supabase
+    .from('cuotas').select('id, numero, saldo, fecha_vencimiento')
+    .eq('prestamo_id', p.id).gt('saldo', 0).order('numero').limit(1).maybeSingle();
+  if (e2) throw new HttpError(500, 'No se pudo leer el cronograma');
+  if (!cuota) throw new HttpError(400, 'El préstamo no tiene cuotas pendientes');
+  const datos = { ...p, cuota_numero: cuota.numero };
+
+  // Si ya hay un link vigente para esa misma cuota y monto, se reutiliza
+  const mañana = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  const { data: previo } = await supabase
+    .from('enlaces_pago').select('*')
+    .eq('cuota_id', cuota.id).eq('estado', 'pendiente').eq('importe', cuota.saldo)
+    .not('url', 'is', null).gt('vence_at', mañana)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (previo) return res.json({ ...formatoEnlace(previo, datos), reutilizado: true });
+
+  const venceAt = new Date(Date.now() + DIAS_VIGENCIA * 24 * 3600 * 1000);
+  const { data: enlace, error: e3 } = await supabase
+    .from('enlaces_pago')
+    .insert({
+      prestamo_id: p.id, cuota_id: cuota.id, importe: cuota.saldo,
+      vence_at: venceAt.toISOString(), creado_por: req.user.id,
+    })
+    .select('*').single();
+  if (e3) throw new HttpError(500, 'No se pudo crear el link de pago');
+
+  let pref;
+  try {
+    pref = await crearPreferencia({
+      enlaceId: enlace.id,
+      importe: cuota.saldo,
+      titulo: `Cuota ${cuota.numero} · Préstamo ${p.codigo}`,
+      descripcion: `Pago de ${soles(cuota.saldo)} de ${p.cliente?.nombre_mostrar ?? 'cliente'}`,
+      correo: p.cliente?.correo,
+      venceAt,
+    });
+  } catch (err) {
+    await supabase.from('enlaces_pago').delete().eq('id', enlace.id);
+    throw err;
+  }
+
+  const { data: listo, error: e4 } = await supabase
+    .from('enlaces_pago').update({ url: pref.url, mp_preference_id: pref.id })
+    .eq('id', enlace.id).select('*').single();
+  if (e4) throw new HttpError(500, 'No se pudo guardar el link de pago');
+
+  res.status(201).json(formatoEnlace(listo, datos));
+});
+
+// POST /api/pagos-en-linea/enlaces/:id/verificar
+// Por si el aviso de Mercado Pago no llegó (p. ej. el servidor estaba dormido)
+export const verificarEnlace = asyncH(async (req, res) => {
+  if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
+  const { id } = req.params;
+  if (!UUID.test(id)) throw new HttpError(400, 'Link inválido');
+
+  const { data: e, error } = await supabase
+    .from('enlaces_pago').select('id, prestamo:prestamos(cliente:clientes(sede))')
+    .eq('id', id).maybeSingle();
+  if (error) throw new HttpError(500, 'No se pudo leer el link de pago');
+  if (!e) throw new HttpError(404, 'El link de pago no existe');
+  await exigirSede(req.user, e.prestamo?.cliente?.sede);
+
+  const pagos = await buscarPagosAprobados(id);
+  const resultados = [];
+  for (const pago of pagos) resultados.push(await aplicarPago(pago));
+
+  const { data: fin } = await supabase.from('enlaces_pago').select('estado').eq('id', id).single();
+  res.json({
+    estado: fin?.estado ?? 'pendiente',
+    pagos_encontrados: pagos.length,
+    nuevos: resultados.filter((r) => r === 'registrado').length,
+  });
+});
+
+// POST /api/pagos-en-linea/webhook   (lo llama Mercado Pago, sin sesión)
+export const webhook = asyncH(async (req, res) => {
+  const q = req.query ?? {};
+  const tipo = q.type ?? req.body?.type ?? q.topic;
+  const dataId = q['data.id'] ?? req.body?.data?.id ?? (q.topic === 'payment' ? q.id : undefined);
+
+  if (tipo !== 'payment' || !dataId) return res.json({ ok: true, ignorado: true });
+  if (!/^\d+$/.test(String(dataId))) return res.json({ ok: true, ignorado: true });
+
+  const firma = firmaValida({
+    firma: req.get('x-signature'),
+    requestId: req.get('x-request-id'),
+    dataId: q['data.id'] ?? String(dataId),
+  });
+  if (firma === false) throw new HttpError(401, 'Firma inválida');
+  if (!pasarelaActiva()) return res.json({ ok: true, ignorado: true });
+
+  // No se confía en el aviso: se consulta el pago directamente a Mercado Pago
+  const resultado = await aplicarPago(await obtenerPago(dataId));
+  res.json({ ok: true, resultado });
+});
+
+const ESTADOS = {
+  approved: 'aprobado', authorized: 'pendiente', pending: 'pendiente', in_process: 'pendiente',
+  in_mediation: 'pendiente', rejected: 'rechazado', cancelled: 'rechazado',
+  refunded: 'devuelto', charged_back: 'devuelto',
+};
+
+// GET /api/pagos-en-linea/estado/:paymentId  (página pública que ve el cliente al volver)
+export const estadoPago = asyncH(async (req, res) => {
+  const { paymentId } = req.params;
+  if (!/^\d{1,20}$/.test(paymentId)) throw new HttpError(400, 'Pago inválido');
+  if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
+
+  const pago = await obtenerPago(paymentId);
+  if (!pago) throw new HttpError(404, 'No encontramos ese pago');
+  const resultado = await aplicarPago(pago);   // por si el aviso aún no llegó
+
+  res.json({
+    estado: ESTADOS[pago.status] ?? 'pendiente',
+    importe: pago.transaction_amount ?? null,
+    fecha: pago.date_approved ?? pago.date_created ?? null,
+    revisar: resultado === 'revisar',
+  });
+});
+
+// GET /api/pagos-en-linea/config  ¿Está activa la pasarela?
+export const config = (_req, res) => res.json({ activa: pasarelaActiva() });

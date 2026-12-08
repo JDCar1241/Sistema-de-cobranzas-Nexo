@@ -3,6 +3,7 @@ import cors from 'cors';
 import { env } from './config/env.js';
 import documentos from './routes/documentos.routes.js';
 import usuarios from './routes/usuarios.routes.js';
+import pagosEnLinea from './routes/pagosEnLinea.routes.js';
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.use(express.json({ limit: '100kb' }));
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 app.use('/api/documentos', documentos);
 app.use('/api/usuarios', usuarios);
+app.use('/api/pagos-en-linea', pagosEnLinea);
 
 app.use((_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

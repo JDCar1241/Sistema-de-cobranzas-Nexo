@@ -4,8 +4,17 @@ import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaHora, hoyLima, METODO } from '../lib/fmt';
+import { api } from '../lib/api';
+import LinkDePago from '../components/LinkDePago.jsx';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
+
+function estadoEnlace(e) {
+  if (e.estado === 'pagado') return ['badge-vigente', 'Pagado'];
+  if (e.estado === 'revisar') return ['badge-vencido', 'Revisar'];
+  if (new Date(e.vence_at) < new Date()) return ['badge-cancelado', 'Vencido'];
+  return ['badge-pendiente', 'Esperando pago'];
+}
 
 export default function PrestamoDetalle() {
   const { id } = useParams();
@@ -16,12 +25,18 @@ export default function PrestamoDetalle() {
   const [pagos, setPagos] = useState([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [enlaces, setEnlaces] = useState([]);
+  const [verLink, setVerLink] = useState(false);
+  const [verificando, setVerificando] = useState(null);
+  const [avisoEnlace, setAvisoEnlace] = useState(null);
+  const [version, setVersion] = useState(0);          // se sube para volver a leer todo
+  const recargar = () => setVersion((v) => v + 1);
 
   const verPagos = VEN_PAGOS.includes(rol);
 
   useEffect(() => {
     (async () => {
-      setCargando(true);
+      if (version === 0) setCargando(true);
       const { data, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (e) { setError('No se encontró el préstamo.'); setCargando(false); return; }
       setP(data);
@@ -29,7 +44,7 @@ export default function PrestamoDetalle() {
       setCuotas(cs || []);
       setCargando(false);
     })();
-  }, [id]);
+  }, [id, version]);
 
   useEffect(() => {
     if (!verPagos) return;
@@ -37,7 +52,28 @@ export default function PrestamoDetalle() {
       .select('id, codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, cuotas(numero)')
       .eq('prestamo_id', id).order('created_at', { ascending: false })
       .then(({ data }) => setPagos(data || []));
-  }, [id, verPagos]);
+    // Si aún no existe la tabla (06_pagos_en_linea.sql) simplemente no se muestran
+    supabase.from('enlaces_pago')
+      .select('id, importe, estado, url, vence_at, created_at, cuotas(numero), pagos_mercado_pago(mp_payment_id, importe, estado, nota)')
+      .eq('prestamo_id', id).order('created_at', { ascending: false })
+      .then(({ data }) => setEnlaces(data || []));
+  }, [id, verPagos, version]);
+
+  async function verificar(e) {
+    setVerificando(e.id);
+    setAvisoEnlace(null);
+    try {
+      const r = await api(`/pagos-en-linea/enlaces/${e.id}/verificar`, { method: 'POST' });
+      setAvisoEnlace(r.nuevos > 0
+        ? ['ok', `Se registró ${r.nuevos === 1 ? 'un pago nuevo' : `${r.nuevos} pagos nuevos`}.`]
+        : ['aviso', r.pagos_encontrados > 0 ? 'Los pagos de este link ya estaban registrados.' : 'Mercado Pago aún no tiene pagos aprobados para este link.']);
+      recargar();
+    } catch (err) {
+      setAvisoEnlace(['error', err.message]);
+    } finally {
+      setVerificando(null);
+    }
+  }
 
   if (cargando) return <div className="estado-pantalla">Cargando…</div>;
   if (error) {
@@ -69,10 +105,20 @@ export default function PrestamoDetalle() {
         <div className="acciones" style={{ marginTop: 0 }}>
           <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}/contrato`}>Imprimir contrato</Link>
           {puedeCobrar && (
+            <button type="button" className="btn btn-sec btn-auto" onClick={() => setVerLink(!verLink)}>
+              Link de pago
+            </button>
+          )}
+          {puedeCobrar && (
             <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>
           )}
         </div>
       </div>
+
+      {verLink && puedeCobrar && (
+        <LinkDePago prestamoId={p.id} clienteId={p.cliente_id} telefono={p.telefono}
+          onCerrar={() => setVerLink(false)} onEnviado={recargar} />
+      )}
 
       <div className="resumen">
         <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(p.monto_capital)}</strong></div>
@@ -109,6 +155,52 @@ export default function PrestamoDetalle() {
           </table>
         </div>
       </section>
+
+      {verPagos && enlaces.length > 0 && (
+        <section className="seccion">
+          <h2>Links de pago</h2>
+          {avisoEnlace && <div className={`alerta alerta-${avisoEnlace[0]}`} role="status">{avisoEnlace[1]}</div>}
+          <div className="tabla-wrap">
+            <table className="tabla">
+              <thead><tr><th>Generado</th><th>Cuota</th><th>Importe</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
+              <tbody>
+                {enlaces.map((e) => {
+                  const [clase, texto] = estadoEnlace(e);
+                  const revisar = (e.pagos_mercado_pago || []).filter((m) => m.estado === 'revisar');
+                  return (
+                    <tr key={e.id}>
+                      <td>{fechaHora(e.created_at)}</td>
+                      <td>{e.cuotas?.numero}</td>
+                      <td>{soles(e.importe)}</td>
+                      <td>{fechaHora(e.vence_at)}</td>
+                      <td>
+                        <span className={`badge ${clase}`}>{texto}</span>
+                        {revisar.map((m) => (
+                          <div key={m.mp_payment_id} className="txt-error chico">
+                            Pago Mercado Pago n.° {m.mp_payment_id}: {m.nota}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="celda-acciones">
+                        {e.estado !== 'pagado' && (
+                          <button type="button" className="btn btn-sec btn-auto btn-chico"
+                            disabled={verificando === e.id} onClick={() => verificar(e)}>
+                            {verificando === e.id ? 'Consultando…' : 'Consultar pago'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="suave chico">
+            El pago se registra solo cuando Mercado Pago avisa. Si el cliente dice que ya pagó y no aparece,
+            usa «Consultar pago».
+          </p>
+        </section>
+      )}
 
       {verPagos && (
         <section className="seccion">

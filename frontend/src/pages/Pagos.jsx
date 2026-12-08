@@ -210,7 +210,7 @@ export default function Pagos() {
                 <div className="campo">
                   <label htmlFor="metodo">Método</label>
                   <select id="metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-                    {Object.entries(METODO).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    {Object.entries(METODO).filter(([v]) => v !== 'mercado_pago').map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </select>
                 </div>
               </div>

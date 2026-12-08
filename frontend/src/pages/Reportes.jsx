@@ -127,7 +127,7 @@ export default function Reportes() {
               </div>
             ))}
           </div>
-          <p className="suave chico">Efectivo: {soles(porMetodo.efectivo || 0)}</p>
+          <p className="suave chico">Efectivo: {soles(porMetodo.efectivo || 0)} · Mercado Pago: {soles(porMetodo.mercado_pago || 0)}</p>
           <div className="tabla-wrap">
             <table className="tabla">
               <thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Préstamo</th><th>Cuota</th><th>Método</th><th>Importe</th></tr></thead>

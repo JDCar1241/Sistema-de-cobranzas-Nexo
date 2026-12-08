@@ -3,10 +3,25 @@ export const soles = (n) =>
 
 export const fecha = (f) => (f ? String(f).slice(0, 10).split('-').reverse().join('/') : '—');
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+  'setiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// '2026-12-01' → '1 de diciembre de 2026'
+export const fechaLarga = (f) => {
+  if (!f) return '—';
+  const [a, m, d] = String(f).slice(0, 10).split('-').map(Number);
+  return `${d} de ${MESES[m - 1]} de ${a}`;
+};
+
 export const fechaHora = (f) =>
   f ? new Date(f).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' }) : '—';
 
 export const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+
+// Tasa efectiva de 30 días equivalente a la TCEA (año de 360 días), en %
+export const tasa30Dias = (tcea) => (Math.pow(1 + Number(tcea) / 100, 30 / 360) - 1) * 100;
+
+export const pct = (n) => `${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })} %`;
 
 export const METODO = { tarjeta: 'Tarjeta', yape: 'Yape', efectivo: 'Efectivo' };
 

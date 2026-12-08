@@ -2,10 +2,12 @@
 import { useAuth } from '../context/AuthContext.jsx';
 import { rutasDeMenu, ETIQUETA_ROL } from '../config/rutas.js';
 import Logo from './Logo.jsx';
+import { useSedes, nombreSede } from '../lib/sedes';
 import Icono, { ICONO_RUTA } from './Icono.jsx';
 
 export default function Layout() {
   const { perfil, logout } = useAuth();
+  const sedes = useSedes();
 
   return (
     <div className="app">
@@ -31,7 +33,10 @@ export default function Layout() {
         <div className="usuario">
           <div>
             <div className="usuario-nombre">{perfil.nombre}</div>
-            <div className="usuario-rol">{ETIQUETA_ROL[perfil.rol]}</div>
+            <div className="usuario-rol">
+              {ETIQUETA_ROL[perfil.rol]}
+              {perfil.sede ? ` · ${nombreSede(sedes, perfil.sede)}` : ' · Todas las sedes'}
+            </div>
           </div>
           <button type="button" className="btn-texto" onClick={logout}>Cerrar sesión</button>
         </div>

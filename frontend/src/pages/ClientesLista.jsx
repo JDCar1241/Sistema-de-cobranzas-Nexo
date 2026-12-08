@@ -2,12 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
+import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
+import SelectorSede from '../components/SelectorSede.jsx';
 
 export default function ClientesLista() {
   const rol = useRol();
   const puedeRegistrar = ['administrador', 'asesor', 'recepcionista'].includes(rol);
 
+  const veTodas = useVeTodas();
+  const sedes = useSedes();
   const [q, setQ] = useState('');
+  const [sede, setSede] = useState('');
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -20,10 +25,11 @@ export default function ClientesLista() {
 
       let consulta = supabase
         .from('clientes')
-        .select('id, tipo, dni, ruc, nombre_mostrar, telefono, correo, created_at, representantes(nombres, apellidos)')
+        .select('id, tipo, dni, ruc, nombre_mostrar, telefono, correo, sede, created_at, representantes(nombres, apellidos)')
         .order('nombre_mostrar')
         .limit(50);
 
+      if (sede) consulta = consulta.eq('sede', sede);
       const texto = q.replace(/[%*,()]/g, ' ').trim();
       if (texto) {
         consulta = consulta.or(
@@ -39,7 +45,9 @@ export default function ClientesLista() {
     }, 300);
 
     return () => { cancelado = true; clearTimeout(t); };
-  }, [q]);
+  }, [q, sede]);
+
+  const columnas = veTodas ? 5 : 4;
 
   return (
     <div className="pagina pagina-ancha">
@@ -53,14 +61,17 @@ export default function ClientesLista() {
         )}
       </div>
 
-      <input
-        className="buscador"
-        type="search"
-        placeholder="Buscar cliente…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        aria-label="Buscar cliente"
-      />
+      <div className="barra-filtros">
+        <input
+          className="buscador"
+          type="search"
+          placeholder="Buscar cliente…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Buscar cliente"
+        />
+        {veTodas && <SelectorSede valor={sede} onChange={setSede} />}
+      </div>
 
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
@@ -71,16 +82,17 @@ export default function ClientesLista() {
               <th>Cliente</th>
               <th>Documento</th>
               <th>Tipo</th>
+              {veTodas && <th>Sede</th>}
               <th>Contacto</th>
             </tr>
           </thead>
           <tbody>
             {cargando && (
-              <tr><td colSpan="4" className="tabla-vacia">Cargando…</td></tr>
+              <tr><td colSpan={columnas} className="tabla-vacia">Cargando…</td></tr>
             )}
             {!cargando && filas.length === 0 && (
-              <tr><td colSpan="4" className="tabla-vacia">
-                {q ? 'No hay clientes que coincidan con la búsqueda.' : 'Aún no hay clientes registrados.'}
+              <tr><td colSpan={columnas} className="tabla-vacia">
+                {q || sede ? 'No hay clientes que coincidan con la búsqueda.' : 'Aún no hay clientes registrados.'}
               </td></tr>
             )}
             {!cargando && filas.map((c) => (
@@ -101,6 +113,7 @@ export default function ClientesLista() {
                     {c.tipo === 'juridica' ? 'Empresa' : 'Persona'}
                   </span>
                 </td>
+                {veTodas && <td>{nombreSede(sedes, c.sede)}</td>}
                 <td>
                   {c.telefono || <span className="suave">—</span>}
                   {c.correo && <div className="suave chico">{c.correo}</div>}

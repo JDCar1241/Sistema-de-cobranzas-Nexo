@@ -2,19 +2,16 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
+import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
+import { useSedes, nombreSede } from '../lib/sedes';
 
 const EDITAN = ['administrador', 'asesor', 'recepcionista'];
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 
-const soles = (n) =>
-  'S/ ' + Number(n || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fecha = (f) => (f ? f.split('-').reverse().join('/') : '—');
-const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
-const METODO = { tarjeta: 'Tarjeta', yape: 'Yape', efectivo: 'Efectivo' };
-
 export default function ClienteDetalle() {
   const { id } = useParams();
   const rol = useRol();
+  const sedes = useSedes();
 
   const [cliente, setCliente] = useState(null);
   const [prestamos, setPrestamos] = useState([]);
@@ -143,6 +140,7 @@ export default function ClienteDetalle() {
               {esEmpresa ? 'Empresa' : 'Persona natural'}
             </span>{' '}
             {esEmpresa ? `RUC ${cliente.ruc}` : `DNI ${cliente.dni}`}
+            {' · '}Sede {nombreSede(sedes, cliente.sede)}
           </p>
         </div>
         {puedeEditar && (
@@ -239,7 +237,7 @@ export default function ClienteDetalle() {
                 <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
                 <span>Capital {soles(p.monto_capital)}</span>
                 <span>Saldo {soles(p.saldo_pendiente)}</span>
-                <span className="suave">{fecha(p.fecha_otorgamiento)} · {p.plazo_meses} meses</span>
+                <span className="suave">{fecha(p.fecha_otorgamiento)} · {p.plazo_meses} cuotas</span>
               </summary>
 
               <div className="tabla-wrap tabla-interna">

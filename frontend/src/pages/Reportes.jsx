@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, METODO, descargarCsv } from '../lib/fmt';
+import { traerTodo } from '../lib/traerTodo';
+import { useVeTodas } from '../lib/sedes';
+import SelectorSede from '../components/SelectorSede.jsx';
 
 export default function Reportes() {
   const hoy = hoyLima();
@@ -8,6 +11,8 @@ export default function Reportes() {
   const [desde, setDesde] = useState(hoy.slice(0, 8) + '01');
   const [hasta, setHasta] = useState(hoy);
   const [estado, setEstado] = useState('todos');
+  const veTodas = useVeTodas();
+  const [sede, setSede] = useState('');
   const [pagos, setPagos] = useState([]);
   const [saldos, setSaldos] = useState([]);
   const [cargando, setCargando] = useState(false);
@@ -23,27 +28,38 @@ export default function Reportes() {
           setError('Revisa el periodo: la fecha inicial debe ser anterior a la final.');
           setPagos([]); setCargando(false); return;
         }
-        const { data, error: e } = await supabase
-          .from('pagos')
-          .select('codigo, importe, fecha_pago, metodo, prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)')
-          .gte('fecha_pago', desde).lte('fecha_pago', hasta)
-          .order('fecha_pago', { ascending: false }).limit(5000);
+        const { data, error: e } = await traerTodo(() => {
+          // !inner: con sede elegida, solo pagos de préstamos de clientes de esa sede
+          let c = supabase
+            .from('pagos')
+            .select('codigo, importe, fecha_pago, metodo, prestamos!inner(codigo, clientes!inner(nombre_mostrar, sede)), cuotas(numero)')
+            .gte('fecha_pago', desde).lte('fecha_pago', hasta)
+            .order('fecha_pago', { ascending: false })
+            .order('codigo', { ascending: false });
+          if (sede) c = c.eq('prestamos.clientes.sede', sede);
+          return c;
+        });
         if (cancelado) return;
         if (e) setError('No se pudo generar el reporte.'); else setPagos(data || []);
       } else {
-        let c = supabase
-          .from('v_prestamos')
-          .select('codigo, cliente, saldo_pendiente, saldo_vencido, estado_actual, primer_vencimiento_pendiente, total_a_pagar')
-          .gt('saldo_pendiente', 0).order('saldo_pendiente', { ascending: false }).limit(5000);
-        if (estado !== 'todos') c = c.eq('estado_actual', estado);
-        const { data, error: e } = await c;
+        const { data, error: e } = await traerTodo(() => {
+          let c = supabase
+            .from('v_prestamos')
+            .select('codigo, cliente, saldo_pendiente, saldo_vencido, estado_actual, primer_vencimiento_pendiente, total_a_pagar')
+            .gt('saldo_pendiente', 0)
+            .order('saldo_pendiente', { ascending: false })
+            .order('codigo');
+          if (estado !== 'todos') c = c.eq('estado_actual', estado);
+          if (sede) c = c.eq('sede', sede);
+          return c;
+        });
         if (cancelado) return;
         if (e) setError('No se pudo generar el reporte.'); else setSaldos(data || []);
       }
       setCargando(false);
     })();
     return () => { cancelado = true; };
-  }, [tipo, desde, hasta, estado]);
+  }, [tipo, desde, hasta, estado, sede]);
 
   const totalPagos = pagos.reduce((s, p) => s + Number(p.importe), 0);
   const porMetodo = pagos.reduce((a, p) => ({ ...a, [p.metodo]: (a[p.metodo] || 0) + Number(p.importe) }), {});
@@ -52,12 +68,12 @@ export default function Reportes() {
 
   function exportar() {
     if (tipo === 'pagos') {
-      descargarCsv(`pagos_${desde}_a_${hasta}.csv`,
+      descargarCsv(`pagos_${sede ? `${sede}_` : ''}${desde}_a_${hasta}.csv`,
         ['Código', 'Fecha', 'Cliente', 'Préstamo', 'Cuota', 'Método', 'Importe'],
         pagos.map((p) => [p.codigo, fecha(p.fecha_pago), p.prestamos?.clientes?.nombre_mostrar,
           p.prestamos?.codigo, p.cuotas?.numero, METODO[p.metodo], Number(p.importe).toFixed(2)]));
     } else {
-      descargarCsv(`saldos_pendientes_${hoy}.csv`,
+      descargarCsv(`saldos_pendientes_${sede ? `${sede}_` : ''}${hoy}.csv`,
         ['Préstamo', 'Cliente', 'Estado', 'Próx. vencimiento', 'Total a pagar', 'Saldo pendiente', 'Saldo vencido'],
         saldos.map((s) => [s.codigo, s.cliente, s.estado_actual, fecha(s.primer_vencimiento_pendiente),
           Number(s.total_a_pagar).toFixed(2), Number(s.saldo_pendiente).toFixed(2), Number(s.saldo_vencido).toFixed(2)]));
@@ -81,6 +97,8 @@ export default function Reportes() {
           <button type="button" className={tipo === 'pagos' ? 'activo' : ''} onClick={() => setTipo('pagos')}>Pagos por periodo</button>
           <button type="button" className={tipo === 'saldos' ? 'activo' : ''} onClick={() => setTipo('saldos')}>Saldos pendientes</button>
         </div>
+
+        {veTodas && <SelectorSede valor={sede} onChange={setSede} />}
 
         {tipo === 'pagos' ? (
           <div className="filtro-fechas">

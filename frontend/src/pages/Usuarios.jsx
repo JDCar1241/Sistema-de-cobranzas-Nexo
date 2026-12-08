@@ -1,11 +1,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '../lib/api';
 import { ETIQUETA_ROL } from '../config/rutas';
+import { useSedes, nombreSede, VEN_TODAS } from '../lib/sedes';
+import SelectorSede from '../components/SelectorSede.jsx';
 
 const ROLES = Object.keys(ETIQUETA_ROL);
-const VACIO = { email: '', password: '', nombre: '', rol: 'asesor' };
+const VACIO = { email: '', password: '', nombre: '', rol: 'asesor', sede: '' };
 
 export default function Usuarios() {
+  const sedes = useSedes();
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -41,19 +44,21 @@ export default function Usuarios() {
     if (form.modo !== 'editar' && form.password.length < 8)
       return setErrorForm('La contraseña debe tener al menos 8 caracteres.');
     if (form.modo === 'editar' && !form.nombre.trim()) return setErrorForm('Falta el nombre.');
+    if (form.modo !== 'clave' && !VEN_TODAS.includes(form.rol) && !form.sede)
+      return setErrorForm('Elige la sede: asesores, recepción y cobranzas solo trabajan con su sede.');
 
     setGuardando(true);
     try {
       if (form.modo === 'nuevo') {
         await api('/usuarios', {
           method: 'POST',
-          body: { email: form.email.trim(), password: form.password, nombre: form.nombre.trim(), rol: form.rol },
+          body: { email: form.email.trim(), password: form.password, nombre: form.nombre.trim(), rol: form.rol, sede: form.sede || null },
         });
         setOk('Usuario creado.');
       } else if (form.modo === 'editar') {
         await api(`/usuarios/${form.id}`, {
           method: 'PATCH',
-          body: { nombre: form.nombre.trim(), rol: form.rol, activo: form.activo },
+          body: { nombre: form.nombre.trim(), rol: form.rol, sede: form.sede || null, activo: form.activo },
         });
         setOk('Cambios guardados.');
       } else {
@@ -109,6 +114,15 @@ export default function Usuarios() {
                   {ROLES.map((r) => <option key={r} value={r}>{ETIQUETA_ROL[r]}</option>)}
                 </select>
               </div>
+              <div className="campo">
+                <label htmlFor="u_sede">Sede</label>
+                <SelectorSede id="u_sede" className="" valor={form.sede || ''}
+                  todas={VEN_TODAS.includes(form.rol)}
+                  onChange={(v) => setForm({ ...form, sede: v })} />
+                {VEN_TODAS.includes(form.rol) && (
+                  <p className="ayuda">Gerente y administrador ven todas las sedes; la sede es opcional.</p>
+                )}
+              </div>
             </div>
           )}
           {form.modo !== 'editar' && (
@@ -133,15 +147,20 @@ export default function Usuarios() {
 
       <div className="tabla-wrap">
         <table className="tabla">
-          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Sede</th><th>Estado</th><th></th></tr></thead>
           <tbody>
-            {cargando && <tr><td colSpan="5" className="tabla-vacia">Cargando…</td></tr>}
-            {!cargando && lista.length === 0 && <tr><td colSpan="5" className="tabla-vacia">No hay usuarios.</td></tr>}
+            {cargando && <tr><td colSpan="6" className="tabla-vacia">Cargando…</td></tr>}
+            {!cargando && lista.length === 0 && <tr><td colSpan="6" className="tabla-vacia">No hay usuarios.</td></tr>}
             {!cargando && lista.map((u) => (
               <tr key={u.id}>
                 <td><strong>{u.nombre}</strong></td>
                 <td>{u.email || '—'}</td>
                 <td>{ETIQUETA_ROL[u.rol] || u.rol}</td>
+                <td>
+                  {u.sede ? nombreSede(sedes, u.sede)
+                    : VEN_TODAS.includes(u.rol) ? <span className="suave">Todas</span>
+                    : <span className="txt-error">Sin sede</span>}
+                </td>
                 <td>
                   <span className={`badge ${u.activo ? 'badge-vigente' : 'badge-cancelado'}`}>
                     {u.activo ? 'Activo' : 'Inactivo'}
@@ -149,7 +168,7 @@ export default function Usuarios() {
                 </td>
                 <td className="celda-acciones">
                   <button className="btn-enlace"
-                    onClick={() => abrir({ modo: 'editar', id: u.id, titulo: u.nombre, nombre: u.nombre, rol: u.rol, activo: !!u.activo })}>
+                    onClick={() => abrir({ modo: 'editar', id: u.id, titulo: u.nombre, nombre: u.nombre, rol: u.rol, sede: u.sede || '', activo: !!u.activo })}>
                     Editar
                   </button>
                   <button className="btn-enlace"

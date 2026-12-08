@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
+import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaHora, hoyLima, METODO } from '../lib/fmt';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
@@ -9,6 +10,7 @@ const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 export default function PrestamoDetalle() {
   const { id } = useParams();
   const rol = useRol();
+  const sedes = useSedes();
   const [p, setP] = useState(null);
   const [cuotas, setCuotas] = useState([]);
   const [pagos, setPagos] = useState([]);
@@ -60,17 +62,21 @@ export default function PrestamoDetalle() {
           <h1>{p.codigo} <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span></h1>
           <p className="suave">
             <Link className="enlace-cliente" to={`/clientes/${p.cliente_id}`}>{p.cliente}</Link>
-            {' · '}Otorgado el {fecha(p.fecha_otorgamiento)} · {p.plazo_meses} meses
+            {' · '}Otorgado el {fecha(p.fecha_otorgamiento)} · {p.plazo_meses} cuotas cada 30 días
+            {p.sede && <> · Sede {nombreSede(sedes, p.sede)}</>}
           </p>
         </div>
-        {puedeCobrar && (
-          <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>
-        )}
+        <div className="acciones" style={{ marginTop: 0 }}>
+          <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}/contrato`}>Imprimir contrato</Link>
+          {puedeCobrar && (
+            <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>
+          )}
+        </div>
       </div>
 
       <div className="resumen">
         <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(p.monto_capital)}</strong></div>
-        <div className="resumen-item"><span className="suave chico">Interés ({Number(p.tasa_interes_pct)}%)</span><strong>{soles(p.monto_interes)}</strong></div>
+        <div className="resumen-item"><span className="suave chico">Interés (TCEA {Number(p.tasa_interes_pct)}%)</span><strong>{soles(p.monto_interes)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Pagado</span><strong>{soles(pagado)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(p.saldo_pendiente)}</strong></div>
       </div>

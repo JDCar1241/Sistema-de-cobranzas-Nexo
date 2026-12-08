@@ -1,39 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima } from '../lib/fmt';
+import { soles, fecha, hoyLima, pct, tasa30Dias } from '../lib/fmt';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
-
-// Suma n días exactos a una fecha ISO (YYYY-MM-DD)
-function sumarDias(iso, n) {
-  const [y, m, d] = iso.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return t.toISOString().slice(0, 10);
-}
-
-// Sistema francés (cuota fija) con interés compuesto. Replica el cálculo de
-// crear_prestamo() en la base de datos, incluido el redondeo:
-//   R = P · i·(1+i)^n / ((1+i)^n − 1)
-// tasa = % por periodo (30 = 30 % mensual); cada periodo dura 30 días.
-function calcular(monto, plazo, tasa, fechaIni) {
-  const i = tasa / 100;
-  const cuotaExacta = i === 0
-    ? monto / plazo
-    : (monto * i * Math.pow(1 + i, plazo)) / (Math.pow(1 + i, plazo) - 1);
-  const cuota = redondear(cuotaExacta);
-  const total = redondear(cuotaExacta * plazo);   // total a pagar
-  const interes = redondear(total - monto);       // interés total
-  const cuotas = [];
-  for (let i = 1; i <= plazo; i++) {
-    cuotas.push({
-      numero: i,
-      vence: sumarDias(fechaIni, 30 * i),
-      monto: i === plazo ? redondear(total - cuota * (plazo - 1)) : cuota,
-    });
-  }
-  return { interes, total, cuotas };
-}
 
 export default function PrestamoNuevo() {
   const location = useLocation();
@@ -49,13 +19,21 @@ export default function PrestamoNuevo() {
   const [monto, setMonto] = useState('');
   const [plazo, setPlazo] = useState('');
   const [fechaIni, setFechaIni] = useState(hoyLima());
+  const [motivo, setMotivo] = useState('');
+
+  // Vista previa calculada por la base (la misma función que guarda el préstamo)
+  const [plan, setPlan] = useState(null);
+  const [calculando, setCalculando] = useState(false);
 
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState(null);
+  const [solicitado, setSolicitado] = useState(null);
+  // true si la base rechazó el préstamo por el límite diario (p. ej. otro préstamo se registró antes)
+  const [forzarSolicitud, setForzarSolicitud] = useState(false);
 
-  // Cupo diario del recepcionista: { aplica, limite, otorgado, disponible }
-  // (aplica = false para administrador y asesor, que no tienen este límite)
+  // Límite diario del asesor: { aplica, limite, otorgado, disponible }
+  // (aplica = false para el administrador, que no tiene este límite)
   const [cupoDia, setCupoDia] = useState(null);
 
   async function cargarCupoDia() {
@@ -117,29 +95,47 @@ export default function PrestamoNuevo() {
   const disponible = Math.max(config.tope - activo, 0);
   const montoNum = Number(monto);
   const plazoNum = Number(plazo);
-  const datosValidos =
-    cliente && montoNum > 0 && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && fechaIni;
+  const condicionesValidas =
+    montoNum > 0 && redondear(montoNum) === montoNum
+    && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
+  const datosValidos = !!cliente && condicionesValidas;
   const excede = cliente && montoNum > disponible;
-  const plan = datosValidos ? calcular(montoNum, plazoNum, config.tasa, fechaIni) : null;
 
-  // Cupo diario (solo aplica a recepcionistas)
+  // Límite diario: si se supera, el préstamo se envía como solicitud al gerente
   const hayCupoDia = !!cupoDia?.aplica;
-  const excedeDia = hayCupoDia && montoNum > cupoDia.disponible;
-  const agotadoDia = hayCupoDia && cupoDia.disponible <= 0;
+  const excedeDia = hayCupoDia && (forzarSolicitud || montoNum > cupoDia.disponible);
   const pctUsado = hayCupoDia && cupoDia.limite > 0
     ? Math.min(100, (cupoDia.otorgado / cupoDia.limite) * 100)
     : 0;
   const colorBarra = pctUsado >= 100 ? '#d32f2f' : pctUsado >= 80 ? '#ed6c02' : '#2e7d32';
+
+  // Vista previa del cronograma (con espera para no consultar en cada tecla)
+  useEffect(() => {
+    if (!condicionesValidas) { setPlan(null); return; }
+    let cancelado = false;
+    setCalculando(true);
+    const t = setTimeout(async () => {
+      const { data, error: e } = await supabase.rpc('simular_prestamo', {
+        p_monto: montoNum, p_plazo: plazoNum, p_fecha: fechaIni,
+      });
+      if (cancelado) return;
+      setCalculando(false);
+      if (e || !data) { setPlan(null); return; }
+      const total = redondear(data.reduce((s, c) => s + Number(c.monto), 0));
+      setPlan({ cuotas: data, total, interes: redondear(total - montoNum) });
+    }, 300);
+    return () => { cancelado = true; clearTimeout(t); };
+  }, [condicionesValidas, montoNum, plazoNum, fechaIni]);
 
   function validar() {
     if (!cliente) return 'Elige un cliente.';
     if (!(montoNum > 0)) return 'El monto debe ser mayor que cero.';
     if (redondear(montoNum) !== montoNum) return 'El monto admite hasta 2 decimales.';
     if (excede) return `El monto supera el cupo disponible del cliente (${soles(disponible)}).`;
-    if (excedeDia) return `El monto supera tu cupo diario disponible (${soles(cupoDia.disponible)}).`;
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
-      return 'El plazo debe ser un número entero de 1 a 60 meses.';
+      return 'El número de cuotas debe ser un entero de 1 a 60.';
     if (!fechaIni) return 'Indica la fecha de otorgamiento.';
+    if (excedeDia && !motivo.trim()) return 'Explica al gerente por qué necesitas superar tu límite diario.';
     return '';
   }
 
@@ -150,16 +146,34 @@ export default function PrestamoNuevo() {
     if (problema) return setError(problema);
 
     setGuardando(true);
+
+    if (excedeDia) {
+      const { data: solicitudId, error: eSol } = await supabase.rpc('solicitar_prestamo', {
+        p_cliente_id: cliente.id,
+        p_monto: montoNum,
+        p_plazo: plazoNum,
+        p_motivo: motivo.trim(),
+      });
+      setGuardando(false);
+      if (eSol) return setError(eSol.code === '42501' ? 'No tienes permiso para enviar esta solicitud.' : eSol.message);
+      setSolicitado({ id: solicitudId, cliente, monto: montoNum, plazo: plazoNum });
+      return;
+    }
+
     const { data, error: eRpc } = await supabase.rpc('crear_prestamo', {
       p_cliente_id: cliente.id,
-      p_monto: redondear(montoNum),
+      p_monto: montoNum,
       p_fecha: fechaIni,
       p_plazo: plazoNum,
     });
     setGuardando(false);
 
     if (eRpc) {
-      cargarCupoDia(); // por si el cupo cambió mientras se llenaba el formulario
+      await cargarCupoDia(); // por si el cupo cambió mientras se llenaba el formulario
+      if (eRpc.hint === 'LIMITE_DIARIO') {
+        setForzarSolicitud(true);
+        return setError(`${eRpc.message} Escribe el motivo y envía la solicitud.`);
+      }
       return setError(
         eRpc.code === '42501' ? 'Tu rol no tiene permiso para registrar préstamos.' : eRpc.message
       );
@@ -171,13 +185,33 @@ export default function PrestamoNuevo() {
     const { data: primera } = await supabase
       .from('cuotas').select('monto, fecha_vencimiento')
       .eq('prestamo_id', data).order('numero').limit(1).single();
-    await cargarCupoDia(); // refresca el saldo diario tras el desembolso
+    await cargarCupoDia(); // refresca el cupo del día tras el desembolso
     setCreado({ id: data, ...p, primera, cliente });
   }
 
   function otro() {
-    setCliente(null); setActivo(0); setMonto(''); setPlazo('');
-    setFechaIni(hoyLima()); setError(''); setCreado(null);
+    setCliente(null); setActivo(0); setMonto(''); setPlazo(''); setMotivo('');
+    setFechaIni(hoyLima()); setError(''); setCreado(null); setSolicitado(null); setForzarSolicitud(false);
+  }
+
+  if (solicitado) {
+    return (
+      <div className="pagina">
+        <div className="exito">
+          <div className="exito-icono" aria-hidden="true">✓</div>
+          <h1>Solicitud enviada al gerente</h1>
+          <p className="suave">
+            El préstamo de {soles(solicitado.monto)} en {solicitado.plazo} {solicitado.plazo === 1 ? 'cuota' : 'cuotas'} para{' '}
+            <strong>{solicitado.cliente.nombre_mostrar}</strong> se registrará automáticamente cuando el gerente lo apruebe,
+            con fecha del día de la aprobación.
+          </p>
+          <div className="exito-acciones">
+            <Link className="btn btn-auto" to="/solicitudes">Ver mis solicitudes</Link>
+            <button className="btn btn-sec btn-auto" onClick={otro}>Registrar otro préstamo</button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (creado) {
@@ -200,21 +234,21 @@ export default function PrestamoNuevo() {
             <div><dt>Capital</dt><dd>{soles(creado.monto_capital)}</dd></div>
             <div><dt>Interés total</dt><dd>{soles(creado.monto_interes)}</dd></div>
             <div className="destacado"><dt>Total a pagar</dt><dd>{soles(creado.total_a_pagar)}</dd></div>
-            <div><dt>Plazo</dt><dd>{creado.plazo_meses} {creado.plazo_meses === 1 ? 'mes' : 'meses'}</dd></div>
+            <div><dt>Cuotas</dt><dd>{creado.plazo_meses} (cada 30 días)</dd></div>
             <div><dt>Otorgado</dt><dd>{fecha(creado.fecha_otorgamiento)}</dd></div>
             {creado.primera && (
               <div><dt>Primera cuota</dt>
                 <dd>{soles(creado.primera.monto)} · {fecha(creado.primera.fecha_vencimiento)}</dd></div>
             )}
             {hayCupoDia && (
-              <div><dt>Cupo diario restante</dt><dd>{soles(cupoDia.disponible)}</dd></div>
+              <div><dt>Tu cupo restante hoy</dt><dd>{soles(cupoDia.disponible)}</dd></div>
             )}
           </dl>
 
           <div className="exito-acciones">
-            <button className="btn btn-auto" onClick={otro}>Registrar otro préstamo</button>
+            <Link className="btn btn-auto" to={`/prestamos/${creado.id}/contrato`}>Imprimir contrato</Link>
             <Link className="btn btn-sec btn-auto" to={`/prestamos/${creado.id}`}>Ver cronograma</Link>
-            <Link className="btn btn-sec btn-auto" to="/prestamos">Ir a préstamos</Link>
+            <button className="btn btn-sec btn-auto" onClick={otro}>Registrar otro préstamo</button>
           </div>
         </div>
       </div>
@@ -227,17 +261,18 @@ export default function PrestamoNuevo() {
         <div>
           <h1>Registrar préstamo</h1>
           <p className="suave">
-            Interés compuesto del {config.tasa}% mensual, con cuota fija (sistema francés). Tope de {soles(config.tope)} por cliente.
+            TCEA {pct(config.tasa)} (equivale a {pct(tasa30Dias(config.tasa))} cada 30 días), cuota fija.
+            Tope de {soles(config.tope)} por cliente.
           </p>
         </div>
       </div>
 
-      {/* Cuadro de cupo diario: solo se muestra a recepcionistas */}
+      {/* Límite diario: solo se muestra a quienes lo tienen (asesores y recepción) */}
       {hayCupoDia && (
         <div className="tarjeta" style={{ marginBottom: 16 }} aria-live="polite">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
             <div>
-              <span className="suave chico">Tu cupo para otorgar hoy</span>
+              <span className="suave chico">Tu cupo para prestar hoy</span>
               <div style={{ fontSize: '1.75rem', fontWeight: 700, lineHeight: 1.2 }}>
                 {soles(cupoDia.disponible)}
               </div>
@@ -249,7 +284,7 @@ export default function PrestamoNuevo() {
 
           <div
             role="progressbar"
-            aria-label="Cupo diario utilizado"
+            aria-label="Límite diario utilizado"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(pctUsado)}
@@ -258,11 +293,11 @@ export default function PrestamoNuevo() {
             <div style={{ width: `${pctUsado}%`, height: '100%', background: colorBarra, transition: 'width .3s' }} />
           </div>
 
-          {agotadoDia ? (
-            <p className="ayuda ayuda-error">
-              Alcanzaste tu límite diario. Podrás registrar nuevos préstamos mañana.
+          {excedeDia ? (
+            <p className="ayuda ayuda-aviso">
+              Este préstamo supera tu límite diario: se enviará como solicitud al gerente.
             </p>
-          ) : montoNum > 0 && !excedeDia ? (
+          ) : montoNum > 0 ? (
             <p className="ayuda">
               Después de este préstamo te quedarán {soles(cupoDia.disponible - montoNum)} de cupo hoy.
             </p>
@@ -282,7 +317,7 @@ export default function PrestamoNuevo() {
               {buscando && <p className="ayuda">Buscando…</p>}
               {!buscando && q.trim().length >= 2 && resultados.length === 0 && (
                 <p className="ayuda ayuda-aviso">
-                  No hay coincidencias. <Link to="/clientes/nuevo">Registrar cliente</Link>
+                  No hay coincidencias en tu sede. <Link to="/clientes/nuevo">Registrar cliente</Link>
                 </p>
               )}
               {resultados.length > 0 && (
@@ -327,45 +362,63 @@ export default function PrestamoNuevo() {
                 onChange={(e) => setMonto(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))} />
             </div>
             <div className="campo">
-              <label htmlFor="plazo">Plazo (meses)</label>
+              <label htmlFor="plazo">N.º de cuotas (cada 30 días)</label>
               <input id="plazo" inputMode="numeric" placeholder="1 a 60" value={plazo}
                 onChange={(e) => setPlazo(e.target.value.replace(/\D/g, '').slice(0, 2))} />
             </div>
             <div className="campo">
               <label htmlFor="fecha">Fecha de otorgamiento</label>
-              <input id="fecha" type="date" value={fechaIni} onChange={(e) => setFechaIni(e.target.value)} />
+              <input id="fecha" type="date" value={fechaIni} disabled={excedeDia}
+                onChange={(e) => setFechaIni(e.target.value)} />
+              {excedeDia && <p className="ayuda">Será la fecha en que el gerente apruebe.</p>}
             </div>
           </div>
           {excede && <p className="ayuda ayuda-error">Supera el cupo disponible del cliente: {soles(disponible)}.</p>}
-          {excedeDia && <p className="ayuda ayuda-error">Supera tu cupo diario disponible: {soles(cupoDia.disponible)}.</p>}
+
+          {excedeDia && (
+            <div className="campo">
+              <label htmlFor="motivo">Motivo para el gerente</label>
+              <textarea id="motivo" rows="3" value={motivo} onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Ej. Cliente recurrente con buen historial; necesita el capital para su campaña." />
+            </div>
+          )}
         </section>
 
-        {plan && (
+        {condicionesValidas && (
           <section className="bloque">
             <h2>3. Vista previa del cronograma</h2>
-            <div className="resumen resumen-3">
-              <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(montoNum)}</strong></div>
-              <div className="resumen-item"><span className="suave chico">Interés total</span><strong>{soles(plan.interes)}</strong></div>
-              <div className="resumen-item"><span className="suave chico">Total a pagar</span><strong>{soles(plan.total)}</strong></div>
-            </div>
-            <div className="tabla-wrap">
-              <table className="tabla">
-                <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th></tr></thead>
-                <tbody>
-                  {plan.cuotas.map((c) => (
-                    <tr key={c.numero}><td>{c.numero}</td><td>{fecha(c.vence)}</td><td>{soles(c.monto)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {!plan ? (
+              <p className="suave">{calculando ? 'Calculando…' : 'No se pudo calcular el cronograma.'}</p>
+            ) : (
+              <>
+                <div className="resumen resumen-3">
+                  <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(montoNum)}</strong></div>
+                  <div className="resumen-item"><span className="suave chico">Interés total</span><strong>{soles(plan.interes)}</strong></div>
+                  <div className="resumen-item"><span className="suave chico">Total a pagar</span><strong>{soles(plan.total)}</strong></div>
+                </div>
+                {excedeDia && (
+                  <p className="suave chico">Las fechas cambiarán según el día en que el gerente apruebe la solicitud.</p>
+                )}
+                <div className="tabla-wrap">
+                  <table className="tabla">
+                    <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th></tr></thead>
+                    <tbody>
+                      {plan.cuotas.map((c) => (
+                        <tr key={c.numero}><td>{c.numero}</td><td>{fecha(c.fecha_vencimiento)}</td><td>{soles(c.monto)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         )}
 
         {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
         <div className="acciones">
-          <button className="btn btn-auto" disabled={guardando || !datosValidos || excede || excedeDia}>
-            {guardando ? 'Guardando…' : 'Registrar préstamo'}
+          <button className="btn btn-auto" disabled={guardando || !datosValidos || excede}>
+            {guardando ? 'Enviando…' : excedeDia ? 'Enviar solicitud al gerente' : 'Registrar préstamo'}
           </button>
           <Link className="btn btn-sec btn-auto" to="/prestamos">Cancelar</Link>
         </div>

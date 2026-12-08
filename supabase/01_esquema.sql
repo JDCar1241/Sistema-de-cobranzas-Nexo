@@ -5,7 +5,7 @@
 -- =====================================================================
 
 -- ---------- TIPOS ----------
-create type rol_usuario        as enum ('administrador', 'asesor', 'cobranzas', 'gerente');
+create type rol_usuario        as enum ('administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente');
 create type tipo_cliente       as enum ('natural', 'juridica');
 create type estado_prestamo    as enum ('activo', 'cancelado');   -- "vencido" se calcula (ver v_prestamos)
 create type metodo_pago        as enum ('tarjeta', 'yape', 'efectivo');
@@ -391,5 +391,4 @@ create policy not_select on notificaciones for select to authenticated
   using (rol_actual() is not null);
 create policy not_insert on notificaciones for insert to authenticated
   with check (rol_actual() in ('administrador', 'cobranzas'));
-  
-create type rol_usuario as enum ('administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente');
+

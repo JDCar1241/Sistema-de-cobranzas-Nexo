@@ -16,6 +16,8 @@ import Cobranza from './pages/Cobranza.jsx';
 import Indicadores from './pages/Indicadores.jsx';
 import Reportes from './pages/Reportes.jsx';
 import Usuarios from './pages/Usuarios.jsx';
+import Solicitudes from './pages/Solicitudes.jsx';
+import Contrato from './pages/Contrato.jsx';
 import { RUTAS } from './config/rutas.js';
 
 // Pantallas ya construidas. Las que falten siguen como "Pronto".
@@ -24,6 +26,7 @@ const PANTALLAS = {
   'clientes/nuevo': ClienteNuevo,
   'prestamos': PrestamosLista,
   'prestamos/nuevo': PrestamoNuevo,
+  'solicitudes': Solicitudes,
   'pagos': Pagos,
   'cobranza': Cobranza,
   'indicadores': Indicadores,
@@ -59,6 +62,7 @@ export default function App() {
 
         <Route path="clientes/:id" element={<PrivateRoute roles={TODOS}><ClienteDetalle /></PrivateRoute>} />
         <Route path="prestamos/:id" element={<PrivateRoute roles={TODOS}><PrestamoDetalle /></PrivateRoute>} />
+        <Route path="prestamos/:id/contrato" element={<PrivateRoute roles={TODOS}><Contrato /></PrivateRoute>} />
         <Route path="pagos/:id/constancia" element={<PrivateRoute roles={VEN_PAGOS}><Constancia /></PrivateRoute>} />
       </Route>
 

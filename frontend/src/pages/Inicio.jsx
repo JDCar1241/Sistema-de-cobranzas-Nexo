@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/AuthContext.jsx';
 import { RUTAS, ETIQUETA_ROL } from '../config/rutas';
 import { soles, fecha, hoyLima } from '../lib/fmt';
 import Icono, { ICONO_RUTA } from '../components/Icono.jsx';
@@ -22,17 +23,22 @@ function fechaLarga() {
 }
 
 export default function Inicio() {
-  const [perfil, setPerfil] = useState(null);
+  const { perfil } = useAuth();
   const [stats, setStats] = useState(null);
   const [recientes, setRecientes] = useState([]);
+  const [pendientes, setPendientes] = useState(0);
+  const resuelve = ['gerente', 'administrador'].includes(perfil?.rol);
+
+  // Solicitudes que esperan aprobación del gerente
+  useEffect(() => {
+    if (!resuelve) return;
+    supabase.from('solicitudes_prestamo').select('id', { count: 'exact', head: true })
+      .eq('estado', 'pendiente')
+      .then(({ count }) => setPendientes(count || 0));
+  }, [resuelve]);
 
   useEffect(() => {
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data } = await supabase.from('perfiles').select('nombre, rol').eq('id', user.id).single();
-      setPerfil(data);
-
       // Lima es UTC-5 todo el año (sin horario de verano)
       const desdeHoy = `${hoyLima()}T00:00:00-05:00`;
       const contar = (tabla, filtro) => {
@@ -93,6 +99,13 @@ export default function Inicio() {
           ))}
         </div>
       </header>
+
+      {pendientes > 0 && (
+        <div className="alerta alerta-aviso">
+          Hay <strong>{pendientes}</strong> {pendientes === 1 ? 'solicitud' : 'solicitudes'} de préstamo
+          esperando tu aprobación. <Link className="enlace-cliente" to="/solicitudes"><strong>Revisar</strong></Link>
+        </div>
+      )}
 
       <div className="stats">
         {tarjetas.map(([titulo, valor, icono, clase, txt]) => (

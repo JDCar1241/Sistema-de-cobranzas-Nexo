@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { consultarDni, consultarRuc } from '../lib/api';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useVeTodas } from '../lib/sedes';
+import SelectorSede from '../components/SelectorSede.jsx';
 
 const VACIO = {
   tipo: 'natural',
@@ -62,6 +65,10 @@ function Busqueda({ clave, valor, max, etiqueta, placeholder, onChange, onBuscar
 }
 
 export default function ClienteNuevo() {
+  const { perfil } = useAuth();
+  // El administrador elige la sede del cliente; el resto registra en la suya
+  const eligeSede = useVeTodas();
+  const [sede, setSede] = useState(perfil?.sede || '');
   const [f, setF] = useState(VACIO);
   const [buscando, setBuscando] = useState('');
   const [aviso, setAviso] = useState({});
@@ -118,6 +125,8 @@ export default function ClienteNuevo() {
       if (!f.nombres.trim() || !f.apellidos.trim()) return 'Faltan los nombres o apellidos.';
     }
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
+    if (eligeSede && !sede) return 'Elige la sede del cliente.';
+    if (!eligeSede && !perfil?.sede) return 'Tu usuario no tiene sede asignada. Pide al administrador que te asigne una.';
     return '';
   }
 
@@ -133,20 +142,33 @@ export default function ClienteNuevo() {
         telefono: f.telefono.trim() || null,
         correo: f.correo.trim() || null,
         direccion: f.direccion.trim() || null,
+        // sin sede explícita, la base usa la del usuario
+        ...(eligeSede ? { sede } : {}),
       };
       let fila;
+      let avisoRep = '';
 
       if (esEmpresa) {
-        // El representante es una persona con DNI único: se crea o se reutiliza
+        // El representante es una persona con DNI único: se crea si no existe y,
+        // si ya existe, se reutiliza tal cual (no se sobrescriben sus datos).
+        const nombres = f.rep_nombres.trim();
+        const apellidos = f.rep_apellidos.trim();
+        const { error: eIns } = await supabase
+          .from('representantes')
+          .upsert({ dni: f.rep_dni, nombres, apellidos }, { onConflict: 'dni', ignoreDuplicates: true });
+        if (eIns) throw eIns;
+
         const { data: rep, error: eRep } = await supabase
           .from('representantes')
-          .upsert(
-            { dni: f.rep_dni, nombres: f.rep_nombres.trim(), apellidos: f.rep_apellidos.trim() },
-            { onConflict: 'dni' }
-          )
-          .select('id')
+          .select('id, nombres, apellidos')
+          .eq('dni', f.rep_dni)
           .single();
         if (eRep) throw eRep;
+
+        if (rep.nombres !== nombres || rep.apellidos !== apellidos) {
+          avisoRep = `El DNI ${f.rep_dni} ya estaba registrado como representante a nombre de `
+            + `${rep.apellidos} ${rep.nombres}. Se usaron esos datos, no los que escribiste.`;
+        }
 
         fila = {
           tipo: 'juridica',
@@ -172,10 +194,12 @@ export default function ClienteNuevo() {
         .single();
       if (eCli) throw eCli;
 
-      setCreado(data);
+      setCreado({ ...data, avisoRep });
     } catch (err) {
       if (err.code === '23505') {
-        setError(esEmpresa ? 'Ya existe un cliente con ese RUC.' : 'Ya existe un cliente con ese DNI.');
+        setError(esEmpresa
+          ? 'Ya existe un cliente con ese RUC (puede estar registrado en otra sede).'
+          : 'Ya existe un cliente con ese DNI (puede estar registrado en otra sede).');
       } else if (err.code === '42501') {
         setError('Tu rol no tiene permiso para registrar clientes.');
       } else {
@@ -200,6 +224,7 @@ export default function ClienteNuevo() {
         <div className="alerta alerta-ok">
           <strong>{creado.nombre_mostrar}</strong> quedó registrado correctamente.
         </div>
+        {creado.avisoRep && <div className="alerta alerta-aviso">{creado.avisoRep}</div>}
         <div className="acciones">
           <button className="btn btn-auto" onClick={otro}>Registrar otro cliente</button>
           <Link className="btn btn-sec btn-auto" to={`/clientes/${creado.id}`}>Ver detalle</Link>
@@ -256,7 +281,7 @@ export default function ClienteNuevo() {
 
             <section className="bloque">
               <h2>Representante legal</h2>
-              <p className="suave chico">Es una persona con su propio tope de S/ 10,000, independiente del de la empresa.</p>
+              <p className="suave chico">Persona que firma el contrato en nombre de la empresa.</p>
               <Busqueda clave="rep_dni" valor={f.rep_dni} max={8} etiqueta="DNI del representante" placeholder="8 dígitos"
                 onChange={set('rep_dni', 8)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
               <div className="grid-2">
@@ -271,6 +296,16 @@ export default function ClienteNuevo() {
               </div>
             </section>
           </>
+        )}
+
+        {eligeSede && (
+          <section className="bloque">
+            <h2>Sede</h2>
+            <div className="campo">
+              <label htmlFor="sede_cliente">Sede donde se atiende al cliente</label>
+              <SelectorSede id="sede_cliente" className="" todas={false} valor={sede} onChange={setSede} />
+            </div>
+          </section>
         )}
 
         <section className="bloque">

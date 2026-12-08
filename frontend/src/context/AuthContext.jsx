@@ -28,7 +28,7 @@ export function AuthProvider({ children }) {
     let cancelado = false;
     supabase
       .from('perfiles')
-      .select('nombre, rol, activo')
+      .select('nombre, rol, sede, activo')
       .eq('id', userId)
       .maybeSingle()
       .then(({ data, error }) => {

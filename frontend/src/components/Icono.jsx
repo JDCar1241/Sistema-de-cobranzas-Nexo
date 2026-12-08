@@ -14,6 +14,8 @@ export const PATHS = {
   alert: 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01',
   arrow: 'M5 12h14M12 5l7 7',
   dot: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+  printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
 };
 
 // Ícono de cada ruta (la clave es el path de config/rutas.js).
@@ -23,6 +25,7 @@ export const ICONO_RUTA = {
   'clientes/nuevo': 'userPlus',
   'prestamos': 'file',
   'prestamos/nuevo': 'plusCircle',
+  'solicitudes': 'inbox',
   'pagos': 'card',
   'cobranza': 'phone',
   'indicadores': 'bars',

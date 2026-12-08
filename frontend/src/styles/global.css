@@ -171,6 +171,7 @@ input:disabled { background: #f3f5f6; color: var(--suave); }
 }
 .alerta-error { background: var(--error-claro); color: var(--error); border-color: #f4c7c2; }
 .alerta-ok    { background: var(--ok-claro); color: var(--ok); border-color: #b7e2c8; }
+.alerta-aviso { background: var(--aviso-claro); color: var(--aviso); border-color: #f2dca6; }
 
 /* ---------- tablas ---------- */
 .tabla-wrap {
@@ -197,6 +198,7 @@ input:disabled { background: #f3f5f6; color: var(--suave); }
 .badge-vigente   { background: var(--ok-claro); color: var(--ok); }
 .badge-vencido   { background: var(--error-claro); color: var(--error); }
 .badge-cancelado { background: #eceff1; color: var(--suave); }
+.badge-pendiente { background: var(--aviso-claro); color: var(--aviso); }
 
 .txt-error { color: var(--error); }
 .txt-ok { color: var(--ok); font-weight: 500; }
@@ -253,6 +255,7 @@ input:disabled { background: #f3f5f6; color: var(--suave); }
 
 .barra-filtros { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; margin-bottom: 1rem; }
 .barra-filtros .buscador { margin-bottom: 0; flex: 1; min-width: 220px; }
+.selector-sede { width: auto; min-width: 170px; margin-bottom: 0; }
 
 .lista-resultados {
   list-style: none; margin: .5rem 0 0; padding: 0;
@@ -352,12 +355,32 @@ input:disabled { background: #f3f5f6; color: var(--suave); }
 .constancia-importe strong { font-size: 1.6rem; }
 .constancia-pie { border-top: 1px solid var(--borde); padding-top: .9rem; margin: 0; }
 
+/* ---------- contrato de préstamo ---------- */
+.contrato {
+  max-width: 760px; background: #fff; border: 1px solid var(--borde); border-radius: 10px;
+  padding: 2.5rem 3rem; box-shadow: var(--sombra); font-size: .95rem; line-height: 1.6; text-align: justify;
+}
+.contrato h1 { text-align: center; text-transform: uppercase; font-size: 1.15rem; letter-spacing: .03em; margin-bottom: .25rem; }
+.contrato-num { text-align: center; color: var(--suave); margin-top: 0; margin-bottom: 1.5rem; }
+.contrato h2 { font-size: .95rem; text-transform: uppercase; margin: 1.25rem 0 .35rem; }
+.contrato-blanco { display: inline-block; border-bottom: 1px solid var(--tinta); height: 1em; vertical-align: baseline; }
+.contrato-firmas { display: flex; gap: 2rem; justify-content: space-between; align-items: flex-end; margin: 4rem 0 2rem; flex-wrap: wrap; }
+.firma { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .85rem; flex: 1; min-width: 200px; }
+.firma-linea { width: 100%; border-top: 1px solid var(--tinta); margin-bottom: .4rem; }
+.firma-huella { flex: 0 0 auto; min-width: 0; }
+.huella { width: 80px; height: 100px; border: 1px solid var(--tinta); border-radius: 6px; margin-bottom: .4rem; }
+.contrato-anexo h2 { margin-top: 0; }
+.contrato-anexo .tabla { font-size: .85rem; }
+
 @media print {
   .lateral, .no-imprimir { display: none !important; }
   .app { display: block; }
   .contenido { padding: 0; }
   body { background: #fff; }
   .constancia { border: 0; box-shadow: none; max-width: none; padding: 0; }
+  .contrato { border: 0; box-shadow: none; max-width: none; padding: 0; font-size: 11pt; }
+  .contrato-anexo { break-before: page; }
+  .contrato-firmas { break-inside: avoid; }
 }
 
 @media (max-width: 800px) {

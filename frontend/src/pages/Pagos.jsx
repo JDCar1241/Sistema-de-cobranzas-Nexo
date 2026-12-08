@@ -76,8 +76,7 @@ export default function Pagos() {
     const n = Number(importe);
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
     if (!(n > 0)) return setError('El importe debe ser mayor que cero.');
-    if (Math.round(n * 100) !== Math.round(n * 100 + 0) || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6)
-      return setError('El importe admite hasta 2 decimales.');
+    if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setError('El importe admite hasta 2 decimales.');
     if (n > saldoCuota) return setError(`El importe supera el saldo de la cuota (${soles(saldoCuota)}).`);
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
 

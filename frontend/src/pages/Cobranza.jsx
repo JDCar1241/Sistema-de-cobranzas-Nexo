@@ -1,7 +1,9 @@
-import { useEffect, useState, useCallback } from 'react';
+import { Fragment, useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, fechaHora } from '../lib/fmt';
+import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
+import SelectorSede from '../components/SelectorSede.jsx';
 
 const MEDIOS = [
   ['whatsapp', 'WhatsApp'], ['llamada', 'Llamada'], ['sms', 'SMS'],
@@ -15,6 +17,9 @@ function enlaceWhatsapp(tel) {
 }
 
 export default function Cobranza() {
+  const veTodas = useVeTodas();
+  const sedes = useSedes();
+  const [sede, setSede] = useState('');
   const [q, setQ] = useState('');
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -58,10 +63,11 @@ export default function Cobranza() {
   }
 
   const texto = q.trim().toLowerCase();
+  const deSede = sede ? filas.filter((f) => f.sede === sede) : filas;
   const visibles = texto
-    ? filas.filter((f) => `${f.cliente} ${f.codigo}`.toLowerCase().includes(texto))
-    : filas;
-  const totalVencido = filas.reduce((s, f) => s + Number(f.saldo_vencido), 0);
+    ? deSede.filter((f) => `${f.cliente} ${f.codigo}`.toLowerCase().includes(texto))
+    : deSede;
+  const totalVencido = deSede.reduce((s, f) => s + Number(f.saldo_vencido), 0);
 
   return (
     <div className="pagina pagina-ancha">
@@ -73,16 +79,19 @@ export default function Cobranza() {
       </div>
 
       <div className="resumen resumen-3">
-        <div className="resumen-item"><span className="suave chico">Préstamos vencidos</span><strong>{filas.length}</strong></div>
+        <div className="resumen-item"><span className="suave chico">Préstamos vencidos</span><strong>{deSede.length}</strong></div>
         <div className="resumen-item"><span className="suave chico">Saldo vencido total</span><strong className="txt-error">{soles(totalVencido)}</strong></div>
         <div className="resumen-item">
           <span className="suave chico">Sin contactar nunca</span>
-          <strong>{filas.filter((f) => !f.ultima_notificacion).length}</strong>
+          <strong>{deSede.filter((f) => !f.ultima_notificacion).length}</strong>
         </div>
       </div>
 
-      <input className="buscador" type="search" placeholder="Buscar por cliente o código…"
-        value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+      <div className="barra-filtros">
+        <input className="buscador" type="search" placeholder="Buscar por cliente o código…"
+          value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+        {veTodas && <SelectorSede valor={sede} onChange={setSede} />}
+      </div>
 
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
@@ -95,16 +104,17 @@ export default function Cobranza() {
             {cargando && <tr><td colSpan="6" className="tabla-vacia">Cargando…</td></tr>}
             {!cargando && visibles.length === 0 && (
               <tr><td colSpan="6" className="tabla-vacia">
-                {filas.length === 0 ? 'No hay préstamos vencidos. 🎉' : 'Sin coincidencias.'}
+                {deSede.length === 0 ? 'No hay préstamos vencidos. 🎉' : 'Sin coincidencias.'}
               </td></tr>
             )}
             {!cargando && visibles.map((f) => {
               const wa = enlaceWhatsapp(f.telefono);
               return (
-                <>
-                  <tr key={f.prestamo_id}>
+                <Fragment key={f.prestamo_id}>
+                  <tr>
                     <td>
                       <Link className="enlace-cliente" to={`/clientes/${f.cliente_id}`}><strong>{f.cliente}</strong></Link>
+                      {veTodas && <div className="suave chico">{nombreSede(sedes, f.sede)}</div>}
                     </td>
                     <td>
                       <Link className="enlace-cliente" to={`/prestamos/${f.prestamo_id}`}>{f.codigo}</Link>
@@ -129,7 +139,7 @@ export default function Cobranza() {
                     </td>
                   </tr>
                   {abierto === f.prestamo_id && (
-                    <tr key={`${f.prestamo_id}-form`} className="fila-form">
+                    <tr className="fila-form">
                       <td colSpan="6">
                         <div className="grid-2">
                           <div className="campo">
@@ -152,7 +162,7 @@ export default function Cobranza() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               );
             })}
           </tbody>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, hoyLima, METODO } from '../lib/fmt';
+import { traerTodo } from '../lib/traerTodo';
 
 export default function Indicadores() {
   const [ind, setInd] = useState(null);
@@ -9,6 +10,7 @@ export default function Indicadores() {
   const [hoyTotal, setHoyTotal] = useState(0);
   const [clientes, setClientes] = useState(0);
   const [top, setTop] = useState([]);
+  const [porSede, setPorSede] = useState([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -20,8 +22,10 @@ export default function Indicadores() {
       if (e) return setError('No se pudieron cargar los indicadores.');
       setInd(i);
 
-      const { data: pagos } = await supabase
-        .from('pagos').select('importe, metodo, fecha_pago').gte('fecha_pago', inicioMes).lte('fecha_pago', hoy).limit(5000);
+      const { data: pagos } = await traerTodo(() => supabase
+        .from('pagos').select('importe, metodo, fecha_pago')
+        .gte('fecha_pago', inicioMes).lte('fecha_pago', hoy)
+        .order('codigo'));
       const metodos = {};
       let total = 0, deHoy = 0;
       (pagos || []).forEach((p) => {
@@ -40,6 +44,9 @@ export default function Indicadores() {
         .from('v_cobranza').select('prestamo_id, codigo, cliente, saldo_vencido, cuotas_vencidas')
         .order('saldo_vencido', { ascending: false }).limit(5);
       setTop(t || []);
+
+      const { data: ps } = await supabase.from('v_indicadores_sede').select('*').order('nombre');
+      setPorSede(ps || []);
     })();
   }, []);
 
@@ -104,6 +111,36 @@ export default function Indicadores() {
       </div>
 
       <section className="seccion" style={{ marginTop: '1.5rem' }}>
+        <h2>Préstamos por sede</h2>
+        <div className="tabla-wrap">
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Sede</th><th>Préstamos</th><th>Vigentes</th><th>Vencidos</th><th>Cancelados</th>
+                <th>Capital prestado</th><th>Saldo por cobrar</th><th>Saldo vencido</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {porSede.length === 0 && <tr><td colSpan="9" className="tabla-vacia">Sin datos por sede.</td></tr>}
+              {porSede.map((s) => (
+                <tr key={s.sede}>
+                  <td><strong>{s.nombre}</strong></td>
+                  <td>{s.total_prestamos}</td>
+                  <td>{s.prestamos_vigentes}</td>
+                  <td className={Number(s.prestamos_vencidos) > 0 ? 'txt-error' : ''}>{s.prestamos_vencidos}</td>
+                  <td>{s.prestamos_cancelados}</td>
+                  <td>{soles(s.monto_total_prestado)}</td>
+                  <td>{soles(s.saldo_total_pendiente)}</td>
+                  <td className={Number(s.saldo_total_vencido) > 0 ? 'txt-error' : ''}>{soles(s.saldo_total_vencido)}</td>
+                  <td><Link className="enlace-cliente" to={`/prestamos?sede=${s.sede}`}>Ver préstamos →</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="seccion">
         <div className="seccion-cab">
           <h2>Mayores saldos vencidos</h2>
           <Link className="enlace-cliente" to="/prestamos?estado=vencido">Ver todos los vencidos →</Link>

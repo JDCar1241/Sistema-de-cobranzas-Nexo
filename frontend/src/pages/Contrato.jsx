@@ -1,0 +1,225 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { useSedes, nombreSede } from '../lib/sedes';
+import { soles, fecha, fechaLarga, pct, tasa30Dias } from '../lib/fmt';
+import { montoEnLetras } from '../lib/letras';
+import { EMPRESA, CUOTAS_PARA_VENCIMIENTO_ANTICIPADO, empresaCompleta } from '../config/empresa';
+
+// Un dato que falta sale como línea en blanco para llenar a mano
+const Dato = ({ v, ancho = '14em' }) =>
+  v ? <strong>{v}</strong> : <span className="contrato-blanco" style={{ minWidth: ancho }} />;
+
+export default function Contrato() {
+  const { id } = useParams();
+  const sedes = useSedes();
+  const [p, setP] = useState(null);
+  const [cli, setCli] = useState(null);
+  const [cuotas, setCuotas] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      const { data: pr, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
+      if (cancelado) return;
+      if (e) return setError('No se encontró el préstamo.');
+      const [{ data: c }, { data: cs }] = await Promise.all([
+        supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', pr.cliente_id).single(),
+        supabase.from('cuotas').select('numero, fecha_vencimiento, monto').eq('prestamo_id', id).order('numero'),
+      ]);
+      if (cancelado) return;
+      setP(pr);
+      setCli(c);
+      setCuotas(cs || []);
+    })();
+    return () => { cancelado = true; };
+  }, [id]);
+
+  if (error) {
+    return (
+      <div className="pagina">
+        <div className="alerta alerta-error" role="alert">{error}</div>
+        <Link className="btn btn-sec btn-auto" to="/prestamos">Volver a préstamos</Link>
+      </div>
+    );
+  }
+  if (!p || !cli) return <div className="estado-pantalla">Cargando…</div>;
+
+  const esEmpresa = cli.tipo === 'juridica';
+  const rep = cli.representantes;
+  const ciudad = cli.sede ? nombreSede(sedes, cli.sede) : '';
+  const tcea = Number(p.tasa_interes_pct);
+  const cuotaFija = cuotas[0] ? Number(cuotas[0].monto) : 0;
+  const ultima = cuotas.length ? Number(cuotas[cuotas.length - 1].monto) : 0;
+  const n = cuotas.length;
+
+  return (
+    <div className="pagina">
+      <div className="acciones no-imprimir" style={{ marginTop: 0, marginBottom: '1rem' }}>
+        <button className="btn btn-auto" onClick={() => window.print()}>Imprimir contrato</button>
+        <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}`}>Volver al préstamo</Link>
+      </div>
+
+      <div className="alerta alerta-aviso no-imprimir">
+        <strong>Modelo de contrato.</strong> Antes de usarlo con clientes reales, haz que un abogado revise el texto
+        y confirma que la TCEA no supera la tasa máxima que fija el BCRP para préstamos fuera del sistema financiero.
+        {!empresaCompleta() && (
+          <> Faltan datos de la empresa: complétalos en <code>frontend/src/config/empresa.js</code> o
+            llénalos a mano en las líneas en blanco.</>
+        )}
+      </div>
+
+      <article className="contrato">
+        <h1>Contrato de mutuo dinerario con intereses</h1>
+        <p className="contrato-num">N.º {p.codigo}</p>
+
+        <p>
+          Conste por el presente documento el contrato de mutuo dinerario que celebran, de una parte,{' '}
+          <Dato v={EMPRESA.razonSocial} ancho="16em" />, con RUC N.º <Dato v={EMPRESA.ruc} ancho="8em" />, con domicilio
+          en <Dato v={EMPRESA.domicilio} ancho="20em" />, debidamente representada por{' '}
+          <Dato v={EMPRESA.representante} />, identificado con DNI N.º <Dato v={EMPRESA.dniRepresentante} ancho="6em" />,
+          según poderes inscritos en la Partida Electrónica N.º <Dato v={EMPRESA.partidaRepresentante} ancho="7em" /> del
+          Registro de Personas Jurídicas, a quien en adelante se denominará <strong>EL MUTUANTE</strong>; y de la otra parte,{' '}
+          {esEmpresa ? (
+            <>
+              <strong>{cli.razon_social}</strong>, con RUC N.º <strong>{cli.ruc}</strong>, con domicilio
+              en <Dato v={cli.direccion} ancho="20em" />, debidamente representada
+              por <strong>{rep ? `${rep.nombres} ${rep.apellidos}` : ''}</strong>, identificado con DNI
+              N.º <strong>{rep?.dni}</strong>, según poderes inscritos en la Partida Electrónica
+              N.º <Dato ancho="7em" /> del Registro de Personas Jurídicas
+            </>
+          ) : (
+            <>
+              <strong>{cli.nombres} {cli.apellidos}</strong>, identificado con DNI N.º <strong>{cli.dni}</strong>, con
+              domicilio en <Dato v={cli.direccion} ancho="20em" />
+            </>
+          )}
+          , a quien en adelante se denominará <strong>EL MUTUATARIO</strong>; en los términos y condiciones siguientes:
+        </p>
+
+        <h2>Primera: objeto</h2>
+        <p>
+          Por el presente contrato, EL MUTUANTE entrega en mutuo a EL MUTUATARIO la suma
+          de <strong>{soles(p.monto_capital)}</strong> ({montoEnLetras(p.monto_capital)}), y EL MUTUATARIO se obliga a
+          devolverla junto con los intereses pactados, en la forma y plazos establecidos en este contrato, conforme a
+          los artículos 1648 y siguientes del Código Civil.
+        </p>
+
+        <h2>Segunda: entrega del dinero</h2>
+        <p>
+          EL MUTUATARIO declara haber recibido de EL MUTUANTE la suma indicada en la cláusula primera el{' '}
+          {fechaLarga(p.fecha_otorgamiento)}, a la firma del presente contrato, el cual sirve como constancia de su entrega.
+        </p>
+
+        <h2>Tercera: intereses</h2>
+        <p>
+          Las partes pactan una Tasa de Costo Efectivo Anual (TCEA) de <strong>{pct(tcea)}</strong>, equivalente a una
+          tasa efectiva de {pct(tasa30Dias(tcea))} por cada periodo de 30 días, sobre la base de un año de 360 días.
+          El interés total asciende a <strong>{soles(p.monto_interes)}</strong>, por lo que el monto total a devolver
+          es de <strong>{soles(p.total_a_pagar)}</strong> ({montoEnLetras(p.total_a_pagar)}). La TCEA comprende la totalidad
+          de los intereses; el préstamo no tiene comisiones ni gastos adicionales.
+        </p>
+
+        <h2>Cuarta: forma de pago</h2>
+        <p>
+          EL MUTUATARIO pagará el monto total en <strong>{n} {n === 1 ? 'cuota' : 'cuotas'}</strong>
+          {n > 1 && <> de <strong>{soles(cuotaFija)}</strong> cada una</>}
+          {n > 1 && ultima !== cuotaFija && <>, salvo la última, de {soles(ultima)} por ajuste de redondeo</>}
+          {n === 1 && <> de <strong>{soles(ultima)}</strong></>}, con vencimientos cada 30 días contados desde la fecha de
+          entrega del dinero, incluyendo dicho día, según el cronograma del Anexo 1, que forma parte del presente
+          contrato. Los pagos se realizarán en las oficinas de EL MUTUANTE, en efectivo, mediante Yape o con tarjeta,
+          y por cada pago EL MUTUANTE entregará una constancia. Cada pago se aplica a la cuota pendiente más antigua.
+        </p>
+
+        <h2>Quinta: pago anticipado</h2>
+        <p>
+          EL MUTUATARIO puede pagar por adelantado, en forma total o parcial, el saldo del préstamo, con la
+          consiguiente reducción de los intereses correspondientes al tiempo no transcurrido.
+        </p>
+
+        <h2>Sexta: incumplimiento</h2>
+        <p>
+          Si EL MUTUATARIO deja de pagar {CUOTAS_PARA_VENCIMIENTO_ANTICIPADO} o más cuotas consecutivas en las fechas
+          establecidas, EL MUTUANTE podrá dar por vencidos todos los plazos y exigir el pago inmediato del saldo total
+          adeudado.
+        </p>
+
+        <h2>Séptima: domicilios</h2>
+        <p>
+          Las partes señalan como sus domicilios los indicados en la introducción de este contrato, donde se tendrán por
+          válidamente realizadas todas las comunicaciones. Cualquier cambio de domicilio deberá comunicarse por escrito
+          a la otra parte para que surta efecto.
+        </p>
+
+        <h2>Octava: datos personales</h2>
+        <p>
+          EL MUTUATARIO autoriza a EL MUTUANTE a tratar sus datos personales únicamente para la gestión y cobranza del
+          presente préstamo, conforme a la Ley N.º 29733, Ley de Protección de Datos Personales.
+        </p>
+
+        <h2>Novena: jurisdicción</h2>
+        <p>
+          Para cualquier controversia derivada del presente contrato, las partes se someten a la competencia de los
+          jueces y tribunales de <Dato v={ciudad} ancho="8em" />.
+        </p>
+
+        <p>
+          En señal de conformidad, las partes firman el presente contrato en dos ejemplares de igual valor, en la ciudad
+          de <Dato v={ciudad} ancho="8em" />, el {fechaLarga(p.fecha_otorgamiento)}.
+        </p>
+
+        <div className="contrato-firmas">
+          <div className="firma">
+            <div className="firma-linea" />
+            <strong>EL MUTUANTE</strong>
+            <span>{EMPRESA.razonSocial || 'Razón social: ____________________'}</span>
+            <span>{EMPRESA.representante || 'Representante: __________________'}</span>
+            <span>DNI {EMPRESA.dniRepresentante || '____________'}</span>
+          </div>
+          <div className="firma">
+            <div className="firma-linea" />
+            <strong>EL MUTUATARIO</strong>
+            {esEmpresa ? (
+              <>
+                <span>{cli.razon_social}</span>
+                <span>{rep ? `${rep.nombres} ${rep.apellidos}` : ''}</span>
+                <span>DNI {rep?.dni}</span>
+              </>
+            ) : (
+              <>
+                <span>{cli.nombres} {cli.apellidos}</span>
+                <span>DNI {cli.dni}</span>
+              </>
+            )}
+          </div>
+          {!esEmpresa && (
+            <div className="firma firma-huella">
+              <div className="huella" />
+              <span>Huella digital</span>
+            </div>
+          )}
+        </div>
+
+        <section className="contrato-anexo">
+          <h2>Anexo 1: cronograma de pagos · {p.codigo}</h2>
+          <p className="chico">
+            Capital {soles(p.monto_capital)} · TCEA {pct(tcea)} · Interés {soles(p.monto_interes)} · Total{' '}
+            {soles(p.total_a_pagar)}
+          </p>
+          <table className="tabla">
+            <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th></tr></thead>
+            <tbody>
+              {cuotas.map((c) => (
+                <tr key={c.numero}><td>{c.numero}</td><td>{fecha(c.fecha_vencimiento)}</td><td>{soles(c.monto)}</td></tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr><th colSpan="2">Total</th><th>{soles(p.total_a_pagar)}</th></tr>
+            </tfoot>
+          </table>
+        </section>
+      </article>
+    </div>
+  );
+}

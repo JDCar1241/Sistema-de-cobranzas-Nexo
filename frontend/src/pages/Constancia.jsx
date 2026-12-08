@@ -6,16 +6,28 @@ import { soles, fecha, fechaHora, METODO } from '../lib/fmt';
 export default function Constancia() {
   const { id } = useParams();
   const [g, setG] = useState(null);
+  const [registrador, setRegistrador] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    supabase.from('pagos')
-      .select(`codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at,
-        cuotas(numero, monto, fecha_vencimiento),
-        prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc)),
-        registrador:perfiles!registrado_por(nombre)`)
-      .eq('id', id).single()
-      .then(({ data, error: e }) => (e ? setError('No se encontró el pago.') : setG(data)));
+    let cancelado = false;
+    (async () => {
+      const { data, error: e } = await supabase.from('pagos')
+        .select(`codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, registrado_por,
+          cuotas(numero, monto, fecha_vencimiento),
+          prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`)
+        .eq('id', id).single();
+      if (cancelado) return;
+      if (e) return setError('No se encontró el pago.');
+      setG(data);
+
+      // La tabla perfiles no es visible para todos los roles: se pide solo el nombre
+      // (función de supabase/04_sedes_tcea_limite.sql; si falta, la constancia sale sin nombre)
+      if (!data.registrado_por) return;
+      const { data: nombre } = await supabase.rpc('nombre_usuario', { p_id: data.registrado_por });
+      if (!cancelado) setRegistrador(nombre || '');
+    })();
+    return () => { cancelado = true; };
   }, [id]);
 
   if (error) {
@@ -69,7 +81,7 @@ export default function Constancia() {
         </dl>
 
         <footer className="constancia-pie suave chico">
-          Registrado el {fechaHora(g.created_at)}{g.registrador?.nombre ? ` por ${g.registrador.nombre}` : ''}.
+          Registrado el {fechaHora(g.created_at)}{registrador ? ` por ${registrador}` : ''}.
           Documento sin valor tributario.
         </footer>
       </article>

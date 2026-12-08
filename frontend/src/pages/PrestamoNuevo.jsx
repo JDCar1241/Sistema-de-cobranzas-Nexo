@@ -107,7 +107,7 @@ export default function PrestamoNuevo() {
   const pctUsado = hayCupoDia && cupoDia.limite > 0
     ? Math.min(100, (cupoDia.otorgado / cupoDia.limite) * 100)
     : 0;
-  const colorBarra = pctUsado >= 100 ? '#d32f2f' : pctUsado >= 80 ? '#ed6c02' : '#2e7d32';
+  const colorBarra = pctUsado >= 100 ? 'var(--error)' : pctUsado >= 80 ? 'var(--aviso)' : 'var(--ok)';
 
   // Vista previa del cronograma (con espera para no consultar en cada tecla)
   useEffect(() => {
@@ -288,7 +288,7 @@ export default function PrestamoNuevo() {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(pctUsado)}
-            style={{ height: 8, borderRadius: 4, background: 'rgba(128,128,128,.25)', overflow: 'hidden', marginTop: 12 }}
+            style={{ height: 8, borderRadius: 4, background: 'var(--superficie-2)', boxShadow: 'var(--hundido)', overflow: 'hidden', marginTop: 12 }}
           >
             <div style={{ width: `${pctUsado}%`, height: '100%', background: colorBarra, transition: 'width .3s' }} />
           </div>

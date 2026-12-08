@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { consultarDni, consultarRuc } from '../lib/api';
+import { consultarDni, consultarRuc, leerDni } from '../lib/api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
@@ -17,16 +17,6 @@ const VACIO = {
 const soloDigitos = (v, max) => v.replace(/\D/g, '').slice(0, max);
 
 // Aceptan varios formatos posibles de respuesta del proveedor
-function leerDni(resp) {
-  const d = resp?.data ?? resp ?? {};
-  const paterno = d.apellido_paterno ?? d.apellidoPaterno ?? '';
-  const materno = d.apellido_materno ?? d.apellidoMaterno ?? '';
-  const apellidos = d.apellidos ?? [paterno, materno].filter(Boolean).join(' ');
-  const nombres = d.nombres ?? '';
-  if (!nombres && !apellidos) throw new Error('Sin resultados');
-  return { nombres, apellidos };
-}
-
 function leerRuc(resp) {
   const d = resp?.data ?? resp ?? {};
   const razon = d.razon_social ?? d.nombre_o_razon_social ?? d.razonSocial ?? d.nombre ?? '';

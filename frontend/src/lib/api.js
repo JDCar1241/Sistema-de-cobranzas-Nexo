@@ -28,4 +28,15 @@ export async function api(ruta, { method = 'GET', body } = {}) {
 
 // Autocompletado por documento (el backend guarda el token del proveedor)
 export const consultarDni = (dni) => api(`/documentos/dni/${dni}`);
+
+// Normaliza la respuesta del proveedor de DNI a { nombres, apellidos }
+export function leerDni(resp) {
+  const d = resp?.data ?? resp ?? {};
+  const paterno = d.apellido_paterno ?? d.apellidoPaterno ?? '';
+  const materno = d.apellido_materno ?? d.apellidoMaterno ?? '';
+  const apellidos = d.apellidos ?? [paterno, materno].filter(Boolean).join(' ');
+  const nombres = d.nombres ?? '';
+  if (!nombres && !apellidos) throw new Error('Sin resultados');
+  return { nombres, apellidos };
+}
 export const consultarRuc = (ruc) => api(`/documentos/ruc/${ruc}`);

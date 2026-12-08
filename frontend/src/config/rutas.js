@@ -24,7 +24,9 @@ export const RUTAS = [
   { path: 'reportes', titulo: 'Reportes', hu: 'HU12', roles: ['administrador', 'gerente'],
     descripcion: 'Pagos y saldos pendientes por periodo' },
   { path: 'usuarios', titulo: 'Usuarios', hu: 'HU15', roles: ['administrador'],
-    descripcion: 'Crear usuarios y asignar roles' },
+    descripcion: 'Personal de cada sede, roles y accesos' },
+  { path: 'usuarios/nuevo', titulo: 'Crear usuario', hu: 'HU15', roles: ['administrador'],
+    descripcion: 'Dar de alta al personal de una sede' },
 ];
 
 // Rutas que aparecen en el menú (las de "nuevo" se abren desde su lista)

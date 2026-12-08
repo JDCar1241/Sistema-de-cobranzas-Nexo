@@ -16,6 +16,9 @@ export const PATHS = {
   dot: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
   inbox: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
   printer: 'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  pin: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.78 7.78 5.5 5.5 0 0 1 7.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
 };
 
 // Ícono de cada ruta (la clave es el path de config/rutas.js).
@@ -31,6 +34,7 @@ export const ICONO_RUTA = {
   'indicadores': 'bars',
   'reportes': 'trend',
   'usuarios': 'lock',
+  'usuarios/nuevo': 'userPlus',
 };
 
 export default function Icono({ n, size = 22 }) {

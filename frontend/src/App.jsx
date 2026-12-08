@@ -16,6 +16,7 @@ import Cobranza from './pages/Cobranza.jsx';
 import Indicadores from './pages/Indicadores.jsx';
 import Reportes from './pages/Reportes.jsx';
 import Usuarios from './pages/Usuarios.jsx';
+import UsuarioNuevo from './pages/UsuarioNuevo.jsx';
 import Solicitudes from './pages/Solicitudes.jsx';
 import Contrato from './pages/Contrato.jsx';
 import { RUTAS } from './config/rutas.js';
@@ -32,6 +33,7 @@ const PANTALLAS = {
   'indicadores': Indicadores,
   'reportes': Reportes,
   'usuarios': Usuarios,
+  'usuarios/nuevo': UsuarioNuevo,
 };
 
 const TODOS = ['administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente'];

@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 import {
-  pasarelaActiva, crearPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
+  pasarelaActiva, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
 } from '../services/mercadoPago.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,6 +20,33 @@ async function exigirSede(user, sedeCliente) {
   if (VEN_TODAS.includes(user.rol)) return;
   const sede = await sedeDelUsuario(user.id);
   if (!sede || sede !== sedeCliente) throw new HttpError(403, 'El préstamo no pertenece a tu sede');
+}
+
+// Cierra en Mercado Pago los links que Nexo anuló (cuota pagada por otro medio o
+// cronograma cambiado), para que el cliente ya no pueda pagarlos. Si falla, se
+// reintenta la próxima vez: un pago que llegue igual queda en 'revisar'.
+export async function cerrarAnulados(prestamoId) {
+  if (!pasarelaActiva()) return 0;
+  let q = supabase.from('enlaces_pago').select('id, mp_preference_id')
+    .eq('estado', 'anulado').eq('mp_cerrado', false).not('mp_preference_id', 'is', null);
+  if (prestamoId) q = q.eq('prestamo_id', prestamoId);
+  const { data, error } = await q.limit(50);
+  if (error) {
+    // sin 15_anular_links.sql aún no existen las columnas: no hay nada que cerrar
+    if (!/mp_cerrado|anulado/.test(error.message ?? '')) console.error('[mercadopago] No se pudo leer links anulados', error.message);
+    return 0;
+  }
+  let cerrados = 0;
+  for (const e of data ?? []) {
+    try {
+      await cerrarPreferencia(e.mp_preference_id);
+      await supabase.from('enlaces_pago').update({ mp_cerrado: true }).eq('id', e.id);
+      cerrados += 1;
+    } catch (err) {
+      console.error('[mercadopago] No se pudo cerrar el link', e.id, err.message);
+    }
+  }
+  return cerrados;
 }
 
 // Aplica en Nexo un pago de Mercado Pago (idempotente: el mismo id se aplica una vez)
@@ -72,6 +99,7 @@ export const crearEnlace = asyncH(async (req, res) => {
   if (!p) throw new HttpError(404, 'El préstamo no existe');
   await exigirSede(req.user, p.cliente?.sede);
   if (p.estado === 'cancelado') throw new HttpError(400, 'El préstamo ya está cancelado');
+  await cerrarAnulados(p.id);
 
   const { data: cuota, error: e2 } = await supabase
     .from('cuotas').select('id, numero, saldo, fecha_vencimiento')
@@ -168,6 +196,20 @@ export const webhook = asyncH(async (req, res) => {
   // No se confía en el aviso: se consulta el pago directamente a Mercado Pago
   const resultado = await aplicarPago(await obtenerPago(dataId));
   res.json({ ok: true, resultado });
+  cerrarAnulados().catch(() => {});   // otros links de esa cuota quedaron anulados
+});
+
+// POST /api/pagos-en-linea/enlaces/cerrar-anulados  { prestamo_id }
+// Lo llama la pantalla tras registrar un pago en caja o un adelanto
+export const cerrarEnlacesAnulados = asyncH(async (req, res) => {
+  const prestamoId = req.body?.prestamo_id;
+  if (!UUID.test(prestamoId ?? '')) throw new HttpError(400, 'Préstamo inválido');
+  const { data: p, error } = await supabase
+    .from('prestamos').select('id, cliente:clientes(sede)').eq('id', prestamoId).maybeSingle();
+  if (error) throw new HttpError(500, 'No se pudo leer el préstamo');
+  if (!p) throw new HttpError(404, 'El préstamo no existe');
+  await exigirSede(req.user, p.cliente?.sede);
+  res.json({ cerrados: await cerrarAnulados(p.id) });
 });
 
 const ESTADOS = {

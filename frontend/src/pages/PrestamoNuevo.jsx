@@ -101,9 +101,12 @@ export default function PrestamoNuevo() {
   const datosValidos = !!cliente && condicionesValidas;
   const excede = cliente && montoNum > disponible;
 
-  // Límite diario: si se supera, el préstamo se envía como solicitud al gerente
-  const hayCupoDia = !!cupoDia?.aplica;
-  const excedeDia = hayCupoDia && (forzarSolicitud || montoNum > cupoDia.disponible);
+  // Límite diario y tope del cliente: si el asesor los supera, el préstamo se
+  // envía como solicitud al gerente. El administrador puede autorizarlo él mismo.
+  const hayCupoDia = !!cupoDia?.aplica;                 // true para asesor y recepción
+  const superaDia = hayCupoDia && montoNum > cupoDia.disponible;
+  const superaTope = !!excede && montoNum > 0;
+  const excedeDia = hayCupoDia && (forzarSolicitud || superaDia || superaTope);   // va como solicitud
   const pctUsado = hayCupoDia && cupoDia.limite > 0
     ? Math.min(100, (cupoDia.otorgado / cupoDia.limite) * 100)
     : 0;
@@ -131,11 +134,10 @@ export default function PrestamoNuevo() {
     if (!cliente) return 'Elige un cliente.';
     if (!(montoNum > 0)) return 'El monto debe ser mayor que cero.';
     if (redondear(montoNum) !== montoNum) return 'El monto admite hasta 2 decimales.';
-    if (excede) return `El monto supera el cupo disponible del cliente (${soles(disponible)}).`;
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
       return 'El número de cuotas debe ser un entero de 1 a 60.';
     if (!fechaIni) return 'Indica la fecha de otorgamiento.';
-    if (excedeDia && !motivo.trim()) return 'Explica al gerente por qué necesitas superar tu límite diario.';
+    if (excedeDia && !motivo.trim()) return 'Explica al gerente el motivo de la solicitud.';
     return '';
   }
 
@@ -170,7 +172,7 @@ export default function PrestamoNuevo() {
 
     if (eRpc) {
       await cargarCupoDia(); // por si el cupo cambió mientras se llenaba el formulario
-      if (eRpc.hint === 'LIMITE_DIARIO') {
+      if (eRpc.hint === 'LIMITE_DIARIO' || eRpc.hint === 'TOPE_CLIENTE') {
         setForzarSolicitud(true);
         return setError(`${eRpc.message} Escribe el motivo y envía la solicitud.`);
       }
@@ -293,7 +295,7 @@ export default function PrestamoNuevo() {
             <div style={{ width: `${pctUsado}%`, height: '100%', background: colorBarra, transition: 'width .3s' }} />
           </div>
 
-          {excedeDia ? (
+          {superaDia ? (
             <p className="ayuda ayuda-aviso">
               Este préstamo supera tu límite diario: se enviará como solicitud al gerente.
             </p>
@@ -373,7 +375,14 @@ export default function PrestamoNuevo() {
               {excedeDia && <p className="ayuda">Será la fecha en que el gerente apruebe.</p>}
             </div>
           </div>
-          {excede && <p className="ayuda ayuda-error">Supera el cupo disponible del cliente: {soles(disponible)}.</p>}
+          {superaTope && (
+            <p className="ayuda ayuda-aviso">
+              Supera el cupo disponible del cliente ({soles(disponible)}).{' '}
+              {hayCupoDia
+                ? 'Se enviará como solicitud al gerente.'
+                : 'Como administrador, al registrarlo lo autorizas tú.'}
+            </p>
+          )}
 
           {excedeDia && (
             <div className="campo">
@@ -417,7 +426,7 @@ export default function PrestamoNuevo() {
         {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
         <div className="acciones">
-          <button className="btn btn-auto" disabled={guardando || !datosValidos || excede}>
+          <button className="btn btn-auto" disabled={guardando || !datosValidos}>
             {guardando ? 'Enviando…' : excedeDia ? 'Enviar solicitud al gerente' : 'Registrar préstamo'}
           </button>
           <Link className="btn btn-sec btn-auto" to="/prestamos">Cancelar</Link>

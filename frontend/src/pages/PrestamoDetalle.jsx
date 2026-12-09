@@ -6,6 +6,7 @@ import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaHora, hoyLima, METODO } from '../lib/fmt';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
+import { MODALIDADES } from '../components/PagoAdelantado.jsx';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 
@@ -23,6 +24,7 @@ export default function PrestamoDetalle() {
   const [p, setP] = useState(null);
   const [cuotas, setCuotas] = useState([]);
   const [pagos, setPagos] = useState([]);
+  const [adelantos, setAdelantos] = useState([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const [enlaces, setEnlaces] = useState([]);
@@ -48,10 +50,21 @@ export default function PrestamoDetalle() {
 
   useEffect(() => {
     if (!verPagos) return;
-    supabase.from('pagos')
-      .select('id, codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, cuotas(numero)')
+    const camposPago = 'id, codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, cuotas(numero)';
+    supabase.from('pagos').select(`${camposPago}, es_adelanto`)
       .eq('prestamo_id', id).order('created_at', { ascending: false })
-      .then(({ data }) => setPagos(data || []));
+      .then(async ({ data }) => {
+        if (data) return setPagos(data);
+        // sin 08_pago_adelantado.sql aún no existe la columna es_adelanto
+        const { data: d2 } = await supabase.from('pagos').select(camposPago)
+          .eq('prestamo_id', id).order('created_at', { ascending: false });
+        setPagos(d2 || []);
+      });
+    // Si aún no existe la tabla (08_pago_adelantado.sql) simplemente no se muestran
+    supabase.from('adelantos')
+      .select('id, codigo, fecha, modalidad, importe, aplicado_vencidas, saldo_antes, saldo_despues, cuotas_antes, cuotas_despues, cuota_antes, cuota_despues, ahorro_intereses, pago_id')
+      .eq('prestamo_id', id).order('created_at', { ascending: false })
+      .then(({ data }) => setAdelantos(data || []));
     // Si aún no existe la tabla (06_pagos_en_linea.sql) simplemente no se muestran
     supabase.from('enlaces_pago')
       .select('id, importe, estado, url, vence_at, created_at, cuotas(numero), pagos_mercado_pago(mp_payment_id, importe, estado, nota)')
@@ -87,6 +100,9 @@ export default function PrestamoDetalle() {
 
   const hoy = hoyLima();
   const pagado = Number(p.total_a_pagar) - Number(p.saldo_pendiente);
+  // cuotas que recibieron un adelanto (su monto incluye lo adelantado)
+  const conAdelanto = new Set(pagos.filter((g) => g.es_adelanto).map((g) => g.cuotas?.numero));
+  const ahorroTotal = adelantos.reduce((s, a) => s + Number(a.ahorro_intereses), 0);
   const puedeCobrar = ['administrador', 'cobranzas'].includes(rol) && p.estado_actual !== 'cancelado';
 
   return (
@@ -108,6 +124,11 @@ export default function PrestamoDetalle() {
             <button type="button" className="btn btn-sec btn-auto" onClick={() => setVerLink(!verLink)}>
               Link de pago
             </button>
+          )}
+          {puedeCobrar && (
+            <Link className="btn btn-sec btn-auto" to="/pagos" state={{ prestamoId: p.id, tipo: 'adelanto' }}>
+              Pago adelantado
+            </Link>
           )}
           {puedeCobrar && (
             <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>
@@ -140,7 +161,10 @@ export default function PrestamoDetalle() {
                   <tr key={q.id}>
                     <td>{q.numero}</td>
                     <td className={vencida ? 'txt-error' : ''}>{fecha(q.fecha_vencimiento)}</td>
-                    <td>{soles(q.monto)}</td>
+                    <td>
+                      {soles(q.monto)}
+                      {conAdelanto.has(q.numero) && <div className="suave chico">incluye adelanto</div>}
+                    </td>
                     <td>{soles(q.monto_pagado)}</td>
                     <td>{soles(q.saldo)}</td>
                     <td>
@@ -155,6 +179,47 @@ export default function PrestamoDetalle() {
           </table>
         </div>
       </section>
+
+      {adelantos.length > 0 && (
+        <section className="seccion">
+          <div className="seccion-cab">
+            <h2>Pagos adelantados</h2>
+            <span className="txt-ok">Ahorro total en intereses: {soles(ahorroTotal)}</span>
+          </div>
+          <div className="tabla-wrap">
+            <table className="tabla">
+              <thead>
+                <tr><th>Código</th><th>Fecha</th><th>Tipo</th><th>Importe</th><th>Saldo</th>
+                  <th>Cuotas pendientes</th><th>Cuota</th><th>Ahorro</th><th></th></tr>
+              </thead>
+              <tbody>
+                {adelantos.map((a) => (
+                  <tr key={a.id}>
+                    <td>{a.codigo}</td>
+                    <td>{fecha(a.fecha)}</td>
+                    <td>{MODALIDADES[a.modalidad]}</td>
+                    <td>
+                      {soles(a.importe)}
+                      {Number(a.aplicado_vencidas) > 0 && (
+                        <div className="suave chico">{soles(a.aplicado_vencidas)} a cuotas vencidas</div>
+                      )}
+                    </td>
+                    <td>{soles(a.saldo_antes)} → {soles(a.saldo_despues)}</td>
+                    <td>{a.cuotas_antes} → {a.cuotas_despues}</td>
+                    <td>{a.cuota_despues != null ? `${soles(a.cuota_antes)} → ${soles(a.cuota_despues)}` : '—'}</td>
+                    <td className="txt-ok">{soles(a.ahorro_intereses)}</td>
+                    <td>
+                      {verPagos && a.pago_id && (
+                        <Link className="enlace-cliente" to={`/pagos/${a.pago_id}/constancia`}>Constancia</Link>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {verPagos && enlaces.length > 0 && (
         <section className="seccion">
@@ -220,7 +285,10 @@ export default function PrestamoDetalle() {
                     <td>{fecha(g.fecha_pago)}</td>
                     <td>{g.cuotas?.numero}</td>
                     <td>{METODO[g.metodo]}</td>
-                    <td>{soles(g.importe)}</td>
+                    <td>
+                      {soles(g.importe)}
+                      {g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}
+                    </td>
                     <td>{soles(g.saldo_cuota)}</td>
                     <td>{soles(g.saldo_prestamo)}</td>
                     <td><Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}>Constancia</Link></td>

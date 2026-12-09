@@ -12,11 +12,14 @@ export default function Constancia() {
   useEffect(() => {
     let cancelado = false;
     (async () => {
-      const { data, error: e } = await supabase.from('pagos')
-        .select(`codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, registrado_por,
+      const campos = `codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, registrado_por,
           cuotas(numero, monto, fecha_vencimiento),
-          prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`)
+          prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`;
+      let { data, error: e } = await supabase.from('pagos')
+        .select(`${campos}, es_adelanto, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
         .eq('id', id).single();
+      // sin 08_pago_adelantado.sql la constancia sale como antes
+      if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos').select(campos).eq('id', id).single());
       if (cancelado) return;
       if (e) return setError('No se encontró el pago.');
       setG(data);
@@ -41,6 +44,7 @@ export default function Constancia() {
   if (!g) return <div className="estado-pantalla">Cargando…</div>;
 
   const cli = g.prestamos?.clientes;
+  const ad = g.es_adelanto ? g.adelantos?.[0] : null;
 
   return (
     <div className="pagina">
@@ -56,7 +60,7 @@ export default function Constancia() {
             <div className="suave chico">Cobranzas y préstamos</div>
           </div>
           <div className="constancia-num">
-            <span className="suave chico">Constancia de pago</span>
+            <span className="suave chico">{g.es_adelanto ? 'Constancia de pago adelantado' : 'Constancia de pago'}</span>
             <strong>{g.codigo}</strong>
           </div>
         </header>
@@ -65,7 +69,16 @@ export default function Constancia() {
           <div><dt>Cliente</dt><dd>{cli?.nombre_mostrar}</dd></div>
           <div><dt>Documento</dt><dd>{cli?.tipo === 'juridica' ? `RUC ${cli?.ruc}` : `DNI ${cli?.dni}`}</dd></div>
           <div><dt>Préstamo</dt><dd>{g.prestamos?.codigo}</dd></div>
-          <div><dt>Cuota</dt><dd>N.º {g.cuotas?.numero} de {g.prestamos?.plazo_meses} (vence {fecha(g.cuotas?.fecha_vencimiento)})</dd></div>
+          {g.es_adelanto ? (
+            <div><dt>Tipo</dt><dd>
+              {ad?.modalidad === 'total' ? 'Cancelación anticipada del préstamo'
+                : ad?.modalidad === 'reducir_plazo' ? 'Adelanto con reducción del plazo'
+                : 'Adelanto con reducción de la cuota'}
+              {ad && ` (${ad.codigo})`}
+            </dd></div>
+          ) : (
+            <div><dt>Cuota</dt><dd>N.º {g.cuotas?.numero} de {g.prestamos?.plazo_meses} (vence {fecha(g.cuotas?.fecha_vencimiento)})</dd></div>
+          )}
           <div><dt>Fecha de pago</dt><dd>{fecha(g.fecha_pago)}</dd></div>
           <div><dt>Método</dt><dd>{METODO[g.metodo]}</dd></div>
         </dl>
@@ -76,7 +89,16 @@ export default function Constancia() {
         </div>
 
         <dl className="constancia-datos">
-          <div><dt>Saldo de la cuota</dt><dd>{soles(g.saldo_cuota)}</dd></div>
+          {ad ? (
+            <>
+              <div><dt>Ahorro en intereses</dt><dd>{soles(ad.ahorro_intereses)}</dd></div>
+              {ad.modalidad !== 'total' && (
+                <div><dt>Nuevo cronograma</dt><dd>{ad.cuotas_despues} cuotas de {soles(ad.cuota_despues)}</dd></div>
+              )}
+            </>
+          ) : (
+            <div><dt>Saldo de la cuota</dt><dd>{soles(g.saldo_cuota)}</dd></div>
+          )}
           <div><dt>Saldo del préstamo</dt><dd>{soles(g.saldo_prestamo)}</dd></div>
         </dl>
 

@@ -31,7 +31,7 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | Tasa | TCEA fija de 30 % anual; tasa de cada cuota = (1 + 0,30)^(30/360) − 1 |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
 | Tope por cliente | S/ 10 000 de capital activo |
-| Límite diario por asesor | S/ 10 000; por encima, el gerente debe aprobar una solicitud |
+| Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
 | Pago de una cuota | Se aplica a la cuota pendiente más antigua |
 | Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
 | Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
@@ -76,7 +76,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `08_pago_adelantado.sql` | Pago adelantado |
 | `09_tiempo_real.sql` | Actualización en tiempo real |
 | `10_sin_yape.sql` | Bloquea Yape como método de pago |
-| `11_limite_diario_10000.sql` | Fija el límite diario en S/ 10 000 |
+| `11_limite_diario.sql` | Fija el límite diario por asesor en S/ 50 000 |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

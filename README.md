@@ -14,7 +14,7 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Página de sedes | Página pública por sede con un simulador de préstamo |
 | Clientes | Registrar personas (DNI) y empresas (RUC), con autocompletado de nombres |
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato |
-| Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario |
+| Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
 | Pagos | Registrar el pago de cuotas en efectivo o tarjeta y emitir la constancia |
 | Pago adelantado | Cancelar todo el préstamo o adelantar capital, reduciendo la cuota o el plazo |
 | Mercado Pago | Enviar al cliente un link de pago por WhatsApp; el pago se registra solo |
@@ -30,7 +30,7 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | --- | --- |
 | Tasa | TCEA fija de 30 % anual; tasa de cada cuota = (1 + 0,30)^(30/360) − 1 |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
-| Tope por cliente | S/ 10 000 de capital activo |
+| Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
 | Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
 | Pago de una cuota | Se aplica a la cuota pendiente más antigua |
 | Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
@@ -77,6 +77,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `09_tiempo_real.sql` | Actualización en tiempo real |
 | `10_sin_yape.sql` | Bloquea Yape como método de pago |
 | `11_limite_diario.sql` | Fija el límite diario por asesor en S/ 50 000 |
+| `12_tope_con_aprobacion.sql` | Permite superar el tope por cliente con aprobación del gerente |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

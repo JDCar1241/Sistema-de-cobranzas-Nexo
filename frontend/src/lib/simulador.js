@@ -7,6 +7,7 @@ export const TASA_MENSUAL_PCT = 30;  // debe coincidir con configuracion.tasa_in
 export const TCEA_PCT = (Math.pow(1 + TASA_MENSUAL_PCT / 100, 12) - 1) * 100;   // 2 229,81 %
 export const PLAZO_MIN = 1;          // 1 mes
 export const PLAZO_MAX = 60;         // 5 años
+export const MONTO_MIN = 500;        // debe coincidir con configuracion.monto_minimo
 export const TOPE_CLIENTE = 10000;   // debe coincidir con configuracion.tope_capital_cliente
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;

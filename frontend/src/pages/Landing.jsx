@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import { SEDES, sedePorSlug } from '../config/sedes';
-import { calcular, TASA_MENSUAL_PCT, TCEA_PCT, PLAZO_MIN, PLAZO_MAX, TOPE_CLIENTE, textoPlazo } from '../lib/simulador';
+import { calcular, TASA_MENSUAL_PCT, TCEA_PCT, PLAZO_MIN, PLAZO_MAX, MONTO_MIN, TOPE_CLIENTE, textoPlazo } from '../lib/simulador';
 import { soles, pct } from '../lib/fmt';
 import '../styles/landing.css';
 
-const MONTO_MIN = 500;
 const PLAZOS_RAPIDOS = [3, 6, 12, 24, 36, 60];
 
 const PASOS = [
@@ -117,7 +116,7 @@ export default function Landing() {
             <ul className="ld-beneficios">
               <li><strong>Tasa fija {TASA_MENSUAL_PCT}% mensual</strong><span>No cambia durante el préstamo</span></li>
               <li><strong>1 mes a 5 años</strong><span>Tú eliges el plazo</span></li>
-              <li><strong>Hasta {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas</span></li>
+              <li><strong>De {soles(MONTO_MIN)} a {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas. Montos mayores, con aprobación del gerente</span></li>
             </ul>
             {waLink && (
               <a className="ld-btn" href={waLink} target="_blank" rel="noopener noreferrer">

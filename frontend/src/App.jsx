@@ -39,7 +39,7 @@ const PANTALLAS = {
   'usuarios/nuevo': UsuarioNuevo,
 };
 
-const TODOS = ['administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente'];
+const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
 const VEN_PAGOS = ['administrador', 'cobranzas', 'gerente'];
 
 export default function App() {

@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 
-const ROLES = ['administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente'];
+const ROLES = ['administrador', 'asesor', 'cobranzas', 'gerente'];
 // Gerente y administrador pueden no tener sede (ven todas); el resto necesita una.
 const SIN_SEDE = ['administrador', 'gerente'];
 

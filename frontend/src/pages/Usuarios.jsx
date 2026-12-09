@@ -6,6 +6,7 @@ import { useSedes, nombreSede, VEN_TODAS } from '../lib/sedes';
 import { CARGOS, grupoDe, DIRECCION, SIN_SEDE, iniciales, tonoAvatar } from '../lib/personal';
 import SelectorSede from '../components/SelectorSede.jsx';
 import Icono from '../components/Icono.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const ROLES = CARGOS.map((c) => c.rol);
 const MAX_AVATARES = 5;
@@ -13,6 +14,7 @@ const MAX_AVATARES = 5;
 // Portada del personal: una tarjeta por sede con su equipo y, debajo, la lista para editar.
 export default function Usuarios() {
   const sedes = useSedes();
+  const { perfil } = useAuth();
   const [params, setParams] = useSearchParams();
   const filtro = params.get('sede') || '';
   const [lista, setLista] = useState([]);
@@ -221,7 +223,8 @@ export default function Usuarios() {
                 </div>
                 <div className="campo">
                   <label htmlFor="u_rol">Cargo</label>
-                  <select id="u_rol" value={form.rol} onChange={set('rol')}>
+                  <select id="u_rol" value={form.rol} onChange={set('rol')}
+                    disabled={form.id === perfil?.id && form.rol === 'administrador'}>
                     {ROLES.map((r) => <option key={r} value={r}>{ETIQUETA_ROL[r]}</option>)}
                   </select>
                 </div>
@@ -238,8 +241,15 @@ export default function Usuarios() {
                 </p>
               )}
               <label className="check">
-                <input type="checkbox" checked={form.activo} onChange={set('activo')} /> Usuario activo
+                <input type="checkbox" checked={form.activo} onChange={set('activo')}
+                  disabled={form.id === perfil?.id && form.activo} /> Usuario activo
               </label>
+              {form.id === perfil?.id && (
+                <p className="ayuda">
+                  Es tu propia cuenta: no puedes desactivarte ni quitarte el cargo de administrador.
+                  Otro administrador tendría que hacerlo.
+                </p>
+              )}
             </>
           )}
           {form.modo === 'clave' && (

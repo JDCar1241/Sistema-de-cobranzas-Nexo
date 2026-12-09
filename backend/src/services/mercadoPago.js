@@ -40,7 +40,9 @@ async function llamar(metodo, ruta, cuerpo, extra = {}) {
 
 // Cuerpo de la preferencia de Checkout Pro (se separa para poder probarlo)
 export function cuerpoPreferencia({ enlaceId, importe, titulo, descripcion, correo, venceAt }) {
-  const front = env.frontendUrls[0];
+  // Mercado Pago solo acepta volver a una dirección pública (https): si FRONTEND_URL
+  // lista varias (p. ej. localhost y Render), se usa la primera https
+  const front = env.frontendUrls.find((u) => u.startsWith('https://')) ?? env.frontendUrls[0];
   const volver = `${front}/pago/resultado`;
   const cuerpo = {
     items: [{
@@ -53,13 +55,14 @@ export function cuerpoPreferencia({ enlaceId, importe, titulo, descripcion, corr
     }],
     external_reference: enlaceId,
     back_urls: { success: volver, pending: volver, failure: volver },
-    auto_return: 'approved',
     expires: true,
     expiration_date_from: new Date().toISOString(),
     expiration_date_to: venceAt.toISOString(),
     payment_methods: { installments: 1 },
     statement_descriptor: 'NEXO COBRANZAS',
   };
+  // Volver solo a la página de resultado tras pagar; MP lo rechaza si la dirección no es https
+  if (front.startsWith('https://')) cuerpo.auto_return = 'approved';
   if (correo) cuerpo.payer = { email: correo };
   // Mercado Pago solo puede avisar a una dirección pública
   if (env.publicApiUrl) cuerpo.notification_url = `${env.publicApiUrl}/api/pagos-en-linea/webhook`;

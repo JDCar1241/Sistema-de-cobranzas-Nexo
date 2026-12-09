@@ -14,6 +14,7 @@ const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 function estadoEnlace(e) {
   if (e.estado === 'pagado') return ['badge-vigente', 'Pagado'];
   if (e.estado === 'revisar') return ['badge-vencido', 'Revisar'];
+  if (e.estado === 'anulado') return ['badge-cancelado', 'Anulado'];
   if (new Date(e.vence_at) < new Date()) return ['badge-cancelado', 'Vencido'];
   return ['badge-pendiente', 'Esperando pago'];
 }
@@ -74,7 +75,7 @@ export default function PrestamoDetalle() {
       .then(({ data }) => setAdelantos(data || []));
     // Si aún no existe la tabla (06_pagos_en_linea.sql) simplemente no se muestran
     supabase.from('enlaces_pago')
-      .select('id, importe, estado, url, vence_at, created_at, cuotas(numero), pagos_mercado_pago(mp_payment_id, importe, estado, nota)')
+      .select('*, cuotas(numero), pagos_mercado_pago(mp_payment_id, importe, estado, nota)')
       .eq('prestamo_id', id).order('created_at', { ascending: false })
       .then(({ data }) => setEnlaces(data || []));
   }, [id, verPagos, version]);
@@ -247,6 +248,7 @@ export default function PrestamoDetalle() {
                       <td>{fechaHora(e.vence_at)}</td>
                       <td>
                         <span className={`badge ${clase}`}>{texto}</span>
+                        {e.estado === 'anulado' && e.nota && <div className="suave chico">{e.nota}</div>}
                         {revisar.map((m) => (
                           <div key={m.mp_payment_id} className="txt-error chico">
                             Pago Mercado Pago n.° {m.mp_payment_id}: {m.nota}

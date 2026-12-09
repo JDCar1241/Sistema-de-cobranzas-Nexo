@@ -69,6 +69,14 @@ export function cuerpoPreferencia({ enlaceId, importe, titulo, descripcion, corr
   return cuerpo;
 }
 
+// Cierra un link: Mercado Pago deja de aceptar pagos por esa preferencia
+export async function cerrarPreferencia(preferenciaId) {
+  await llamar('PUT', `/checkout/preferences/${encodeURIComponent(preferenciaId)}`, {
+    expires: true,
+    expiration_date_to: new Date().toISOString(),
+  });
+}
+
 export async function crearPreferencia(datos) {
   const pref = await llamar('POST', '/checkout/preferences', cuerpoPreferencia(datos), {
     'X-Idempotency-Key': datos.enlaceId,

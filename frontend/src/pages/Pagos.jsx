@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { api } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
 import PagoAdelantado from '../components/PagoAdelantado.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
+
+// Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
+const cerrarLinksAnulados = (prestamoId) =>
+  api('/pagos-en-linea/enlaces/cerrar-anulados', { method: 'POST', body: { prestamo_id: prestamoId } }).catch(() => {});
 
 export default function Pagos() {
   const location = useLocation();
@@ -112,6 +117,7 @@ export default function Pagos() {
    
     await cargarPrestamo(prestamo.id);
     cargarRecientes();
+    cerrarLinksAnulados(prestamo.id);
   }
 
   const cancelado = prestamo && prestamo.estado_actual === 'cancelado';
@@ -217,6 +223,7 @@ export default function Pagos() {
               setAdelanto(ad);
               await cargarPrestamo(prestamo.id);
               cargarRecientes();
+              cerrarLinksAnulados(prestamo.id);
             }}
           />
         )}

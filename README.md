@@ -80,6 +80,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `12_tope_con_aprobacion.sql` | Permite superar el tope por cliente con aprobación del gerente |
 | `13_tasa_mensual_sin_parciales.sql` | Tasa de 30 % mensual y cuotas solo completas |
 | `14_solicitudes_causa.sql` | Guarda qué límite supera cada solicitud |
+| `15_anular_links.sql` | Anula los links de pago de cuotas ya pagadas o cambiadas |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

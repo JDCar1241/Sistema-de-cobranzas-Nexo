@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODOS_CAJA } from '../lib/fmt';
 
 // Pago adelantado total o parcial (supabase/08_pago_adelantado.sql).
 // La base de datos hace todo el cálculo: aquí solo se pide la simulación y se confirma.
@@ -114,7 +114,7 @@ export default function PagoAdelantado({ prestamoId, onRegistrado }) {
           <div className="campo">
             <label htmlFor="ad_metodo">Método</label>
             <select id="ad_metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-              {Object.entries(METODO).filter(([v]) => v !== 'mercado_pago')
+              {Object.entries(METODOS_CAJA)
                 .map(([v, t]) => <option key={v} value={v}>{t}</option>)}
             </select>
           </div>

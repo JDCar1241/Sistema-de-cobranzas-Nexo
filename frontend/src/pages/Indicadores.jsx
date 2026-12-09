@@ -99,7 +99,7 @@ export default function Indicadores() {
 
         <section className="tarjeta">
           <h2>Cobros del mes por método <span className="suave chico">({mes.cantidad} pagos)</span></h2>
-          {Object.keys(METODO).map((m) => {
+          {Object.keys(METODO).filter((m) => m !== 'yape' || mes.metodos.yape).map((m) => {
             const v = mes.metodos[m] || 0;
             return (
               <div key={m} className="barra-fila">

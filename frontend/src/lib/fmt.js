@@ -23,7 +23,10 @@ export const tasa30Dias = (tcea) => (Math.pow(1 + Number(tcea) / 100, 30 / 360) 
 
 export const pct = (n) => `${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })} %`;
 
-export const METODO = { tarjeta: 'Tarjeta', yape: 'Yape', efectivo: 'Efectivo', mercado_pago: 'Mercado Pago' };
+// Nombres de todos los métodos (Yape queda solo para mostrar pagos antiguos)
+export const METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', mercado_pago: 'Mercado Pago', yape: 'Yape' };
+// Los que se pueden elegir al cobrar en caja (Mercado Pago entra solo por su link)
+export const METODOS_CAJA = { efectivo: 'Efectivo', tarjeta: 'Tarjeta' };
 
 // Número para wa.me: los celulares peruanos de 9 dígitos llevan el 51 delante
 export function numeroWhatsapp(tel) {

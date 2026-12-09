@@ -1,0 +1,128 @@
+# Nexo · Sistema de préstamos y cobranzas
+
+Sistema web para una financiera con cinco sedes en el norte del Perú. Registra clientes, otorga préstamos con cronograma de cuotas, cobra en caja o por link de Mercado Pago y muestra la cartera vencida a cada sede.
+
+Proyecto académico: las direcciones de las sedes y los datos de la empresa son ficticios.
+
+- **Web:** https://nexocobranzas.onrender.com
+- **Página pública de sedes:** https://nexocobranzas.onrender.com/sedes
+
+## Qué hace
+
+| Módulo | Qué permite |
+| --- | --- |
+| Página de sedes | Página pública por sede con un simulador de préstamo |
+| Clientes | Registrar personas (DNI) y empresas (RUC), con autocompletado de nombres |
+| Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato |
+| Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario |
+| Pagos | Registrar el pago de cuotas en efectivo o tarjeta y emitir la constancia |
+| Pago adelantado | Cancelar todo el préstamo o adelantar capital, reduciendo la cuota o el plazo |
+| Mercado Pago | Enviar al cliente un link de pago por WhatsApp; el pago se registra solo |
+| Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
+| Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
+| Usuarios | Personal de cada sede con su cargo |
+
+Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pantallas abiertas lo muestran sin recargar.
+
+## Reglas de negocio
+
+| Regla | Valor |
+| --- | --- |
+| Tasa | TCEA fija de 30 % anual; tasa de cada cuota = (1 + 0,30)^(30/360) − 1 |
+| Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
+| Tope por cliente | S/ 10 000 de capital activo |
+| Límite diario por asesor | S/ 10 000; por encima, el gerente debe aprobar una solicitud |
+| Pago de una cuota | Se aplica a la cuota pendiente más antigua |
+| Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
+| Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
+| Métodos de pago | Efectivo y tarjeta en caja, o link de Mercado Pago |
+
+Los pagos no se pueden editar ni borrar, para que el historial de caja sea confiable.
+
+## Cargos y permisos
+
+| Pantalla | Administrador | Gerente | Asesor | Cobranzas |
+| --- | --- | --- | --- | --- |
+| Ver clientes y préstamos | Sí | Sí | Sí | Sí |
+| Registrar cliente o préstamo | Sí | No | Sí | No |
+| Solicitudes | Sí | Sí (aprueba) | Sí (envía) | No |
+| Pagos, pago adelantado y Por cobrar | Sí | No | No | Sí |
+| Indicadores y Reportes | Sí | Sí | No | No |
+| Usuarios | Sí | No | No | No |
+
+Administrador y gerente ven todas las sedes; asesores y cobranzas, solo la suya. Los permisos se aplican en la base de datos (RLS de Supabase), no solo en las pantallas.
+
+## Tecnologías
+
+- **Frontend:** React 18 + Vite, en `frontend/`.
+- **Backend:** Node.js 20 + Express, en `backend/`. Consulta DNI/RUC, administra usuarios y conecta con Mercado Pago.
+- **Base de datos:** Supabase (PostgreSQL con RLS, funciones y Realtime), en `supabase/`.
+- **Despliegue:** Render, configurado en `render.yaml`.
+
+## Instalación
+
+### 1. Base de datos (Supabase)
+
+En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
+
+| Archivo | Qué hace |
+| --- | --- |
+| `01_esquema.sql` | Tablas, vistas y reglas de acceso |
+| `02_usuarios_iniciales.sql` | Perfiles del primer administrador y gerente (antes crea los usuarios en Authentication) |
+| `04_sedes_tcea_limite.sql` | Sedes, TCEA, límite diario y cálculo del cronograma |
+| `05_dni_personal.sql` | DNI del personal |
+| `06_pagos_en_linea.sql` | Links de pago de Mercado Pago |
+| `07_seguridad_autoria.sql` | Registro de quién crea cada dato |
+| `08_pago_adelantado.sql` | Pago adelantado |
+| `09_tiempo_real.sql` | Actualización en tiempo real |
+| `10_sin_yape.sql` | Bloquea Yape como método de pago |
+| `11_limite_diario_10000.sql` | Fija el límite diario en S/ 10 000 |
+
+El archivo `03` no existe: fue reemplazado por el `04`.
+
+### 2. Backend
+
+```bash
+cd backend
+cp .env.example .env      # completa las claves
+npm install
+npm run dev               # http://localhost:3000
+```
+
+| Variable | Dónde se obtiene |
+| --- | --- |
+| `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
+| `SUPABASE_SERVICE_KEY` | Supabase → Project Settings → API → clave `service_role` (secreta) |
+| `APIPERU_TOKEN` | https://apiperu.dev, para consultar DNI y RUC |
+| `FRONTEND_URL` | Direcciones del frontend separadas por coma, por ejemplo `http://localhost:5173` |
+| `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Mercado Pago (opcional: sin ellas la pasarela queda apagada) |
+
+### 3. Frontend
+
+```bash
+cd frontend
+cp .env.example .env      # completa las claves
+npm install
+npm run dev               # http://localhost:5173
+```
+
+| Variable | Valor |
+| --- | --- |
+| `VITE_SUPABASE_URL` | La misma Project URL de Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave `anon` o `publishable` (es pública; la seguridad la da el RLS) |
+| `VITE_API_URL` | Dirección del backend, por ejemplo `http://localhost:3000` |
+
+Los archivos `.env` nunca se suben a GitHub.
+
+### 4. Despliegue en Render
+
+En Render, **New → Blueprint** apuntando a este repositorio. `render.yaml` crea el backend y el frontend; las variables se completan a mano en el panel. Cada merge a `main` se despliega solo.
+
+## Estructura
+
+```
+backend/    API Express (usuarios, DNI/RUC, Mercado Pago)
+frontend/   Aplicación React (pantallas, landing de sedes)
+supabase/   Scripts SQL numerados en orden de ejecución
+render.yaml Despliegue en Render
+```

@@ -84,7 +84,7 @@ update configuracion
    set descripcion = 'TCEA: tasa de costo efectivo anual (%). Cuota fija cada 30 días.'
  where clave = 'tasa_interes_pct';
 insert into configuracion (clave, valor, descripcion) values
-  ('limite_diario_asesor', 50000,
+  ('limite_diario_asesor', 10000,
    'Monto máximo (S/) que cada asesor puede prestar por día sin aprobación del gerente')
 on conflict (clave) do nothing;
 

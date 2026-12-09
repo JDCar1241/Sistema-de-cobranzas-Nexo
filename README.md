@@ -30,12 +30,16 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | --- | --- |
 | Tasa | 30 % efectiva mensual (cada 30 días), fija; equivale a una TCEA de 2 229,81 % (año de 360 días) |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
+| Monto mínimo | S/ 500 por préstamo |
 | Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
 | Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
 | Pago de una cuota | Completa (no hay pagos parciales), empezando por la cuota pendiente más antigua |
+| Fecha del pago | No puede ser futura, ni anterior al préstamo o al último pago |
 | Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
 | Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
 | Métodos de pago | Efectivo y tarjeta en caja, o link de Mercado Pago |
+| Teléfono del cliente | Obligatorio (7 a 15 dígitos), para cobranza y links de pago |
+| Contrato | Muestra las condiciones firmadas; un adelanto posterior no lo cambia |
 
 Los pagos no se pueden editar ni borrar, para que el historial de caja sea confiable.
 
@@ -81,6 +85,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `13_tasa_mensual_sin_parciales.sql` | Tasa de 30 % mensual y cuotas solo completas |
 | `14_solicitudes_causa.sql` | Guarda qué límite supera cada solicitud |
 | `15_anular_links.sql` | Anula los links de pago de cuotas ya pagadas o cambiadas |
+| `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista, mínimo S/ 500 |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

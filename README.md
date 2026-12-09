@@ -28,11 +28,11 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 
 | Regla | Valor |
 | --- | --- |
-| Tasa | TCEA fija de 30 % anual; tasa de cada cuota = (1 + 0,30)^(30/360) − 1 |
+| Tasa | 30 % efectiva mensual (cada 30 días), fija; equivale a una TCEA de 2 229,81 % (año de 360 días) |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
 | Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
 | Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
-| Pago de una cuota | Se aplica a la cuota pendiente más antigua |
+| Pago de una cuota | Completa (no hay pagos parciales), empezando por la cuota pendiente más antigua |
 | Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
 | Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
 | Métodos de pago | Efectivo y tarjeta en caja, o link de Mercado Pago |
@@ -78,6 +78,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `10_sin_yape.sql` | Bloquea Yape como método de pago |
 | `11_limite_diario.sql` | Fija el límite diario por asesor en S/ 50 000 |
 | `12_tope_con_aprobacion.sql` | Permite superar el tope por cliente con aprobación del gerente |
+| `13_tasa_mensual_sin_parciales.sql` | Tasa de 30 % mensual y cuotas solo completas |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

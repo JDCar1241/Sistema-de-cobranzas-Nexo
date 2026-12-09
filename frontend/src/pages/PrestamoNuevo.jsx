@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, pct, tasa30Dias } from '../lib/fmt';
+import { soles, fecha, hoyLima, pct, tceaDeMensual } from '../lib/fmt';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -263,7 +263,7 @@ export default function PrestamoNuevo() {
         <div>
           <h1>Registrar préstamo</h1>
           <p className="suave">
-            TCEA {pct(config.tasa)} (equivale a {pct(tasa30Dias(config.tasa))} cada 30 días), cuota fija.
+            Tasa {pct(config.tasa)} mensual (TCEA {pct(tceaDeMensual(config.tasa))}), cuota fija cada 30 días.
             Tope de {soles(config.tope)} por cliente.
           </p>
         </div>

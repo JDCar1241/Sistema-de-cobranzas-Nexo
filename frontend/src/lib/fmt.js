@@ -18,8 +18,8 @@ export const fechaHora = (f) =>
 
 export const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 
-// Tasa efectiva de 30 días equivalente a la TCEA (año de 360 días), en %
-export const tasa30Dias = (tcea) => (Math.pow(1 + Number(tcea) / 100, 30 / 360) - 1) * 100;
+// TCEA equivalente a una tasa efectiva mensual (12 periodos de 30 días = año de 360 días), en %
+export const tceaDeMensual = (mensual) => (Math.pow(1 + Number(mensual) / 100, 12) - 1) * 100;
 
 export const pct = (n) => `${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })} %`;
 

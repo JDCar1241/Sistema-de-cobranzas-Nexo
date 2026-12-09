@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import { SEDES, sedePorSlug } from '../config/sedes';
-import { calcular, TCEA_PCT, PLAZO_MIN, PLAZO_MAX, TOPE_CLIENTE, textoPlazo } from '../lib/simulador';
-import { soles } from '../lib/fmt';
+import { calcular, TASA_MENSUAL_PCT, TCEA_PCT, PLAZO_MIN, PLAZO_MAX, TOPE_CLIENTE, textoPlazo } from '../lib/simulador';
+import { soles, pct } from '../lib/fmt';
 import '../styles/landing.css';
 
 const MONTO_MIN = 500;
@@ -21,7 +21,7 @@ const EJEMPLO = { monto: 1000, plazo: 12 };
 function Simulador() {
   const [monto, setMonto] = useState(3000);
   const [plazo, setPlazo] = useState(12);
-  const r = calcular(monto, plazo, TCEA_PCT);
+  const r = calcular(monto, plazo, TASA_MENSUAL_PCT);
 
   const cambiarMonto = (v) => {
     const n = Math.round(Number(v) || 0);
@@ -65,7 +65,8 @@ function Simulador() {
         <dl>
           <div><dt>Total a pagar</dt><dd>{soles(r.total)}</dd></div>
           <div><dt>Intereses</dt><dd>{soles(r.interes)}</dd></div>
-          <div><dt>TCEA fija</dt><dd>{TCEA_PCT}%</dd></div>
+          <div><dt>Tasa fija mensual</dt><dd>{TASA_MENSUAL_PCT}%</dd></div>
+          <div><dt>TCEA</dt><dd>{pct(TCEA_PCT)}</dd></div>
         </dl>
       </div>
       <p className="ld-nota">
@@ -80,13 +81,13 @@ export default function Landing() {
   const sede = slug ? sedePorSlug(slug) : null;
 
   useEffect(() => {
-    document.title = sede ? `Nexo ${sede.ciudad} · Préstamos con TCEA fija` : 'Nexo · Préstamos en el norte del Perú';
+    document.title = sede ? `Nexo ${sede.ciudad} · Préstamos con tasa fija` : 'Nexo · Préstamos en el norte del Perú';
     return () => { document.title = 'Nexo · Cobranzas y préstamos'; };
   }, [sede]);
 
   if (slug && !sede) return <Navigate to="/sedes" replace />;
 
-  const ej = calcular(EJEMPLO.monto, EJEMPLO.plazo, TCEA_PCT);
+  const ej = calcular(EJEMPLO.monto, EJEMPLO.plazo, TASA_MENSUAL_PCT);
   const otras = SEDES.filter((s) => s.slug !== sede?.slug);
   const tieneContacto = sede && (sede.direccion || sede.telefono || sede.whatsapp || sede.horario);
   const waLink = sede?.whatsapp
@@ -114,7 +115,7 @@ export default function Landing() {
               {sede ? sede.lema : `Atendemos en ${SEDES.map((s) => s.ciudad).join(', ').replace(/, ([^,]*)$/, ' y $1')}.`}
             </p>
             <ul className="ld-beneficios">
-              <li><strong>TCEA fija {TCEA_PCT}%</strong><span>No cambia durante el préstamo</span></li>
+              <li><strong>Tasa fija {TASA_MENSUAL_PCT}% mensual</strong><span>No cambia durante el préstamo</span></li>
               <li><strong>1 mes a 5 años</strong><span>Tú eliges el plazo</span></li>
               <li><strong>Hasta {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas</span></li>
             </ul>
@@ -183,8 +184,8 @@ export default function Landing() {
       <footer className="ld-pie">
         <p>
           <strong>Ejemplo:</strong> préstamo de {soles(EJEMPLO.monto)} a {textoPlazo(EJEMPLO.plazo)}, {EJEMPLO.plazo} cuotas
-          de {soles(ej.cuota)} cada 30 días. Total a pagar {soles(ej.total)}. TCEA {TCEA_PCT}% (tasa de costo
-          efectivo anual, año de 360 días). TEA {TCEA_PCT}%. Sin comisiones ni gastos.
+          de {soles(ej.cuota)} cada 30 días. Total a pagar {soles(ej.total)}. Tasa efectiva mensual {TASA_MENSUAL_PCT}%.
+          TCEA {pct(TCEA_PCT)} (tasa de costo efectivo anual, año de 360 días). TEA {pct(TCEA_PCT)}. Sin comisiones ni gastos.
         </p>
         <p>
           La información de esta página es referencial. El otorgamiento está sujeto a evaluación y a la firma del

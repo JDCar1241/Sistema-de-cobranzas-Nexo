@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useSedes, nombreSede } from '../lib/sedes';
-import { soles, fecha, fechaLarga, pct, tasa30Dias } from '../lib/fmt';
+import { soles, fecha, fechaLarga, pct, tceaDeMensual } from '../lib/fmt';
 import { montoEnLetras } from '../lib/letras';
 import { EMPRESA, CUOTAS_PARA_VENCIMIENTO_ANTICIPADO, empresaCompleta } from '../config/empresa';
 
@@ -49,7 +49,8 @@ export default function Contrato() {
   const esEmpresa = cli.tipo === 'juridica';
   const rep = cli.representantes;
   const ciudad = cli.sede ? nombreSede(sedes, cli.sede) : '';
-  const tcea = Number(p.tasa_interes_pct);
+  const tasaMensual = Number(p.tasa_interes_pct);
+  const tcea = tceaDeMensual(tasaMensual);
   const cuotaFija = cuotas[0] ? Number(cuotas[0].monto) : 0;
   const ultima = cuotas.length ? Number(cuotas[cuotas.length - 1].monto) : 0;
   const n = cuotas.length;
@@ -114,8 +115,9 @@ export default function Contrato() {
 
         <h2>Tercera: intereses</h2>
         <p>
-          Las partes pactan una Tasa de Costo Efectivo Anual (TCEA) de <strong>{pct(tcea)}</strong>, equivalente a una
-          tasa efectiva de {pct(tasa30Dias(tcea))} por cada periodo de 30 días, sobre la base de un año de 360 días.
+          Las partes pactan una tasa de interés efectiva de <strong>{pct(tasaMensual)}</strong> por cada periodo de 30
+          días, equivalente a una Tasa de Costo Efectivo Anual (TCEA) de <strong>{pct(tcea)}</strong>, sobre la base de
+          un año de 360 días.
           El interés total asciende a <strong>{soles(p.monto_interes)}</strong>, por lo que el monto total a devolver
           es de <strong>{soles(p.total_a_pagar)}</strong> ({montoEnLetras(p.total_a_pagar)}). La TCEA comprende la totalidad
           de los intereses; el préstamo no tiene comisiones ni gastos adicionales.
@@ -129,7 +131,7 @@ export default function Contrato() {
           {n === 1 && <> de <strong>{soles(ultima)}</strong></>}, con vencimientos cada 30 días contados desde la fecha de
           entrega del dinero, incluyendo dicho día, según el cronograma del Anexo 1, que forma parte del presente
           contrato. Los pagos se realizarán en efectivo o con tarjeta en las oficinas de EL MUTUANTE, o mediante el link de pago de Mercado Pago que EL MUTUANTE envíe a EL MUTUATARIO,
-          y por cada pago EL MUTUANTE entregará una constancia. Cada pago se aplica a la cuota pendiente más antigua.
+          y por cada pago EL MUTUANTE entregará una constancia. Cada cuota se paga completa, empezando por la cuota pendiente más antigua.
         </p>
 
         <h2>Quinta: pago anticipado</h2>
@@ -204,7 +206,7 @@ export default function Contrato() {
         <section className="contrato-anexo">
           <h2>Anexo 1: cronograma de pagos · {p.codigo}</h2>
           <p className="chico">
-            Capital {soles(p.monto_capital)} · TCEA {pct(tcea)} · Interés {soles(p.monto_interes)} · Total{' '}
+            Capital {soles(p.monto_capital)} · Tasa {pct(tasaMensual)} mensual · TCEA {pct(tcea)} · Interés {soles(p.monto_interes)} · Total{' '}
             {soles(p.total_a_pagar)}
           </p>
           <table className="tabla">

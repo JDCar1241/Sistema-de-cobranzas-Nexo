@@ -1,0 +1,390 @@
+-- Pruebas de reglas de negocio y permisos de Nexo (base local que imita Supabase).
+-- Se corren con pruebas/correr.sh
+\set QUIET 1
+\pset pager off
+\o /dev/null
+set client_min_messages = warning;
+
+-- ---------- Ayudantes ----------
+create schema t;
+create table t.res (n serial, grupo text, nombre text, ok boolean, det text);
+grant usage on schema t to public;
+grant all on t.res to public;
+grant all on sequence t.res_n_seq to public;
+
+create function t.ok(p_nombre text, p_cond boolean, p_det text default null) returns void
+language plpgsql as $$
+begin
+  insert into t.res (grupo, nombre, ok, det)
+  values (current_setting('t.grupo', true), p_nombre, coalesce(p_cond, false), p_det);
+end $$;
+
+-- Espera un error cuyo mensaje (o hint) coincida con el patrón
+create function t.err(p_nombre text, p_sql text, p_patron text) returns void
+language plpgsql as $$
+declare v_msg text; v_hint text;
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    get stacked diagnostics v_msg = message_text, v_hint = pg_exception_hint;
+    perform t.ok(p_nombre, (v_msg || ' ' || coalesce(v_hint, '')) ~* p_patron, v_msg);
+    return;
+  end;
+  perform t.ok(p_nombre, false, 'NO FALLÓ');
+end $$;
+
+-- Ejecuta y devuelve el primer valor como texto
+create function t.v(p_sql text) returns text language plpgsql as $$
+declare r text;
+begin execute p_sql into r; return r; end $$;
+grant execute on all functions in schema t to public;
+
+-- ---------- Datos: personal ----------
+\set A  '00000000-0000-0000-0000-0000000000a1'
+\set G  '00000000-0000-0000-0000-0000000000a2'
+\set AT '00000000-0000-0000-0000-0000000000a3'
+\set AP '00000000-0000-0000-0000-0000000000a4'
+\set CT '00000000-0000-0000-0000-0000000000a5'
+\set CP '00000000-0000-0000-0000-0000000000a6'
+\set AI '00000000-0000-0000-0000-0000000000a7'
+\set AL '00000000-0000-0000-0000-0000000000a8'
+
+insert into auth.users (id, email) values
+ (:'A','a@x'),(:'G','g@x'),(:'AT','at@x'),(:'AP','ap@x'),(:'CT','ct@x'),(:'CP','cp@x'),(:'AI','ai@x'),(:'AL','al@x');
+insert into perfiles (id, nombre, rol, sede, activo) values
+ (:'A','Admin','administrador',null,true),
+ (:'G','Gerente','gerente',null,true),
+ (:'AT','Asesor Trujillo','asesor','trujillo',true),
+ (:'AP','Asesor Piura','asesor','piura',true),
+ (:'CT','Cobranzas Trujillo','cobranzas','trujillo',true),
+ (:'CP','Cobranzas Piura','cobranzas','piura',true),
+ (:'AI','Asesor Inactivo','asesor','trujillo',false),
+ (:'AL','Asesor Límite','asesor','trujillo',true);
+
+-- =====================================================================
+set t.grupo = '01 Configuración';
+select t.ok('Tasa 30 % mensual',       (select valor from configuracion where clave='tasa_interes_pct') = 30);
+select t.ok('Monto mínimo S/ 500',      (select valor from configuracion where clave='monto_minimo') = 500);
+select t.ok('Límite diario S/ 50 000',  (select valor from configuracion where clave='limite_diario_asesor') = 50000);
+select t.ok('Tope cliente S/ 10 000',   (select valor from configuracion where clave='tope_capital_cliente') = 10000);
+select t.ok('Sin límite de recepcionista', not exists (select 1 from configuracion where clave='limite_diario_recepcionista'));
+select t.ok('Cronograma S/ 1000 x 12: cuota 313.45',
+  (select monto from cronograma(1000, 12, '2026-01-01', 30) where numero=1) = 313.45);
+select t.ok('Cronograma: total 3761.45',
+  (select sum(monto) from cronograma(1000, 12, '2026-01-01', 30)) = 3761.45);
+select t.ok('Cronograma: última cuota 313.50',
+  (select monto from cronograma(1000, 12, '2026-01-01', 30) where numero=12) = 313.50);
+select t.ok('Cronograma: vence cada 30 días (1.ª a los 29)',
+  (select fecha_vencimiento from cronograma(1000, 12, '2026-01-01', 30) where numero=1) = '2026-01-30'
+  and (select fecha_vencimiento from cronograma(1000, 12, '2026-01-01', 30) where numero=2) = '2026-03-01');
+select t.ok('Cronograma 1 cuota = capital x 1.30',
+  (select sum(monto) from cronograma(1000, 1, '2026-01-01', 30)) = 1300);
+
+-- =====================================================================
+set t.grupo = '02 Anónimo (sin sesión)';
+set role anon; set test.uid = '';
+select t.ok('No ve clientes',      (select count(*) from clientes) = 0);
+select t.ok('No ve préstamos',     (select count(*) from prestamos) = 0);
+select t.ok('No ve perfiles',      (select count(*) from perfiles) = 0);
+select t.ok('No ve configuración', (select count(*) from configuracion) = 0);
+select t.err('No crea préstamos',  $$select crear_prestamo(gen_random_uuid(), 1000, hoy(), 12)$$, 'autorizado|permission|permiso');
+select t.err('No simula préstamos', $$select * from simular_prestamo(1000, 12, hoy())$$, 'autorizado|permission');
+select t.err('No registra pagos',  $$select registrar_pago(gen_random_uuid(), 1, hoy(), 'efectivo')$$, 'autorizado|permission|permiso');
+select t.err('No llama insertar_prestamo', $$select insertar_prestamo(gen_random_uuid(), 1000, hoy(), 12, null, false)$$, 'permission');
+select t.err('No llama registrar_pago_en_linea', $$select registrar_pago_en_linea(gen_random_uuid(), 'x', 1)$$, 'permission');
+select t.err('No inserta clientes', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','99999999','X','Y','987654321','trujillo')$$, 'row-level|permission');
+reset role;
+
+-- =====================================================================
+set t.grupo = '03 Clientes';
+set role authenticated; set test.uid = :'AT';
+select t.ok('Asesor registra persona',
+  t.v($$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000001','Ana','Pérez','987 654 321','trujillo') returning 1$$) = '1');
+select t.err('DNI duplicado', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000001','Otra','Vez','987654321','trujillo')$$, 'duplicate|unique|duplicad');
+select t.err('DNI de 7 dígitos', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','1000000','A','B','987654321','trujillo')$$, 'dni');
+select t.err('Sin teléfono', $$insert into clientes (tipo, dni, nombres, apellidos, sede) values ('natural','10000002','A','B','trujillo')$$, 'telefono');
+select t.err('Teléfono de 3 dígitos', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000002','A','B','123','trujillo')$$, 'telefono');
+select t.err('Asesor no registra en otra sede', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000003','A','B','987654321','piura')$$, 'row-level');
+select t.ok('Empresa con representante',
+  t.v($$with r as (insert into representantes (dni, nombres, apellidos) values ('40000001','Rep','Legal') returning id)
+        insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
+        select 'juridica','20123456789','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
+select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'ruc');
+select t.err('Editar teléfono a inválido', $$update clientes set telefono = '12' where dni = '10000001'$$, 'telefono');
+select t.ok('Editar teléfono válido',
+  t.v($$update clientes set telefono = '+51 999 888 777' where dni = '10000001' returning 1$$) = '1');
+select t.ok('No cambia el autor del cliente',
+  (select created_by from clientes where dni='10000001')::text = :'AT'
+  and coalesce(t.v(format($$update clientes set created_by = %L where dni = '10000001' returning created_by::text$$, :'AP')), :'AT') = :'AT');
+-- más clientes de Trujillo para préstamos
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+select 'natural', (10000010 + g)::text, 'Cliente', 'PRUEBA ' || g, '987654' || lpad(g::text, 3, '0'), 'trujillo'
+  from generate_series(1, 12) g;
+set test.uid = :'AP';
+select t.ok('Asesor Piura no ve clientes de Trujillo', (select count(*) from clientes where sede='trujillo') = 0);
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','20000001','Pia','Ura','968111222','piura');
+set test.uid = :'CT';
+select t.err('Cobranzas no registra clientes', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000099','A','B','987654321','trujillo')$$, 'row-level');
+select t.ok('Cobranzas ve clientes de su sede', (select count(*) from clientes) = 14);
+set test.uid = :'AI';
+select t.ok('Usuario inactivo no ve nada', (select count(*) from clientes) = 0);
+select t.err('Usuario inactivo no crea préstamos', $$select crear_prestamo((select id from clientes limit 1), 1000, hoy(), 12)$$, 'autorizado|permiso');
+set test.uid = :'G';
+select t.ok('Gerente ve todas las sedes', (select count(distinct sede) from clientes) = 2);
+reset role;
+
+\set c1 `echo`
+select id as c1 from clientes where dni='10000001' \gset
+select id as c2 from clientes where dni='10000011' \gset
+select id as c3 from clientes where dni='10000012' \gset
+select id as cpiura from clientes where dni='20000001' \gset
+
+-- =====================================================================
+set t.grupo = '04 Préstamos';
+set role authenticated; set test.uid = :'AT';
+select t.ok('Simulación S/ 1000 x 12 = 313.45',
+  (select monto from simular_prestamo(1000, 12, hoy()) where numero=1) = 313.45);
+select t.err('Monto menor al mínimo', format($$select crear_prestamo(%L, 400, hoy(), 12)$$, :'c1'), 'mínimo');
+select t.err('Monto 0',             format($$select crear_prestamo(%L, 0, hoy(), 12)$$, :'c1'), 'mayor que cero');
+select t.err('Monto con 3 decimales', format($$select crear_prestamo(%L, 1000.555, hoy(), 12)$$, :'c1'), 'decimales');
+select t.err('0 cuotas',            format($$select crear_prestamo(%L, 1000, hoy(), 0)$$, :'c1'), 'entre 1 y 60');
+select t.err('61 cuotas',           format($$select crear_prestamo(%L, 1000, hoy(), 61)$$, :'c1'), 'entre 1 y 60');
+select t.err('Sin fecha',           format($$select crear_prestamo(%L, 1000, null, 12)$$, :'c1'), 'fecha');
+select t.err('Cliente de otra sede', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'cpiura'), 'sede|existe|permiso');
+select crear_prestamo(:'c1', 1000, hoy(), 12) as p1 \gset
+select t.ok('Préstamo creado con 12 cuotas', (select count(*) from cuotas where prestamo_id = :'p1') = 12);
+select t.ok('Total 3761.45 e interés 2761.45',
+  (select total_a_pagar = 3761.45 and monto_interes = 2761.45 and saldo_pendiente = 3761.45 from prestamos where id = :'p1'));
+select t.ok('Guarda la tasa 30', (select tasa_interes_pct from prestamos where id = :'p1') = 30);
+select t.ok('Guarda el contrato firmado',
+  (select (contrato->>'plazo_meses')::int = 12 and (contrato->>'total_a_pagar')::numeric = 3761.45
+          and jsonb_array_length(contrato->'cuotas') = 12 from prestamos where id = :'p1'));
+select t.ok('Código PR- asignado', (select codigo like 'PR-%' from prestamos where id = :'p1'));
+select t.ok('Update directo de préstamo no toca filas', t.v(format($$update prestamos set monto_capital = 1 where id = %L returning 1$$, :'p1')) is null);
+select t.ok('Update directo no cambia nada', (select monto_capital from prestamos where id = :'p1') = 1000);
+-- tope por cliente
+select t.err('Supera tope del cliente (asesor)', format($$select crear_prestamo(%L, 9500, hoy(), 12)$$, :'c1'), 'TOPE_CLIENTE');
+set test.uid = :'CT';
+select t.err('Cobranzas no crea préstamos', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'c2'), 'autorizado|permiso');
+set test.uid = :'G';
+select t.err('Gerente no crea préstamos', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'c2'), 'autorizado|permiso');
+set test.uid = :'A';
+select t.ok('Admin supera el tope directo', t.v(format($$select crear_prestamo(%L, 9500, hoy(), 6)$$, :'c1')) is not null);
+set test.uid = :'AP';
+select t.ok('Asesor Piura no ve préstamos de Trujillo', (select count(*) from v_prestamos where sede='trujillo') = 0);
+reset role;
+
+-- =====================================================================
+set t.grupo = '05 Límite diario y solicitudes';
+set role authenticated; set test.uid = :'AL';
+select t.ok('Cupo diario inicial 50 000', (select limite from consultar_cupo_diario()) = 50000);
+select crear_prestamo(id, 10000, hoy(), 12) from clientes where dni in ('10000013','10000014','10000015','10000016','10000017');
+select t.ok('Otorgado hoy 50 000', (select otorgado_hoy from consultar_cupo_diario()) = 50000);
+select t.err('El 6.º préstamo supera el límite diario',
+  $$select crear_prestamo((select id from clientes where dni='10000018'), 1000, hoy(), 12)$$, 'LIMITE_DIARIO');
+select t.err('Solicitud sin motivo',
+  $$select solicitar_prestamo((select id from clientes where dni='10000018'), 1000, 12, '')$$, 'motivo');
+select solicitar_prestamo((select id from clientes where dni='10000018'), 1000, 12, 'Cliente recurrente') as s1 \gset
+select solicitar_prestamo((select id from clientes where dni='10000019'), 2000, 6, 'Prueba de rechazo') as s2 \gset
+select t.ok('Solicitud marca "supera límite diario"',
+  (select supera_limite_diario and not supera_tope_cliente and otorgado_hoy = 50000 from solicitudes_prestamo where id = :'s1'));
+select t.ok('Asesor ve su solicitud', (select count(*) from v_solicitudes where id = :'s1') = 1);
+select t.err('Asesor no aprueba', format($$select resolver_solicitud(%L, true, 'ok')$$, :'s1'), 'autorizado|permiso');
+set test.uid = :'AT';
+select t.ok('Otro asesor no ve la solicitud ajena', (select count(*) from v_solicitudes where id = :'s1') = 0);
+select solicitar_prestamo(:'c1', 5000, 12, 'Necesita más capital') as s3 \gset
+select t.ok('Solicitud marca "supera tope del cliente"',
+  (select supera_tope_cliente and capital_activo = 10500 from solicitudes_prestamo where id = :'s3'));
+set test.uid = :'G';
+select resolver_solicitud(:'s1', true, 'Aprobado') as pr_s1 \gset
+select t.ok('Gerente aprueba: se crea el préstamo',
+  (select estado = 'aprobada' and prestamo_id is not null from solicitudes_prestamo where id = :'s1'));
+select t.ok('El préstamo aprobado queda a nombre del asesor',
+  (select created_by::text from prestamos where id = (select prestamo_id from solicitudes_prestamo where id = :'s1')) = :'AL');
+select t.err('No se aprueba dos veces', format($$select resolver_solicitud(%L, true, 'otra vez')$$, :'s1'), 'resuelta|pendiente');
+select t.err('Rechazo sin motivo', format($$select resolver_solicitud(%L, false, '')$$, :'s2'), 'motivo');
+select resolver_solicitud(:'s2', false, 'Sin capacidad de pago') where (select estado from solicitudes_prestamo where id = :'s2') = 'pendiente';
+select t.ok('Rechazada sin préstamo',
+  (select estado = 'rechazada' and prestamo_id is null from solicitudes_prestamo where id = :'s2'));
+select resolver_solicitud(:'s3', true, 'Aprobado sobre el tope');
+select t.ok('Aprobación sobre el tope crea el préstamo',
+  (select prestamo_id is not null from solicitudes_prestamo where id = :'s3'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '06 Pagos de cuota';
+-- préstamo con fecha pasada: tiene cuotas vencidas
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(:'c2', 1000, hoy() - 100, 12) as p2 \gset
+reset role;
+select id as q1 from cuotas where prestamo_id = :'p2' and numero = 1 \gset
+select id as q2 from cuotas where prestamo_id = :'p2' and numero = 2 \gset
+select id as q3 from cuotas where prestamo_id = :'p2' and numero = 3 \gset
+set role authenticated; set test.uid = :'CT';
+select t.ok('Préstamo con cuotas vencidas aparece vencido',
+  (select estado_actual = 'vencido' and cuotas_vencidas = 3 from v_prestamos where id = :'p2'));
+select t.ok('Aparece en Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'p2') = 1);
+select t.err('No paga la cuota 2 antes que la 1', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q2'), 'más antigua');
+select t.err('No acepta pago parcial', format($$select registrar_pago(%L, 100, hoy(), 'efectivo')$$, :'q1'), 'completa');
+select t.err('No acepta fecha futura', format($$select registrar_pago(%L, 313.45, hoy() + 1, 'efectivo')$$, :'q1'), 'futura');
+select t.err('No acepta fecha antes del préstamo', format($$select registrar_pago(%L, 313.45, hoy() - 101, 'efectivo')$$, :'q1'), 'anterior al préstamo');
+select t.err('No acepta Yape', format($$select registrar_pago(%L, 313.45, hoy(), 'yape')$$, :'q1'), 'yape');
+select registrar_pago(:'q1', 313.45, hoy() - 10, 'efectivo') as pago1 \gset
+select t.ok('Cuota 1 pagada', (select saldo from cuotas where id = :'q1') = 0);
+select t.ok('Saldo del préstamo baja', (select saldo_pendiente from prestamos where id = :'p2') = 3761.45 - 313.45);
+select t.ok('Pago guarda quién lo registró', (select registrado_por::text from pagos where id = :'pago1') = :'CT');
+select t.ok('Pago con código', (select codigo is not null from pagos where id = :'pago1'));
+select t.err('No acepta fecha antes del último pago', format($$select registrar_pago(%L, 313.45, hoy() - 11, 'efectivo')$$, :'q2'), 'último pago');
+select t.ok('Acepta la misma fecha del último pago', t.v(format($$select registrar_pago(%L, 313.45, hoy() - 10, 'tarjeta')$$, :'q2')) is not null);
+select t.err('No paga una cuota ya pagada', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q1'), 'ya está pagada');
+select t.ok('Usuario no edita pagos', t.v(format($$update pagos set importe = 1 where id = %L returning 1$$, :'pago1')) is null);
+select t.ok('Usuario no borra pagos', t.v(format($$delete from pagos where id = %L returning 1$$, :'pago1')) is null);
+set test.uid = :'AT';
+select t.err('Asesor no registra pagos', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q3'), 'autorizado|permiso');
+set test.uid = :'CP';
+select t.err('Cobranzas Piura no paga préstamos de Trujillo', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q3'), 'sede');
+select t.ok('Cobranzas Piura no lo ve en Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'p2') = 0);
+reset role;
+-- borrar como dueño de la base también está bloqueado
+select t.err('Ni el dueño de la base borra pagos', format($$delete from pagos where id = %L$$, :'pago1'), '.');
+-- pagar todo cancela el préstamo
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(:'c3', 1000, hoy() - 70, 2) as p3 \gset
+set test.uid = :'CT';
+select registrar_pago(id, saldo, hoy(), 'efectivo') from cuotas where prestamo_id = :'p3' and numero = 1;
+select registrar_pago(id, saldo, hoy(), 'efectivo') from cuotas where prestamo_id = :'p3' and numero = 2;
+select t.ok('Pagar todas las cuotas cancela el préstamo',
+  (select estado = 'cancelado' and saldo_pendiente = 0 from prestamos where id = :'p3'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '07 Pago adelantado';
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(id, 1000, hoy(), 12) as pa1 from clientes where dni = '10000020' \gset
+select crear_prestamo(id, 1000, hoy(), 12) as pa2 from clientes where dni = '10000021' \gset
+select crear_prestamo(id, 1000, hoy(), 12) as pa3 from clientes where dni = '10000022' \gset
+set test.uid = :'AT';
+select t.err('Asesor no hace adelantos', format($$select registrar_adelanto(%L, 500, hoy(), 'efectivo', 'reducir_cuota')$$, :'pa1'), 'autorizado|permiso');
+set test.uid = :'CT';
+select t.ok('Cancelar el mismo día cuesta ~capital (no los 3761 de cuotas)',
+  (select (simular_adelanto(:'pa1', 100, hoy(), 'reducir_cuota')->>'monto_cancelacion')::numeric between 1000 and 1010),
+  (select simular_adelanto(:'pa1', 100, hoy(), 'reducir_cuota')->>'monto_cancelacion'));
+select t.err('Importe 0', format($$select registrar_adelanto(%L, 0, hoy(), 'efectivo', 'reducir_cuota')$$, :'pa1'), 'importe|mayor');
+select t.err('Importe mayor que la deuda', format($$select registrar_adelanto(%L, 5000, hoy(), 'efectivo', 'reducir_cuota')$$, :'pa1'), 'supera|mayor|cancela');
+select t.err('No por Mercado Pago', format($$select registrar_adelanto(%L, 500, hoy(), 'mercado_pago', 'reducir_cuota')$$, :'pa1'), 'Mercado Pago');
+select registrar_adelanto(:'pa1', 500, hoy(), 'efectivo', 'reducir_cuota');
+select t.ok('Reducir cuota: mismas 12 cuotas',  (select count(*) from cuotas where prestamo_id = :'pa1') = 12);
+select t.ok('Reducir cuota: cuota más baja',    (select monto from cuotas where prestamo_id = :'pa1' and numero = 2) < 313.45);
+select t.ok('Reducir cuota: contrato sin cambios',
+  (select (contrato->>'total_a_pagar')::numeric = 3761.45 and jsonb_array_length(contrato->'cuotas') = 12 from prestamos where id = :'pa1'));
+select t.ok('Reducir cuota: saldo cuadra con cuotas',
+  (select saldo_pendiente = (select sum(saldo) from cuotas where prestamo_id = :'pa1') from prestamos where id = :'pa1'));
+select registrar_adelanto(:'pa2', 500, hoy(), 'efectivo', 'reducir_plazo');
+select t.ok('Reducir plazo: menos cuotas', (select count(*) from cuotas where prestamo_id = :'pa2') < 12);
+select t.ok('Reducir plazo: saldo cuadra',
+  (select saldo_pendiente = (select sum(saldo) from cuotas where prestamo_id = :'pa2') from prestamos where id = :'pa2'));
+select registrar_adelanto(:'pa3', (simular_adelanto(:'pa3', 100, hoy(), 'reducir_cuota')->>'monto_cancelacion')::numeric, hoy(), 'efectivo', 'total');
+select t.ok('Cancelar todo: préstamo cancelado', (select estado from prestamos where id = :'pa3') = 'cancelado');
+select t.ok('Adelanto registrado con ahorro', (select ahorro_intereses > 2000 from adelantos where prestamo_id = :'pa3'));
+select t.err('Usuario no edita adelantos', format($$update adelantos set importe = 1 where prestamo_id = %L$$, :'pa3'), 'permission');
+reset role;
+select t.err('Ni el dueño edita un adelanto', format($$update adelantos set importe = 1 where prestamo_id = %L$$, :'pa3'), '.');
+
+-- =====================================================================
+set t.grupo = '08 Links de pago y Mercado Pago';
+-- el backend usa la clave de servicio
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(id, 1000, hoy(), 12) as pm from clientes where dni = '10000019' \gset
+reset role;
+select id as pmq1 from cuotas where prestamo_id = :'pm' and numero = 1 \gset
+set role service_role;
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pm', :'pmq1', 313.45, now() + interval '3 days', :'CT') returning id as l1 \gset
+reset role;
+set role authenticated; set test.uid = :'CT';
+select registrar_pago(:'pmq1', 313.45, hoy(), 'efectivo');
+reset role;
+select t.ok('Pagar en caja anula el link', (select estado = 'anulado' and nota ilike '%pag%' from enlaces_pago where id = :'l1'));
+set role service_role;
+select t.ok('Pago por link anulado queda para revisar', registrar_pago_en_linea(:'l1', 'mp-1', 313.45) = 'revisar');
+select t.ok('...y no crea un pago', (select count(*) from pagos where prestamo_id = :'pm') = 1);
+select id as pmq2 from cuotas where prestamo_id = :'pm' and numero = 2 \gset
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pm', :'pmq2', 313.45, now() + interval '3 days', :'CT') returning id as l2 \gset
+select t.ok('Importe distinto queda para revisar', registrar_pago_en_linea(:'l2', 'mp-2', 300) = 'revisar');
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pm', :'pmq2', 313.45, now() + interval '3 days', :'CT') returning id as l3 \gset
+select t.ok('Pago correcto se registra', registrar_pago_en_linea(:'l3', 'mp-3', 313.45) = 'registrado');
+select t.ok('...como Mercado Pago', (select metodo from pagos where cuota_id = :'pmq2') = 'mercado_pago');
+select t.ok('...y el link queda pagado', (select estado from enlaces_pago where id = :'l3') = 'pagado');
+select t.ok('Aviso repetido de MP no paga dos veces', registrar_pago_en_linea(:'l3', 'mp-3', 313.45) = 'ya_registrado');
+select t.ok('...sigue habiendo 2 pagos', (select count(*) from pagos where prestamo_id = :'pm') = 2);
+select id as pmq3 from cuotas where prestamo_id = :'pm' and numero = 3 \gset
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pm', :'pmq3', 313.45, now() + interval '3 days', :'CT') returning id as l4 \gset
+reset role;
+set role authenticated; set test.uid = :'CT';
+select registrar_adelanto(:'pm', 300, hoy(), 'efectivo', 'reducir_cuota');
+reset role;
+select t.ok('Un adelanto anula los links abiertos', (select estado from enlaces_pago where id = :'l4') = 'anulado');
+set role authenticated; set test.uid = :'CP';
+select t.ok('Cobranzas Piura no ve links de Trujillo', (select count(*) from enlaces_pago) = 0);
+reset role;
+
+-- =====================================================================
+set t.grupo = '09 Usuarios y permisos';
+select t.err('Nadie puede ser recepcionista', format($$update perfiles set rol = 'recepcionista' where id = %L$$, :'AT'), 'recepcionista');
+set role authenticated; set test.uid = :'AT';
+select t.ok('Asesor solo ve su propio perfil', (select count(*) from perfiles) = 1);
+select t.ok('Asesor no se sube a administrador',
+  coalesce(t.v(format($$update perfiles set rol = 'administrador' where id = %L returning rol::text$$, :'AT')), 'asesor') = 'asesor'
+  and (select rol from perfiles where id = :'AT') = 'asesor');
+select t.ok('Asesor no cambia la tasa',
+  coalesce(t.v($$update configuracion set valor = 1 where clave = 'tasa_interes_pct' returning 1$$), 'no') = 'no');
+set test.uid = :'A';
+select t.ok('Admin ve todos los perfiles', (select count(*) from perfiles) = 8);
+select t.ok('Admin puede cambiar configuración',
+  t.v($$update configuracion set valor = 30 where clave = 'tasa_interes_pct' returning 1$$) = '1');
+reset role;
+
+-- =====================================================================
+set t.grupo = '10 Cobranza e indicadores';
+set role authenticated; set test.uid = :'CT';
+select t.ok('Cobranzas registra una gestión',
+  t.v(format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'Promete pagar', %L) returning 1$$, :'c2', :'p2', :'CT')) = '1');
+set test.uid = :'CP';
+select t.err('Cobranzas Piura no registra gestión de Trujillo',
+  format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'x', %L)$$, :'c2', :'p2', :'CP'), 'row-level');
+set test.uid = :'AT';
+select t.err('Asesor no registra gestiones',
+  format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'x', %L)$$, :'c2', :'p2', :'AT'), 'row-level');
+set test.uid = :'G';
+select t.ok('Indicadores: total de préstamos coincide',
+  (select total_prestamos from v_indicadores) = (select count(*) from prestamos));
+select t.ok('Indicadores: saldo pendiente coincide',
+  (select saldo_total_pendiente from v_indicadores) = (select sum(saldo_pendiente) from prestamos));
+select t.ok('Indicadores por sede suman el total',
+  (select sum(total_prestamos) from v_indicadores_sede) = (select total_prestamos from v_indicadores));
+select t.ok('Hay préstamos vencidos y cancelados en indicadores',
+  (select prestamos_vencidos >= 1 and prestamos_cancelados >= 2 from v_indicadores));
+reset role;
+
+-- =====================================================================
+set t.grupo = '11 Integridad final';
+select t.ok('Todo saldo de préstamo = suma de saldos de sus cuotas',
+  not exists (select 1 from prestamos p where p.saldo_pendiente <> (select coalesce(sum(saldo), 0) from cuotas where prestamo_id = p.id)));
+select t.ok('Todo total = suma de montos de sus cuotas',
+  not exists (select 1 from prestamos p where p.total_a_pagar <> (select coalesce(sum(monto), 0) from cuotas where prestamo_id = p.id)));
+select t.ok('Préstamos sin saldo están cancelados',
+  not exists (select 1 from prestamos where saldo_pendiente = 0 and estado <> 'cancelado'));
+select t.ok('Todos los préstamos tienen contrato guardado', not exists (select 1 from prestamos where contrato is null));
+select t.ok('Lo pagado en cuotas = suma de pagos',
+  (select sum(monto_pagado) from cuotas) = (select sum(importe) from pagos));
+
+-- ---------- Resultado ----------
+\o
+\pset format aligned
+select grupo, count(*) filter (where ok) as pasan, count(*) filter (where not ok) as fallan from t.res group by grupo order by grupo;
+select count(*) filter (where ok) as total_pasan, count(*) filter (where not ok) as total_fallan from t.res;
+select n, grupo, nombre, det from t.res where not ok order by n;

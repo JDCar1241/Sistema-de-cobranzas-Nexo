@@ -56,6 +56,20 @@ Los pagos no se pueden editar ni borrar, para que el historial de caja sea confi
 
 Administrador y gerente ven todas las sedes; asesores y cobranzas, solo la suya. Los permisos se aplican en la base de datos (RLS de Supabase), no solo en las pantallas.
 
+## Pruebas automáticas
+
+`pruebas/correr.sh` crea una base nueva en un PostgreSQL local, carga los SQL de `supabase/` en orden imitando Supabase y comprueba más de 130 reglas: permisos por cargo y sede, clientes, préstamos, límite diario, solicitudes, pagos, pago adelantado, links de Mercado Pago, indicadores e integridad de saldos.
+
+```bash
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=... bash pruebas/correr.sh
+```
+
+Necesita los roles de Supabase en el servidor local (una sola vez):
+
+```sql
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+```
+
 ## Tecnologías
 
 - **Frontend:** React 18 + Vite, en `frontend/`.
@@ -86,6 +100,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `14_solicitudes_causa.sql` | Guarda qué límite supera cada solicitud |
 | `15_anular_links.sql` | Anula los links de pago de cuotas ya pagadas o cambiadas |
 | `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista, mínimo S/ 500 |
+| `17_rechazo_con_motivo.sql` | Rechazar una solicitud exige motivo también en la base |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

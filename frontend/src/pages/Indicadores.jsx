@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useTiempoReal } from '../lib/useTiempoReal';
 import { soles, hoyLima, METODO } from '../lib/fmt';
 import { traerTodo } from '../lib/traerTodo';
 
@@ -12,6 +13,8 @@ export default function Indicadores() {
   const [top, setTop] = useState([]);
   const [porSede, setPorSede] = useState([]);
   const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
+  useTiempoReal(['pagos', 'prestamos'], () => setVersion((v) => v + 1));
 
   useEffect(() => {
     (async () => {
@@ -48,7 +51,7 @@ export default function Indicadores() {
       const { data: ps } = await supabase.from('v_indicadores_sede').select('*').order('nombre');
       setPorSede(ps || []);
     })();
-  }, []);
+  }, [version]);
 
   if (error) return <div className="pagina"><div className="alerta alerta-error" role="alert">{error}</div></div>;
   if (!ind) return <div className="estado-pantalla">Cargando…</div>;

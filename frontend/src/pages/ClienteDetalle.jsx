@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
 import { useSedes, nombreSede } from '../lib/sedes';
+import { useTiempoReal } from '../lib/useTiempoReal';
 
 const EDITAN = ['administrador', 'asesor', 'recepcionista'];
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
@@ -26,8 +27,8 @@ export default function ClienteDetalle() {
   const [guardando, setGuardando] = useState(false);
   const [errorEdicion, setErrorEdicion] = useState('');
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     setError('');
     try {
       const { data: c, error: eC } = await supabase
@@ -76,6 +77,7 @@ export default function ClienteDetalle() {
   }, [id]);
 
   useEffect(() => { cargar(); }, [cargar]);
+  useTiempoReal(['pagos', 'cuotas', 'prestamos'], () => cargar(true));
 
   function abrirEdicion() {
     setContacto({

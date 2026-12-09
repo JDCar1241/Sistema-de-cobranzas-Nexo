@@ -7,6 +7,7 @@ import { soles, fecha, fechaHora, hoyLima, METODO } from '../lib/fmt';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
 import { MODALIDADES } from '../components/PagoAdelantado.jsx';
+import { useTiempoReal } from '../lib/useTiempoReal';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 
@@ -35,6 +36,12 @@ export default function PrestamoDetalle() {
   const recargar = () => setVersion((v) => v + 1);
 
   const verPagos = VEN_PAGOS.includes(rol);
+
+  // Se actualiza sola cuando entra un pago, adelanto o link pagado de este préstamo
+  useTiempoReal([
+    { tabla: 'prestamos', filtro: `id=eq.${id}` },
+    ...['cuotas', 'pagos', 'adelantos', 'enlaces_pago'].map((tabla) => ({ tabla, filtro: `prestamo_id=eq.${id}` })),
+  ], recargar);
 
   useEffect(() => {
     (async () => {

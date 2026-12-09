@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTiempoReal } from '../lib/useTiempoReal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
@@ -28,11 +29,16 @@ export default function PrestamosLista() {
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);   // sube cuando llega un cambio en tiempo real
+  const ultimaVersion = useRef(0);
+  useTiempoReal(['pagos', 'prestamos'], () => setVersion((v) => v + 1));
 
   useEffect(() => {
     let cancelado = false;
+    const silencioso = version !== ultimaVersion.current;   // sin parpadeo al actualizar solo
+    ultimaVersion.current = version;
     const t = setTimeout(async () => {
-      setCargando(true);
+      if (!silencioso) setCargando(true);
       setError('');
 
       let consulta = supabase
@@ -54,7 +60,7 @@ export default function PrestamosLista() {
       setCargando(false);
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
-  }, [q, estado, sede]);
+  }, [q, estado, sede, version]);
 
   const columnas = veTodas ? 9 : 8;
 

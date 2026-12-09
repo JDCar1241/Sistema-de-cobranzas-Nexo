@@ -5,6 +5,7 @@ import { soles, fecha, fechaHora, numeroWhatsapp } from '../lib/fmt';
 import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 import LinkDePago from '../components/LinkDePago.jsx';
+import { useTiempoReal } from '../lib/useTiempoReal';
 
 const MEDIOS = [
   ['whatsapp', 'WhatsApp'], ['llamada', 'Llamada'], ['sms', 'SMS'],
@@ -31,8 +32,8 @@ export default function Cobranza() {
   const [guardando, setGuardando] = useState(false);
   const [errorForm, setErrorForm] = useState('');
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargando(true);
     setError('');
     const { data, error: e } = await supabase
       .from('v_cobranza').select('*').order('saldo_vencido', { ascending: false }).limit(500);
@@ -42,6 +43,7 @@ export default function Cobranza() {
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
+  useTiempoReal(['pagos', 'cuotas', 'prestamos'], () => cargar(true));
 
   function abrirLink(f) {
     setConLink(conLink === f.prestamo_id ? null : f.prestamo_id);

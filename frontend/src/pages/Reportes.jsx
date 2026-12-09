@@ -121,13 +121,13 @@ export default function Reportes() {
           <div className="resumen">
             <div className="resumen-item"><span className="suave chico">Total cobrado</span><strong>{soles(totalPagos)}</strong></div>
             <div className="resumen-item"><span className="suave chico">N.º de pagos</span><strong>{pagos.length}</strong></div>
-            {Object.keys(METODO).slice(0, 2).map((m) => (
+            {['efectivo', 'tarjeta', 'mercado_pago'].map((m) => (
               <div key={m} className="resumen-item">
                 <span className="suave chico">{METODO[m]}</span><strong>{soles(porMetodo[m] || 0)}</strong>
               </div>
             ))}
           </div>
-          <p className="suave chico">Efectivo: {soles(porMetodo.efectivo || 0)} · Mercado Pago: {soles(porMetodo.mercado_pago || 0)}</p>
+          {porMetodo.yape > 0 && <p className="suave chico">Yape (pagos antiguos): {soles(porMetodo.yape)}</p>}
           <div className="tabla-wrap">
             <table className="tabla">
               <thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Préstamo</th><th>Cuota</th><th>Método</th><th>Importe</th></tr></thead>

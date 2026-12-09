@@ -12,7 +12,7 @@ const PLAZOS_RAPIDOS = [3, 6, 12, 24, 36, 60];
 const PASOS = [
   ['Acércate a tu sede', 'Trae tu DNI. Si es para tu empresa, el RUC y el DNI del representante legal.'],
   ['Revisamos y firmas', 'Te mostramos el cronograma completo y firmas tu contrato antes del desembolso.'],
-  ['Pagas cada 30 días', 'Cuota fija en efectivo, Yape o tarjeta. Recibes constancia de cada pago.'],
+  ['Pagas cada 30 días', 'Cuota fija en efectivo, tarjeta o con link de pago. Recibes constancia de cada pago.'],
 ];
 
 // Ejemplo representativo obligatorio para transparencia de la TCEA

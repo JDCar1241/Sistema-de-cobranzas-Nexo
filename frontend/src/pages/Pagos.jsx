@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
 import PagoAdelantado from '../components/PagoAdelantado.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
@@ -264,7 +264,7 @@ export default function Pagos() {
                 <div className="campo">
                   <label htmlFor="metodo">Método</label>
                   <select id="metodo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-                    {Object.entries(METODO).filter(([v]) => v !== 'mercado_pago').map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    {Object.entries(METODOS_CAJA).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                   </select>
                 </div>
               </div>

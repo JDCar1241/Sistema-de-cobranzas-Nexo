@@ -245,7 +245,7 @@ export default function Usuarios() {
           {form.modo === 'clave' && (
             <div className="campo">
               <label htmlFor="u_pass">Contraseña nueva (mínimo 8 caracteres)</label>
-              <input id="u_pass" type="text" value={form.password} onChange={set('password')} autoComplete="new-password" />
+              <input id="u_pass" type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
             </div>
           )}
 

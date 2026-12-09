@@ -1,0 +1,125 @@
+/* Landing pública por sede (/sedes, /sedes/:slug). Usa las variables de global.css */
+.ld { min-height: 100vh; background: var(--superficie); display: flex; flex-direction: column; }
+.ld main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
+
+/* ---------- barra superior ---------- */
+.ld-nav {
+  display: flex; align-items: center; gap: 1.5rem;
+  padding: .9rem 1.5rem; border-bottom: 1px solid var(--borde);
+  position: sticky; top: 0; background: rgba(255, 255, 255, .96); z-index: 5;
+}
+.ld-nav-logo { text-decoration: none; color: var(--texto); }
+.ld-nav-logo .logo { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; font-size: 1.15rem; }
+.ld-nav-sedes { display: flex; gap: .25rem; flex: 1; overflow-x: auto; }
+.ld-nav-sedes a {
+  color: var(--suave); text-decoration: none; padding: .4rem .75rem;
+  border-radius: 999px; white-space: nowrap; font-weight: 500;
+}
+.ld-nav-sedes a:hover { color: var(--texto); background: var(--fondo); }
+.ld-nav-sedes a.active { color: var(--acento-osc); background: var(--acento-claro); }
+.ld-nav-acceso {
+  color: var(--acento); text-decoration: none; font-weight: 500; white-space: nowrap;
+  border: 1px solid var(--acento); border-radius: var(--radio); padding: .4rem .9rem;
+}
+.ld-nav-acceso:hover { background: var(--acento-claro); }
+
+/* ---------- hero ---------- */
+.ld-hero {
+  display: grid; grid-template-columns: 1.1fr 1fr; gap: 3rem; align-items: center;
+  padding: 3.5rem 0 3rem;
+}
+.ld-etiqueta {
+  display: inline-block; font-size: .85rem; font-weight: 600; color: var(--acento-osc);
+  background: var(--acento-claro); padding: .25rem .7rem; border-radius: 999px; margin-bottom: 1rem;
+}
+.ld-hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin-bottom: 1rem; }
+.ld-lema { font-size: 1.15rem; color: var(--suave); max-width: 32rem; }
+.ld-beneficios {
+  list-style: none; padding: 0; margin: 1.75rem 0;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem;
+}
+.ld-beneficios li { border-left: 3px solid var(--acento); padding: .15rem 0 .15rem .75rem; display: flex; flex-direction: column; }
+.ld-beneficios strong { font-size: 1.05rem; }
+.ld-beneficios span { font-size: .85rem; color: var(--suave); }
+.ld-btn {
+  display: inline-block; background: var(--acento); color: #fff; text-decoration: none;
+  padding: .8rem 1.4rem; border-radius: var(--radio); font-weight: 600;
+}
+.ld-btn:hover { background: var(--acento-osc); }
+
+/* ---------- simulador ---------- */
+.ld-sim {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 12px;
+  padding: 1.75rem; box-shadow: 0 12px 32px rgba(22, 35, 47, .08);
+}
+.ld-sim h2 { font-size: 1.2rem; margin-bottom: 1.25rem; }
+.ld-campo { margin-bottom: 1.4rem; }
+.ld-campo-cab { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .4rem; }
+.ld-campo-cab label { font-weight: 500; }
+.ld-campo-cab strong { font-size: 1.15rem; }
+.ld-campo input[type='range'] { width: 100%; accent-color: var(--acento); cursor: pointer; }
+.ld-rango { display: flex; justify-content: space-between; font-size: .8rem; color: var(--suave); }
+.ld-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.ld-chips button {
+  font: inherit; font-size: .85rem; cursor: pointer;
+  border: 1px solid var(--borde); background: var(--superficie); color: var(--texto);
+  border-radius: 999px; padding: .25rem .7rem;
+}
+.ld-chips button:hover { border-color: var(--acento); }
+.ld-chips button.activo { background: var(--acento); border-color: var(--acento); color: #fff; }
+.ld-resultado { background: var(--tinta); color: #fff; border-radius: 10px; padding: 1.25rem; }
+.ld-cuota { display: flex; flex-direction: column; margin-bottom: 1rem; }
+.ld-cuota span { color: #9fb0bb; font-size: .9rem; }
+.ld-cuota strong { font-size: 2.2rem; line-height: 1.15; }
+.ld-resultado dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; }
+.ld-resultado dt { color: #9fb0bb; font-size: .8rem; }
+.ld-resultado dd { margin: 0; font-weight: 600; }
+.ld-nota { font-size: .8rem; color: var(--suave); margin: .75rem 0 0; }
+
+/* ---------- bloques ---------- */
+.ld-bloque { padding: 2.5rem 0; border-top: 1px solid var(--borde); }
+.ld-bloque > h2 { font-size: 1.4rem; margin-bottom: 1.5rem; }
+.ld-pasos { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+.ld-pasos li { display: flex; flex-direction: column; gap: .35rem; }
+.ld-pasos p { color: var(--suave); margin: 0; }
+.ld-num {
+  width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--acento-claro); color: var(--acento-osc); font-weight: 600; margin-bottom: .35rem;
+}
+.ld-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.ld-tarjeta { background: var(--fondo); border-radius: 10px; padding: 1.5rem; }
+.ld-tarjeta h2 { font-size: 1.2rem; }
+.ld-tarjeta h3 { font-size: .95rem; margin: 1rem 0 .35rem; }
+.ld-tarjeta ul { margin: 0; padding-left: 1.2rem; }
+.ld-suave { color: var(--suave); }
+.ld-contacto { margin: 0; display: grid; gap: .75rem; }
+.ld-contacto dt { font-size: .85rem; color: var(--suave); }
+.ld-contacto dd { margin: 0; font-weight: 500; }
+.ld-contacto a { color: var(--acento); }
+.ld-sedes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
+.ld-sede {
+  display: flex; flex-direction: column; text-decoration: none; color: var(--texto);
+  border: 1px solid var(--borde); border-radius: 10px; padding: 1.1rem 1.25rem;
+  transition: border-color .12s, transform .12s;
+}
+.ld-sede:hover { border-color: var(--acento); transform: translateY(-2px); }
+.ld-sede strong { font-size: 1.1rem; }
+.ld-sede span { color: var(--suave); font-size: .9rem; }
+
+/* ---------- pie ---------- */
+.ld-pie { background: var(--tinta); color: #b8c6cf; font-size: .85rem; padding: 2rem 1.5rem; margin-top: 2rem; }
+.ld-pie p { max-width: 1120px; margin: 0 auto .75rem; }
+.ld-pie strong { color: #fff; }
+.ld-pie-marca { color: #7f919c; }
+
+@media (max-width: 860px) {
+  .ld-hero, .ld-dos { grid-template-columns: 1fr; gap: 2rem; }
+  .ld-hero { padding-top: 2rem; }
+  .ld-pasos { grid-template-columns: 1fr; }
+  .ld-nav { flex-wrap: wrap; gap: .75rem; }
+  .ld-nav-sedes { order: 3; flex-basis: 100%; }
+  .ld-nav-acceso { margin-left: auto; }
+}
+@media (max-width: 480px) {
+  .ld-beneficios, .ld-resultado dl { grid-template-columns: 1fr; }
+}

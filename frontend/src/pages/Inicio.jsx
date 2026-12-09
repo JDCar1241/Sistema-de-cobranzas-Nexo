@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useTiempoReal } from '../lib/useTiempoReal';
 import { useAuth } from '../context/AuthContext.jsx';
 import { RUTAS, ETIQUETA_ROL } from '../config/rutas';
 import { soles, fecha, hoyLima } from '../lib/fmt';
@@ -28,6 +29,8 @@ export default function Inicio() {
   const [recientes, setRecientes] = useState([]);
   const [pendientes, setPendientes] = useState(0);
   const resuelve = ['gerente', 'administrador'].includes(perfil?.rol);
+  const [version, setVersion] = useState(0);
+  useTiempoReal(['pagos', 'prestamos'], () => setVersion((v) => v + 1));
 
   // Solicitudes que esperan aprobación del gerente
   useEffect(() => {
@@ -64,7 +67,7 @@ export default function Inicio() {
       });
       setRecientes(ultimos.data || []);
     })();
-  }, []);
+  }, [version]);
 
   const rol = perfil?.rol;
   const accesos = RUTAS.filter((r) => r.roles.includes(rol));

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
 import PagoAdelantado from '../components/PagoAdelantado.jsx';
+import { useTiempoReal } from '../lib/useTiempoReal';
 
 export default function Pagos() {
   const location = useLocation();
@@ -51,6 +52,11 @@ export default function Pagos() {
   }, []);
 
   useEffect(() => { cargarRecientes(); }, [cargarRecientes]);
+  // Pagos hechos en otra caja o por Mercado Pago aparecen sin recargar
+  useTiempoReal(['pagos', 'cuotas'], () => {
+    cargarRecientes();
+    if (prestamo?.id) cargarPrestamo(prestamo.id);
+  });
   useEffect(() => { if (prestamoInicial) cargarPrestamo(prestamoInicial); }, [prestamoInicial, cargarPrestamo]);
 
   useEffect(() => {

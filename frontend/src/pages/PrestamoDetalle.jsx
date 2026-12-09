@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
-import { soles, fecha, fechaHora, hoyLima, METODO } from '../lib/fmt';
+import { soles, fecha, fechaHora, hoyLima, pct, METODO } from '../lib/fmt';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
 import { MODALIDADES } from '../components/PagoAdelantado.jsx';
@@ -150,7 +150,7 @@ export default function PrestamoDetalle() {
 
       <div className="resumen">
         <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(p.monto_capital)}</strong></div>
-        <div className="resumen-item"><span className="suave chico">Interés (TCEA {Number(p.tasa_interes_pct)}%)</span><strong>{soles(p.monto_interes)}</strong></div>
+        <div className="resumen-item"><span className="suave chico">Interés ({pct(p.tasa_interes_pct)} mensual)</span><strong>{soles(p.monto_interes)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Pagado</span><strong>{soles(pagado)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(p.saldo_pendiente)}</strong></div>
       </div>

@@ -15,7 +15,6 @@ export default function Pagos() {
   const [prestamo, setPrestamo] = useState(null);
   const [cuotas, setCuotas] = useState([]);
 
-  const [importe, setImporte] = useState('');
   const [fechaPago, setFechaPago] = useState(hoyLima());
   const [metodo, setMetodo] = useState('efectivo');
   const [error, setError] = useState('');
@@ -82,7 +81,7 @@ export default function Pagos() {
   const vencida = pendiente && pendiente.fecha_vencimiento < hoy;
 
   function elegir(p) {
-    setQ(''); setResultados([]); setHecho(null); setAdelanto(null); setError(''); setImporte(''); setTipo('cuota');
+    setQ(''); setResultados([]); setHecho(null); setAdelanto(null); setError(''); setTipo('cuota');
     cargarPrestamo(p.id);
   }
 
@@ -90,11 +89,9 @@ export default function Pagos() {
     e.preventDefault();
     if (tipo === 'adelanto') return;   // el adelanto tiene sus propios botones
     setError('');
-    const n = Number(importe);
+    // La cuota se paga completa: no hay pagos parciales
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
-    if (!(n > 0)) return setError('El importe debe ser mayor que cero.');
-    if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return setError('El importe admite hasta 2 decimales.');
-    if (n > saldoCuota) return setError(`El importe supera el saldo de la cuota (${soles(saldoCuota)}).`);
+    const n = saldoCuota;
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
 
     setGuardando(true);
@@ -112,7 +109,7 @@ export default function Pagos() {
     const { data: g } = await supabase
       .from('pagos').select('codigo, saldo_prestamo').eq('id', pagoId).single();
     setHecho({ id: pagoId, codigo: g?.codigo, importe: n, saldoPrestamo: g?.saldo_prestamo });
-    setImporte('');
+   
     await cargarPrestamo(prestamo.id);
     cargarRecientes();
   }
@@ -251,10 +248,8 @@ export default function Pagos() {
               <div className="grid-3">
                 <div className="campo">
                   <label htmlFor="importe">Importe (S/)</label>
-                  <input id="importe" inputMode="decimal" placeholder="0.00" value={importe}
-                    onChange={(e) => { setImporte(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')); setHecho(null); }} />
-                  <button type="button" className="btn-enlace"
-                    onClick={() => setImporte(String(saldoCuota))}>Pagar el saldo completo</button>
+                  <input id="importe" value={saldoCuota.toFixed(2)} readOnly />
+                  <p className="ayuda">La cuota se paga completa.</p>
                 </div>
                 <div className="campo">
                   <label htmlFor="fechaPago">Fecha de pago</label>
@@ -272,7 +267,7 @@ export default function Pagos() {
 
             {error && <div className="alerta alerta-error" role="alert">{error}</div>}
             <div className="acciones">
-              <button className="btn btn-auto" disabled={guardando || !importe}>
+              <button className="btn btn-auto" disabled={guardando || !(saldoCuota > 0)}>
                 {guardando ? 'Registrando…' : 'Registrar pago'}
               </button>
             </div>

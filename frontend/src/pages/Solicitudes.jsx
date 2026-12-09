@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fechaHora } from '../lib/fmt';
+import { useConfirmar } from '../components/Confirmar.jsx';
 
 const RESUELVEN = ['gerente', 'administrador'];
 
@@ -57,6 +58,7 @@ export default function Solicitudes() {
   const [respuesta, setRespuesta] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorForm, setErrorForm] = useState('');
+  const [confirmar, dialogo] = useConfirmar();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -81,6 +83,21 @@ export default function Solicitudes() {
 
   async function resolver(s) {
     if (!abierta.aprobar && !respuesta.trim()) return setErrorForm('Indica el motivo del rechazo.');
+    const seguro = await confirmar(abierta.aprobar
+      ? {
+          titulo: `¿Aprobar el préstamo de ${s.cliente}?`,
+          mensaje: 'El préstamo se registra al instante con su cronograma. No se puede deshacer.',
+          detalle: [['Monto', soles(s.monto)], ['Cuotas', String(s.plazo)]],
+          accion: `Aprobar ${soles(s.monto)}`,
+        }
+      : {
+          titulo: `¿Rechazar la solicitud de ${s.cliente}?`,
+          mensaje: 'El asesor verá el motivo. Si cambias de opinión, tendrá que enviar otra solicitud.',
+          detalle: [['Monto', soles(s.monto)], ['Motivo', respuesta.trim()]],
+          accion: 'Rechazar',
+          peligro: true,
+        });
+    if (!seguro) return;
     setGuardando(true);
     setErrorForm('');
     const { data: prestamoId, error: e } = await supabase.rpc('resolver_solicitud', {
@@ -99,6 +116,7 @@ export default function Solicitudes() {
 
   return (
     <div className="pagina pagina-ancha">
+      {dialogo}
       <div className="cabecera-pagina">
         <div>
           <h1>Solicitudes</h1>

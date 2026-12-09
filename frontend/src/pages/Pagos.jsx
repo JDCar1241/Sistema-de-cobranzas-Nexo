@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
 import PagoAdelantado from '../components/PagoAdelantado.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
+import { useConfirmar } from '../components/Confirmar.jsx';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
 const cerrarLinksAnulados = (prestamoId) =>
@@ -18,6 +19,7 @@ export default function Pagos() {
   const [resultados, setResultados] = useState([]);
   const [buscando, setBuscando] = useState(false);
   const [prestamo, setPrestamo] = useState(null);
+  const [confirmar, dialogo] = useConfirmar();
   const [cuotas, setCuotas] = useState([]);
 
   const [fechaPago, setFechaPago] = useState(hoyLima());
@@ -105,6 +107,20 @@ export default function Pagos() {
     const n = saldoCuota;
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
 
+    const seguro = await confirmar({
+      titulo: '¿Registrar este pago?',
+      mensaje: 'Un pago registrado no se puede editar ni borrar. Revisa que el dinero ya esté en caja.',
+      detalle: [
+        ['Préstamo', `${prestamo.codigo} · ${prestamo.cliente}`],
+        ['Cuota', `N.° ${pendiente.numero}`],
+        ['Importe', soles(n)],
+        ['Método', METODO[metodo] || metodo],
+        ['Fecha', fecha(fechaPago)],
+      ],
+      accion: `Registrar ${soles(n)}`,
+    });
+    if (!seguro) return;
+
     setGuardando(true);
     const { data: pagoId, error: eRpc } = await supabase.rpc('registrar_pago', {
       p_cuota_id: pendiente.id,
@@ -130,6 +146,7 @@ export default function Pagos() {
 
   return (
     <div className="pagina pagina-ancha">
+      {dialogo}
       <div className="cabecera-pagina">
         <div>
           <h1>Pagos</h1>

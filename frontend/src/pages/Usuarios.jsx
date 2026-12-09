@@ -7,6 +7,7 @@ import { CARGOS, grupoDe, DIRECCION, SIN_SEDE, iniciales, tonoAvatar } from '../
 import SelectorSede from '../components/SelectorSede.jsx';
 import Icono from '../components/Icono.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useConfirmar } from '../components/Confirmar.jsx';
 
 const ROLES = CARGOS.map((c) => c.rol);
 const MAX_AVATARES = 5;
@@ -28,6 +29,7 @@ export default function Usuarios() {
   const [errorForm, setErrorForm] = useState('');
   const refLista = useRef(null);
   const refForm = useRef(null);
+  const [confirmar, dialogo] = useConfirmar();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -84,8 +86,9 @@ export default function Usuarios() {
       if (!form.nombre.trim()) return setErrorForm('Falta el nombre.');
       if (form.dni && !/^\d{8}$/.test(form.dni)) return setErrorForm('El DNI debe tener 8 dígitos (o déjalo vacío).');
       if (!VEN_TODAS.includes(form.rol) && !form.sede)
-        return setErrorForm('Elige la sede: asesores, recepción y cobranzas solo trabajan con su sede.');
+        return setErrorForm('Elige la sede: asesores y cobranzas solo trabajan con su sede.');
     }
+    if (!(await confirmarCambios())) return;
 
     setGuardando(true);
     try {
@@ -111,6 +114,53 @@ export default function Usuarios() {
     setGuardando(false);
   }
 
+  // Pide confirmación antes de cambios que afectan el acceso de una persona
+  async function confirmarCambios() {
+    if (form.modo === 'clave') {
+      return confirmar({
+        titulo: `¿Cambiar la contraseña de ${form.titulo}?`,
+        mensaje: 'Su contraseña actual dejará de funcionar. Entrégale la nueva por privado.',
+        accion: 'Cambiar contraseña',
+      });
+    }
+    const orig = lista.find((u) => u.id === form.id);
+    if (!orig) return true;
+    const nombre = form.nombre.trim();
+    const cambios = [];
+    if (orig.rol !== form.rol)
+      cambios.push(['Cargo', `${ETIQUETA_ROL[orig.rol] || orig.rol} → ${ETIQUETA_ROL[form.rol] || form.rol}`]);
+    if ((orig.sede || '') !== (form.sede || ''))
+      cambios.push(['Sede', `${orig.sede ? nombreSede(sedes, orig.sede) : 'Todas'} → ${form.sede ? nombreSede(sedes, form.sede) : 'Todas'}`]);
+
+    if (orig.activo && !form.activo) {
+      return confirmar({
+        titulo: `¿Desactivar a ${nombre}?`,
+        mensaje: 'No podrá iniciar sesión desde ahora. Sus clientes, préstamos y pagos se conservan, y puedes reactivarlo después.',
+        detalle: cambios,
+        accion: 'Desactivar',
+        peligro: true,
+      });
+    }
+    if (!orig.activo && form.activo) {
+      return confirmar({
+        titulo: `¿Reactivar a ${nombre}?`,
+        mensaje: 'Podrá volver a iniciar sesión con su contraseña.',
+        detalle: cambios,
+        accion: 'Reactivar',
+      });
+    }
+    if (cambios.length) {
+      return confirmar({
+        titulo: `¿Cambiar el cargo o la sede de ${nombre}?`,
+        mensaje: 'Cambiará lo que puede ver y hacer en el sistema desde su próximo ingreso.',
+        detalle: cambios,
+        accion: 'Guardar cambios',
+        peligro: true,
+      });
+    }
+    return true;
+  }
+
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   return (
@@ -125,6 +175,7 @@ export default function Usuarios() {
         </Link>
       </div>
 
+      {dialogo}
       {ok && <div className="alerta alerta-ok">{ok}</div>}
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 

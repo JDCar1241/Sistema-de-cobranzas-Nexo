@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, pct, tceaDeMensual } from '../lib/fmt';
+import { useConfirmar } from '../components/Confirmar.jsx';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -27,6 +28,7 @@ export default function PrestamoNuevo() {
 
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [confirmar, dialogo] = useConfirmar();
   const [creado, setCreado] = useState(null);
   const [solicitado, setSolicitado] = useState(null);
   // true si la base rechazó el préstamo por el límite diario (p. ej. otro préstamo se registró antes)
@@ -148,6 +150,28 @@ export default function PrestamoNuevo() {
     const problema = validar();
     if (problema) return setError(problema);
 
+    // Un préstamo registrado no se puede borrar: se confirma con el resumen a la vista
+    const detalle = [
+      ['Cliente', cliente.nombre_mostrar],
+      ['Monto', soles(montoNum)],
+      ['Cuotas', String(plazoNum)],
+      ...(plan ? [['Cuota', soles(plan.cuotas[0]?.monto)], ['Total a pagar', soles(plan.total)]] : []),
+    ];
+    const seguro = await confirmar(excedeDia
+      ? {
+          titulo: '¿Enviar la solicitud al gerente?',
+          mensaje: 'El préstamo se registrará solo si el gerente la aprueba.',
+          detalle,
+          accion: 'Enviar solicitud',
+        }
+      : {
+          titulo: '¿Registrar este préstamo?',
+          mensaje: 'Un préstamo registrado no se puede borrar. Revisa monto y cuotas con el cliente.',
+          detalle,
+          accion: `Registrar ${soles(montoNum)}`,
+        });
+    if (!seguro) return;
+
     setGuardando(true);
 
     if (excedeDia) {
@@ -260,6 +284,7 @@ export default function PrestamoNuevo() {
 
   return (
     <div className="pagina">
+      {dialogo}
       <div className="cabecera-pagina">
         <div>
           <h1>Registrar préstamo</h1>

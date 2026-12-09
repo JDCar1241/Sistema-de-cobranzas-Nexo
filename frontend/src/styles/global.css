@@ -695,3 +695,19 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .pago-resultado-icono.aviso { background: var(--aviso-claro); color: var(--aviso); }
 .pago-resultado-icono.error { background: var(--error-claro); color: var(--error); }
 .pago-resultado-importe { font-size: 2rem; font-weight: 800; color: var(--pri-900); margin: .5rem 0 !important; }
+
+/* ---------- Diálogo de confirmación ---------- */
+dialog.confirmar {
+  border: 1px solid var(--borde); border-radius: var(--radio-grande); box-shadow: var(--sombra-alta);
+  background: var(--superficie); color: var(--texto);
+  padding: 1.5rem; width: min(440px, calc(100vw - 2rem));
+}
+dialog.confirmar::backdrop { background: rgba(6, 20, 27, .45); }
+dialog.confirmar h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+dialog.confirmar p { margin: 0 0 .75rem; }
+.confirmar-detalle { margin: 0 0 1rem; padding: .75rem 1rem; background: var(--superficie-2); border-radius: var(--radio); }
+.confirmar-detalle div { display: flex; justify-content: space-between; gap: 1rem; padding: .15rem 0; }
+.confirmar-detalle dt { color: var(--suave); }
+.confirmar-detalle dd { margin: 0; font-weight: 600; text-align: right; }
+dialog.confirmar .acciones { margin-top: 1rem; }
+.btn-peligro { background: var(--error); border-color: var(--error); color: #fff; }

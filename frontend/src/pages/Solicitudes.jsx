@@ -6,6 +6,36 @@ import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fechaHora } from '../lib/fmt';
 
 const RESUELVEN = ['gerente', 'administrador'];
+
+// Qué límite supera la solicitud (14_solicitudes_causa.sql; las antiguas no lo tienen)
+function Causa({ s }) {
+  if (s.supera_limite_diario == null && s.supera_tope_cliente == null) return <span className="suave">—</span>;
+  const n = (v) => Number(v || 0);
+  return (
+    <>
+      {s.supera_limite_diario && (
+        <div>
+          <span className="badge badge-pendiente">Límite diario</span>
+          <div className="suave chico">
+            El asesor ya prestó {soles(n(s.otorgado_hoy))} de {soles(n(s.limite_diario))} ese día
+          </div>
+        </div>
+      )}
+      {s.supera_tope_cliente && (
+        <div style={{ marginTop: s.supera_limite_diario ? '.35rem' : 0 }}>
+          <span className="badge badge-pendiente">Tope del cliente</span>
+          <div className="suave chico">
+            El cliente ya debe {soles(n(s.capital_activo))} de {soles(n(s.tope_cliente))}; quedaría en{' '}
+            {soles(n(s.capital_activo) + n(s.monto))}
+          </div>
+        </div>
+      )}
+      {!s.supera_limite_diario && !s.supera_tope_cliente && (
+        <span className="suave chico">No superaba ningún límite al enviarla</span>
+      )}
+    </>
+  );
+}
 const ESTADO = {
   pendiente: ['Pendiente', 'badge-pendiente'],
   aprobada: ['Aprobada', 'badge-vigente'],
@@ -111,13 +141,13 @@ export default function Solicitudes() {
           <thead>
             <tr>
               <th>Fecha</th><th>Cliente</th><th>Sede</th><th>Monto</th><th>Cuotas</th>
-              <th>Solicitante</th><th>Estado</th><th></th>
+              <th>Supera</th><th>Solicitante</th><th>Estado</th><th></th>
             </tr>
           </thead>
           <tbody>
-            {cargando && <tr><td colSpan="8" className="tabla-vacia">Cargando…</td></tr>}
+            {cargando && <tr><td colSpan="9" className="tabla-vacia">Cargando…</td></tr>}
             {!cargando && filas.length === 0 && (
-              <tr><td colSpan="8" className="tabla-vacia">
+              <tr><td colSpan="9" className="tabla-vacia">
                 {vista === 'pendiente' ? 'No hay solicitudes pendientes.' : 'No hay solicitudes.'}
               </td></tr>
             )}
@@ -136,6 +166,7 @@ export default function Solicitudes() {
                     <td>{nombreSede(sedes, s.sede)}</td>
                     <td><strong>{soles(s.monto)}</strong></td>
                     <td>{s.plazo}</td>
+                    <td><Causa s={s} /></td>
                     <td>{s.solicitante || '—'}</td>
                     <td>
                       <span className={`badge ${clase}`}>{texto}</span>
@@ -160,7 +191,7 @@ export default function Solicitudes() {
                   </tr>
                   {formAbierto && (
                     <tr className="fila-form">
-                      <td colSpan="8">
+                      <td colSpan="9">
                         <div className="campo">
                           <label htmlFor={`r${s.id}`}>
                             {abierta.aprobar ? 'Comentario (opcional)' : 'Motivo del rechazo'}

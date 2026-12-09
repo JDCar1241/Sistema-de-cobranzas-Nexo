@@ -15,7 +15,8 @@ export default function Contrato() {
   const sedes = useSedes();
   const [p, setP] = useState(null);
   const [cli, setCli] = useState(null);
-  const [cuotas, setCuotas] = useState([]);
+  const [cuotasVigentes, setCuotas] = useState([]);
+  const [firmado, setFirmado] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -24,14 +25,16 @@ export default function Contrato() {
       const { data: pr, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (cancelado) return;
       if (e) return setError('No se encontró el préstamo.');
-      const [{ data: c }, { data: cs }] = await Promise.all([
+      const [{ data: c }, { data: cs }, { data: f }] = await Promise.all([
         supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', pr.cliente_id).single(),
         supabase.from('cuotas').select('numero, fecha_vencimiento, monto').eq('prestamo_id', id).order('numero'),
+        supabase.from('prestamos').select('contrato').eq('id', id).single(),
       ]);
       if (cancelado) return;
       setP(pr);
       setCli(c);
       setCuotas(cs || []);
+      setFirmado(f?.contrato || null);
     })();
     return () => { cancelado = true; };
   }, [id]);
@@ -51,6 +54,11 @@ export default function Contrato() {
   const ciudad = cli.sede ? nombreSede(sedes, cli.sede) : '';
   const tasaMensual = Number(p.tasa_interes_pct);
   const tcea = tceaDeMensual(tasaMensual);
+  // Condiciones firmadas: un adelanto posterior cambia el cronograma vigente,
+  // pero el contrato muestra lo que se firmó.
+  const cuotas = firmado?.cuotas || cuotasVigentes;
+  const interes = firmado ? firmado.monto_interes : p.monto_interes;
+  const total = firmado ? firmado.total_a_pagar : p.total_a_pagar;
   const cuotaFija = cuotas[0] ? Number(cuotas[0].monto) : 0;
   const ultima = cuotas.length ? Number(cuotas[cuotas.length - 1].monto) : 0;
   const n = cuotas.length;
@@ -70,6 +78,13 @@ export default function Contrato() {
             llénalos a mano en las líneas en blanco.</>
         )}
       </div>
+
+      {!firmado && (
+        <div className="alerta alerta-aviso no-imprimir">
+          Este préstamo tuvo un pago adelantado antes de que el sistema guardara las condiciones firmadas: el
+          cronograma que ves es el vigente, no el original.
+        </div>
+      )}
 
       <article className="contrato">
         <h1>Contrato de mutuo dinerario con intereses</h1>
@@ -118,8 +133,8 @@ export default function Contrato() {
           Las partes pactan una tasa de interés efectiva de <strong>{pct(tasaMensual)}</strong> por cada periodo de 30
           días, equivalente a una Tasa de Costo Efectivo Anual (TCEA) de <strong>{pct(tcea)}</strong>, sobre la base de
           un año de 360 días.
-          El interés total asciende a <strong>{soles(p.monto_interes)}</strong>, por lo que el monto total a devolver
-          es de <strong>{soles(p.total_a_pagar)}</strong> ({montoEnLetras(p.total_a_pagar)}). La TCEA comprende la totalidad
+          El interés total asciende a <strong>{soles(interes)}</strong>, por lo que el monto total a devolver
+          es de <strong>{soles(total)}</strong> ({montoEnLetras(total)}). La TCEA comprende la totalidad
           de los intereses; el préstamo no tiene comisiones ni gastos adicionales.
         </p>
 
@@ -206,8 +221,8 @@ export default function Contrato() {
         <section className="contrato-anexo">
           <h2>Anexo 1: cronograma de pagos · {p.codigo}</h2>
           <p className="chico">
-            Capital {soles(p.monto_capital)} · Tasa {pct(tasaMensual)} mensual · TCEA {pct(tcea)} · Interés {soles(p.monto_interes)} · Total{' '}
-            {soles(p.total_a_pagar)}
+            Capital {soles(p.monto_capital)} · Tasa {pct(tasaMensual)} mensual · TCEA {pct(tcea)} · Interés {soles(interes)} · Total{' '}
+            {soles(total)}
           </p>
           <table className="tabla">
             <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th></tr></thead>
@@ -217,7 +232,7 @@ export default function Contrato() {
               ))}
             </tbody>
             <tfoot>
-              <tr><th colSpan="2">Total</th><th>{soles(p.total_a_pagar)}</th></tr>
+              <tr><th colSpan="2">Total</th><th>{soles(total)}</th></tr>
             </tfoot>
           </table>
         </section>

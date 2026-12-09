@@ -48,9 +48,15 @@ export default function Pagos() {
   const cargarPrestamo = useCallback(async (id) => {
     const { data: p } = await supabase
       .from('v_prestamos')
-      .select('id, codigo, cliente, cliente_id, saldo_pendiente, total_a_pagar, estado_actual')
+      .select('id, codigo, cliente, cliente_id, saldo_pendiente, total_a_pagar, estado_actual, fecha_otorgamiento')
       .eq('id', id).single();
-    const { data: cs } = await supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero');
+    const [{ data: cs }, { data: ult }] = await Promise.all([
+      supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'),
+      supabase.from('pagos').select('fecha_pago').eq('prestamo_id', id)
+        .order('fecha_pago', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    // el pago no puede tener fecha anterior al préstamo ni al último pago
+    if (p) p.fecha_minima = [p.fecha_otorgamiento, ult?.fecha_pago].filter(Boolean).sort().pop();
     setPrestamo(p);
     setCuotas(cs || []);
   }, []);
@@ -260,7 +266,7 @@ export default function Pagos() {
                 </div>
                 <div className="campo">
                   <label htmlFor="fechaPago">Fecha de pago</label>
-                  <input id="fechaPago" type="date" max={hoy} value={fechaPago}
+                  <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={fechaPago}
                     onChange={(e) => setFechaPago(e.target.value)} />
                 </div>
                 <div className="campo">

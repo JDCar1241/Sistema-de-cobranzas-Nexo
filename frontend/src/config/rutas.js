@@ -1,7 +1,7 @@
 // Fuente única de las pantallas: de aquí salen el menú, las rutas y los permisos.
 // Cuando construyamos una pantalla real, se le agrega su componente en App.jsx.
-const TODOS = ['administrador', 'asesor', 'recepcionista', 'cobranzas', 'gerente'];
-const REGISTRAN = ['administrador', 'asesor', 'recepcionista'];
+const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
+const REGISTRAN = ['administrador', 'asesor'];
 
 export const RUTAS = [
   { path: 'clientes', titulo: 'Clientes', hu: 'HU02', roles: TODOS,
@@ -13,7 +13,7 @@ export const RUTAS = [
   { path: 'prestamos/nuevo', titulo: 'Registrar préstamo', hu: 'HU03', roles: REGISTRAN,
     descripcion: 'Nuevo préstamo con su cronograma de cuotas' },
   { path: 'solicitudes', titulo: 'Solicitudes', hu: 'HU16',
-    roles: ['administrador', 'gerente', 'asesor', 'recepcionista'],
+    roles: ['administrador', 'gerente', 'asesor'],
     descripcion: 'Préstamos que superan el límite diario y esperan aprobación' },
   { path: 'pagos', titulo: 'Pagos', hu: 'HU07', roles: ['administrador', 'cobranzas'],
     descripcion: 'Registrar el pago de una cuota' },
@@ -36,7 +36,6 @@ export const rutasDeMenu = (rol) =>
 export const ETIQUETA_ROL = {
   administrador: 'Administrador',
   asesor: 'Asesor',
-  recepcionista: 'Recepcionista',
   cobranzas: 'Encargado de cobranzas',
   gerente: 'Gerente',
 };

@@ -7,7 +7,7 @@ import SelectorSede from '../components/SelectorSede.jsx';
 
 export default function ClientesLista() {
   const rol = useRol();
-  const puedeRegistrar = ['administrador', 'asesor', 'recepcionista'].includes(rol);
+  const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
 
   const veTodas = useVeTodas();
   const sedes = useSedes();

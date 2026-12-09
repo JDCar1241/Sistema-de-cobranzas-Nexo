@@ -9,7 +9,7 @@ export default function PrestamoNuevo() {
   const location = useLocation();
   const clienteInicial = location.state?.clienteId;
 
-  const [config, setConfig] = useState({ tasa: 30, tope: 10000 });
+  const [config, setConfig] = useState({ tasa: 30, tope: 10000, minimo: 500 });
   const [q, setQ] = useState('');
   const [resultados, setResultados] = useState([]);
   const [buscando, setBuscando] = useState(false);
@@ -52,7 +52,7 @@ export default function PrestamoNuevo() {
     supabase.from('configuracion').select('clave, valor').then(({ data }) => {
       if (!data) return;
       const v = Object.fromEntries(data.map((r) => [r.clave, Number(r.valor)]));
-      setConfig({ tasa: v.tasa_interes_pct ?? 30, tope: v.tope_capital_cliente ?? 10000 });
+      setConfig({ tasa: v.tasa_interes_pct ?? 30, tope: v.tope_capital_cliente ?? 10000, minimo: v.monto_minimo ?? 500 });
     });
     cargarCupoDia();
   }, []);
@@ -96,7 +96,7 @@ export default function PrestamoNuevo() {
   const montoNum = Number(monto);
   const plazoNum = Number(plazo);
   const condicionesValidas =
-    montoNum > 0 && redondear(montoNum) === montoNum
+    montoNum >= config.minimo && redondear(montoNum) === montoNum
     && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
   const datosValidos = !!cliente && condicionesValidas;
   const excede = cliente && montoNum > disponible;
@@ -133,6 +133,7 @@ export default function PrestamoNuevo() {
   function validar() {
     if (!cliente) return 'Elige un cliente.';
     if (!(montoNum > 0)) return 'El monto debe ser mayor que cero.';
+    if (montoNum < config.minimo) return `El monto mínimo es ${soles(config.minimo)}.`;
     if (redondear(montoNum) !== montoNum) return 'El monto admite hasta 2 decimales.';
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
       return 'El número de cuotas debe ser un entero de 1 a 60.';
@@ -359,7 +360,7 @@ export default function PrestamoNuevo() {
           <h2>2. Condiciones</h2>
           <div className="grid-3">
             <div className="campo">
-              <label htmlFor="monto">Monto (S/)</label>
+              <label htmlFor="monto">Monto (S/, mínimo {soles(config.minimo)})</label>
               <input id="monto" inputMode="decimal" placeholder="0.00" value={monto}
                 onChange={(e) => setMonto(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))} />
             </div>

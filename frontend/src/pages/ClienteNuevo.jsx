@@ -5,6 +5,7 @@ import { consultarDni, consultarRuc, leerDni } from '../lib/api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
+import { telefonoValido } from '../lib/fmt';
 
 const VACIO = {
   tipo: 'natural',
@@ -114,6 +115,7 @@ export default function ClienteNuevo() {
       if (!/^\d{8}$/.test(f.dni)) return 'El DNI debe tener 8 dígitos.';
       if (!f.nombres.trim() || !f.apellidos.trim()) return 'Faltan los nombres o apellidos.';
     }
+    if (!telefonoValido(f.telefono)) return 'El teléfono es obligatorio (de 7 a 15 dígitos).';
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
     if (eligeSede && !sede) return 'Elige la sede del cliente.';
     if (!eligeSede && !perfil?.sede) return 'Tu usuario no tiene sede asignada. Pide al administrador que te asigne una.';
@@ -302,8 +304,8 @@ export default function ClienteNuevo() {
           <h2>Contacto</h2>
           <div className="grid-2">
             <div className="campo">
-              <label htmlFor="telefono">Teléfono</label>
-              <input id="telefono" type="tel" value={f.telefono} onChange={set('telefono')} />
+              <label htmlFor="telefono">Teléfono *</label>
+              <input id="telefono" type="tel" inputMode="tel" required value={f.telefono} onChange={set('telefono')} />
             </div>
             <div className="campo">
               <label htmlFor="correo">Correo</label>

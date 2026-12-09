@@ -45,3 +45,6 @@ export function descargarCsv(nombre, cabecera, filas) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+// Teléfono del cliente: obligatorio, de 7 a 15 dígitos (igual que la base)
+export const telefonoValido = (t) => { const n = String(t || '').replace(/\D/g, '').length; return n >= 7 && n <= 15; };

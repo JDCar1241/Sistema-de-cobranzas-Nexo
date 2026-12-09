@@ -16,7 +16,7 @@ const FILTROS = [
 
 export default function PrestamosLista() {
   const rol = useRol();
-  const puedeRegistrar = ['administrador', 'asesor', 'recepcionista'].includes(rol);
+  const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
   const [params] = useSearchParams();
   const veTodas = useVeTodas();
   const sedes = useSedes();

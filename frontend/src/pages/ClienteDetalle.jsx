@@ -2,11 +2,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
-import { soles, fecha, hoyLima, METODO } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, telefonoValido } from '../lib/fmt';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
-const EDITAN = ['administrador', 'asesor', 'recepcionista'];
+const EDITAN = ['administrador', 'asesor'];
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
 
 export default function ClienteDetalle() {
@@ -92,6 +92,9 @@ export default function ClienteDetalle() {
   async function guardarContacto(e) {
     e.preventDefault();
     setErrorEdicion('');
+    if (!telefonoValido(contacto.telefono)) {
+      return setErrorEdicion('El teléfono es obligatorio (de 7 a 15 dígitos).');
+    }
     if (contacto.correo && !/^\S+@\S+\.\S+$/.test(contacto.correo)) {
       return setErrorEdicion('El correo no es válido.');
     }
@@ -203,8 +206,8 @@ export default function ClienteDetalle() {
           <form onSubmit={guardarContacto} noValidate>
             <div className="grid-2">
               <div className="campo">
-                <label htmlFor="e_tel">Teléfono</label>
-                <input id="e_tel" type="tel" value={contacto.telefono}
+                <label htmlFor="e_tel">Teléfono *</label>
+                <input id="e_tel" type="tel" inputMode="tel" required value={contacto.telefono}
                   onChange={(e) => setContacto({ ...contacto, telefono: e.target.value })} />
               </div>
               <div className="campo">

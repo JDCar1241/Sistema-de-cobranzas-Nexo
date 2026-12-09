@@ -4,7 +4,6 @@ import { VEN_TODAS } from './sedes';
 // Orden en que se muestran los cargos y qué puede hacer cada uno
 export const CARGOS = [
   { rol: 'asesor', icono: 'userPlus', texto: 'Registra clientes y préstamos de su sede. Tiene un límite diario de préstamos.' },
-  { rol: 'recepcionista', icono: 'users', texto: 'Atiende en la sede: registra clientes y préstamos, con el mismo límite diario.' },
   { rol: 'cobranzas', icono: 'card', texto: 'Registra pagos y contacta a los clientes con cuotas vencidas de su sede.' },
   { rol: 'gerente', icono: 'bars', texto: 'Ve indicadores y reportes y aprueba solicitudes. Puede ver todas las sedes.' },
   { rol: 'administrador', icono: 'shield', texto: 'Acceso completo, incluida la gestión de usuarios. Ve todas las sedes.' },

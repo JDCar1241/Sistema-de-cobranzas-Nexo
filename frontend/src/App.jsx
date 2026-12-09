@@ -3,6 +3,7 @@ import PrivateRoute from './components/PrivateRoute.jsx';
 import Layout from './components/Layout.jsx';
 import AvisoServidor from './components/AvisoServidor.jsx';
 import Login from './pages/Login.jsx';
+import Landing from './pages/Landing.jsx';
 import Inicio from './pages/Inicio.jsx';
 import Pronto from './pages/Pronto.jsx';
 import ClientesLista from './pages/ClientesLista.jsx';
@@ -47,6 +48,8 @@ export default function App() {
     <AvisoServidor />
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/sedes" element={<Landing />} />
+      <Route path="/sedes/:slug" element={<Landing />} />
       <Route path="/pago/resultado" element={<PagoResultado />} />
 
       <Route element={<PrivateRoute><Layout /></PrivateRoute>}>

@@ -1,5 +1,5 @@
 ﻿import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Logo from '../components/Logo.jsx';
 import '../styles/login.css';
@@ -162,6 +162,9 @@ export default function Login() {
 
             <p className="chico suave lg-nota">
               ¿No puedes ingresar? Pide a un administrador que revise tu cuenta.
+            </p>
+            <p className="chico lg-nota">
+              <Link to="/sedes">¿Buscas un préstamo? Conoce nuestras sedes y simula tu cuota →</Link>
             </p>
           </form>
         </div>

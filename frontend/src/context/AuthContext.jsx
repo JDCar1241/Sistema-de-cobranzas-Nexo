@@ -2,6 +2,10 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
+
+// Cierra la sesión tras este tiempo sin actividad (equipos compartidos en las sedes)
+const INACTIVIDAD_MS = 30 * 60 * 1000;
+const EVENTOS_ACTIVIDAD = ['mousedown', 'keydown', 'touchstart', 'scroll'];
 export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
@@ -42,6 +46,25 @@ export function AuthProvider({ children }) {
       });
     return () => { cancelado = true; };
   }, [userId, sesionLista]);
+
+  // Cierre automático por inactividad
+  useEffect(() => {
+    if (!perfil) return;
+    let t;
+    const reiniciar = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        setAviso('Tu sesión se cerró por inactividad. Vuelve a ingresar.');
+        supabase.auth.signOut();
+      }, INACTIVIDAD_MS);
+    };
+    reiniciar();
+    EVENTOS_ACTIVIDAD.forEach((e) => window.addEventListener(e, reiniciar, { passive: true }));
+    return () => {
+      clearTimeout(t);
+      EVENTOS_ACTIVIDAD.forEach((e) => window.removeEventListener(e, reiniciar));
+    };
+  }, [perfil]);
 
   const cargando = session === undefined || (!!userId && !perfil);
 

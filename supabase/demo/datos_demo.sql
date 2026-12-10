@@ -70,8 +70,11 @@ begin
       into v_min from prestamos p left join pagos g on g.prestamo_id = p.id
      where p.id = p_prestamo group by p.fecha_otorgamiento;
     v_fecha := least(greatest(r.fecha_vencimiento - (r.numero % 4), v_min), hoy());
-    perform registrar_pago(r.id, r.saldo, v_fecha,
-                           (case when r.numero % 3 = 0 then 'tarjeta' else 'efectivo' end)::metodo_pago);
+    if r.numero % 3 = 0 then
+      perform registrar_pago(r.id, r.saldo, v_fecha, 'transferencia'::metodo_pago, 'OP-' || (100000 + i));
+    else
+      perform registrar_pago(r.id, r.saldo, v_fecha, 'efectivo'::metodo_pago);
+    end if;
     i := i + 1;
   end loop;
 end $$;
@@ -132,7 +135,7 @@ begin
   perform pg_temp.demo_como('cobranzas', 'trujillo');
   perform registrar_adelanto(p,
     (simular_adelanto(p, 100, hoy(), 'reducir_cuota')->>'monto_cancelacion')::numeric,
-    hoy(), 'tarjeta', 'total');
+    hoy(), 'transferencia', 'total');
 
   -- 6. Empresa con representante legal, préstamo reciente sin pagos
   perform pg_temp.demo_como('asesor', 'trujillo');

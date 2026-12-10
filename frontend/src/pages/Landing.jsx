@@ -11,7 +11,7 @@ const PLAZOS_RAPIDOS = [3, 6, 12, 24, 36, 60];
 const PASOS = [
   ['Acércate a tu sede', 'Trae tu DNI. Si es para tu empresa, el RUC y el DNI del representante legal.'],
   ['Revisamos y firmas', 'Te mostramos el cronograma completo y firmas tu contrato antes del desembolso.'],
-  ['Pagas cada 30 días', 'Cuota fija en efectivo, tarjeta o con link de pago. Recibes constancia de cada pago.'],
+  ['Pagas cada 30 días', 'Cuota fija en efectivo, transferencia o Yape. Recibes constancia de cada pago.'],
 ];
 
 // Ejemplo representativo obligatorio para transparencia de la TCEA
@@ -116,7 +116,7 @@ export default function Landing() {
             <ul className="ld-beneficios">
               <li><strong>Tasa fija {TASA_MENSUAL_PCT}% mensual</strong><span>No cambia durante el préstamo</span></li>
               <li><strong>1 mes a 5 años</strong><span>Tú eliges el plazo</span></li>
-              <li><strong>De {soles(MONTO_MIN)} a {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas. Montos mayores, con aprobación del gerente</span></li>
+              <li><strong>Hasta {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas. Montos mayores, con aprobación del gerente</span></li>
             </ul>
             {waLink && (
               <a className="ld-btn" href={waLink} target="_blank" rel="noopener noreferrer">

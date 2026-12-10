@@ -15,9 +15,9 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Clientes | Registrar personas (DNI) y empresas (RUC), con autocompletado de nombres |
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
-| Pagos | Registrar el pago de cuotas en efectivo o tarjeta y emitir la constancia |
+| Pagos | Registrar el pago de cuotas en efectivo o transferencia (hasta 2 pagos por cuota) y emitir la constancia |
 | Pago adelantado | Cancelar todo el préstamo o adelantar capital, reduciendo la cuota o el plazo |
-| Mercado Pago | Enviar al cliente un link de pago por WhatsApp; el pago se registra solo |
+| Yape (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp para pagar con Yape; el pago se registra solo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -30,14 +30,14 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | --- | --- |
 | Tasa | 30 % efectiva mensual (cada 30 días), fija; equivale a una TCEA de 2 229,81 % (año de 360 días) |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
-| Monto mínimo | S/ 500 por préstamo |
+| Monto mínimo | No hay: basta que sea mayor que cero |
 | Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
 | Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
-| Pago de una cuota | Completa (no hay pagos parciales), empezando por la cuota pendiente más antigua |
+| Pago de una cuota | Hasta 2 pagos por cuota, con el mismo medio o distintos; si el primero es parcial, el segundo la completa. Siempre la cuota pendiente más antigua |
 | Fecha del pago | No puede ser futura, ni anterior al préstamo o al último pago |
 | Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
 | Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
-| Métodos de pago | Efectivo y tarjeta en caja, o link de Mercado Pago |
+| Medios de pago | Efectivo y transferencia (con N.º de operación) en caja; Yape con el link de Mercado Pago. Tarjeta ya no se acepta |
 | Teléfono del cliente | Obligatorio (7 a 15 dígitos), para cobranza y links de pago |
 | Contrato | Muestra las condiciones firmadas; un adelanto posterior no lo cambia |
 
@@ -119,6 +119,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista, mínimo S/ 500 |
 | `17_rechazo_con_motivo.sql` | Rechazar una solicitud exige motivo también en la base |
 | `18_libro_reclamaciones.sql` | Libro de Reclamaciones: tabla `reclamos` por sede, solo el backend registra, gerente y administrador responden |
+| `19_medios_de_pago.sql` | Sin monto mínimo; transferencia con N.º de operación; Yape por Mercado Pago; hasta 2 pagos por cuota |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

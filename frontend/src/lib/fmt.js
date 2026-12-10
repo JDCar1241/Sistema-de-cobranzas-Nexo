@@ -23,10 +23,13 @@ export const tceaDeMensual = (mensual) => (Math.pow(1 + Number(mensual) / 100, 1
 
 export const pct = (n) => `${Number(n).toLocaleString('es-PE', { maximumFractionDigits: 2 })} %`;
 
-// Nombres de todos los métodos (Yape queda solo para mostrar pagos antiguos)
-export const METODO = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', mercado_pago: 'Mercado Pago', yape: 'Yape' };
-// Los que se pueden elegir al cobrar en caja (Mercado Pago entra solo por su link)
-export const METODOS_CAJA = { efectivo: 'Efectivo', tarjeta: 'Tarjeta' };
+// Nombres de todos los medios de pago (tarjeta y yape directo quedan para mostrar pagos antiguos)
+export const METODO = {
+  efectivo: 'Efectivo', transferencia: 'Transferencia', mercado_pago: 'Yape (Mercado Pago)',
+  tarjeta: 'Tarjeta', yape: 'Yape',
+};
+// Los que se registran en caja; Yape entra solo por el link de Mercado Pago
+export const METODOS_CAJA = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 
 // Número para wa.me: los celulares peruanos de 9 dígitos llevan el 51 delante
 export function numeroWhatsapp(tel) {

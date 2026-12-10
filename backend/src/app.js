@@ -5,6 +5,8 @@ import { cabeceras, limitar } from './middlewares/seguridad.js';
 import documentos from './routes/documentos.routes.js';
 import usuarios from './routes/usuarios.routes.js';
 import pagosEnLinea from './routes/pagosEnLinea.routes.js';
+import reclamos from './routes/reclamos.routes.js';
+
 
 const app = express();
 
@@ -31,6 +33,7 @@ app.use('/api', (req, res, next) => (req.path.startsWith('/pagos-en-linea/webhoo
 app.use('/api/documentos', limitar({ max: 20, mensaje: 'Demasiadas consultas de documentos. Espera un minuto.' }), documentos);
 app.use('/api/usuarios', usuarios);
 app.use('/api/pagos-en-linea', pagosEnLinea);
+app.use('/api/reclamos', reclamos);
 
 app.use((_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

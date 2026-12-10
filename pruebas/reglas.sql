@@ -382,6 +382,47 @@ select t.ok('Todos los préstamos tienen contrato guardado', not exists (select 
 select t.ok('Lo pagado en cuotas = suma de pagos',
   (select sum(monto_pagado) from cuotas) = (select sum(importe) from pagos));
 
+-- =====================================================================
+set t.grupo = '12 Libro de Reclamaciones';
+-- El backend inserta con la service key (service_role)
+set role service_role; set test.uid = '';
+insert into reclamos (sede, cliente_nombre, cliente_tipo_doc, cliente_documento, cliente_telefono,
+                      cliente_email, cliente_domicilio, tipo, detalle, pedido) values
+ ('trujillo', 'Cliente Uno', 'DNI', '11112222', '900000001', 'uno@x.pe', 'Calle 1 123', 'reclamo',
+  'Me cobraron de más en una cuota', 'Devolución del exceso'),
+ ('piura', 'Cliente Dos', 'DNI', '33334444', '900000002', 'dos@x.pe', 'Calle 2 456', 'queja',
+  'Mala atención en ventanilla', 'Mejor trato');
+reset role;
+select id as rc1 from reclamos where sede = 'trujillo' \gset
+select t.ok('Código RC-000001', (select bool_and(codigo ~ '^RC-[0-9]{6}$') from reclamos));
+select t.ok('Nace pendiente', (select bool_and(estado = 'pendiente') from reclamos));
+set role anon;
+select t.err('Anónimo no ve reclamos', 'select count(*) from reclamos', 'permission');
+select t.err('Anónimo no inserta directo',
+  $$insert into reclamos (sede, cliente_nombre, cliente_tipo_doc, cliente_documento, cliente_telefono, cliente_email, cliente_domicilio, tipo, detalle, pedido) values ('trujillo','Spam Spam','DNI','99998888','900000009','s@x.pe','Calle 9 999','queja','xxxxxxxxxxxx','yyyyyy')$$,
+  'permission');
+reset role;
+set role authenticated; set test.uid = :'AT';
+select t.ok('Asesor de Trujillo solo ve Trujillo',
+  (select count(*) from reclamos) = 1 and (select sede from reclamos) = 'trujillo');
+select t.err('Asesor no inserta directo',
+  $$insert into reclamos (sede, cliente_nombre, cliente_tipo_doc, cliente_documento, cliente_telefono, cliente_email, cliente_domicilio, tipo, detalle, pedido) values ('trujillo','Spam Spam','DNI','99998888','900000009','s@x.pe','Calle 9 999','queja','xxxxxxxxxxxx','yyyyyy')$$,
+  'permission');
+select t.err('Asesor no responde', format('select responder_reclamo(%L, %L)', :'rc1', 'Respuesta suficiente'), 'autorizado|permiso');
+set test.uid = :'CP';
+select t.ok('Cobranzas de Piura no ve Trujillo', (select count(*) from reclamos where sede = 'trujillo') = 0);
+set test.uid = :'G';
+select t.ok('Gerente ve todas las sedes', (select count(*) from reclamos) = 2);
+select t.err('Respuesta muy corta', format('select responder_reclamo(%L, %L)', :'rc1', 'ok'), 'al menos 10');
+select responder_reclamo(:'rc1', 'Se devolverá el exceso en 5 días.');
+select t.ok('Queda respondido y firmado por el gerente',
+  (select estado = 'respondido' and respondido_por = :'G' and respondido_at is not null from reclamos where id = :'rc1'));
+select t.err('No se responde dos veces', format('select responder_reclamo(%L, %L)', :'rc1', 'Otra respuesta más'), 'ya fue respondido');
+select t.err('Gerente no edita directo', format($$update reclamos set respuesta = 'cambiada' where id = %L$$, :'rc1'), 'permission');
+reset role;
+select t.err('Nadie borra reclamos', format('delete from reclamos where id = %L', :'rc1'), 'no se pueden eliminar');
+select t.err('Los datos del cliente no se modifican', format($$update reclamos set detalle = 'otro texto' where id = %L$$, :'rc1'), 'no se pueden modificar');
+
 -- ---------- Resultado ----------
 \o
 \pset format aligned

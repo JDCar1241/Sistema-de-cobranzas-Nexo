@@ -1,6 +1,6 @@
 -- =====================================================================
--- 09 · LIBRO DE RECLAMACIONES
--- Ejecutar DESPUÉS de 01..08. Se puede ejecutar más de una vez.
+-- 18 · LIBRO DE RECLAMACIONES
+-- Ejecutar DESPUÉS de 01..17. Se puede ejecutar más de una vez.
 --
 --  * El público NO inserta directo: solo el backend (service key) crea reclamos.
 --  * El personal solo ve los reclamos de su sede (ve_sede); gerente/administrador ven todas.
@@ -78,6 +78,7 @@ create policy reclamos_select on reclamos
   using (ve_sede(sede));
 
 revoke all on reclamos from anon, authenticated;
+revoke all on sequence reclamos_seq from anon, authenticated;
 grant select on reclamos to authenticated;
 
 -- ---------- Responder: solo gerente / administrador ----------

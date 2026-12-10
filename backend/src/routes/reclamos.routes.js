@@ -4,7 +4,7 @@ import { asyncH, HttpError } from '../utils/HttpError.js';
 import { limitar } from '../middlewares/seguridad.js';
 
 // Libro de Reclamaciones: rutas PÚBLICAS (sin sesión). El insert lo hace el backend con la
-// service key, porque en la base el público no tiene permiso de escritura (09_libro_reclamaciones.sql).
+// service key, porque en la base el público no tiene permiso de escritura (18_libro_reclamaciones.sql).
 const r = Router();
 
 const DOCUMENTO = {

@@ -118,6 +118,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `15_anular_links.sql` | Anula los links de pago de cuotas ya pagadas o cambiadas |
 | `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista, mínimo S/ 500 |
 | `17_rechazo_con_motivo.sql` | Rechazar una solicitud exige motivo también en la base |
+| `18_libro_reclamaciones.sql` | Libro de Reclamaciones: tabla `reclamos` por sede, solo el backend registra, gerente y administrador responden |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

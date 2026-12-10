@@ -17,3 +17,7 @@ for f in "$RAIZ/pruebas/supabase_simulado.sql" "$RAIZ"/supabase/[0-9]*.sql; do
 done
 set +e
 psql -d $DB -q -f "$RAIZ/pruebas/reglas.sql" 2>&1 | sed -n '/grupo.*pasan/,$p'
+# Sale con error si alguna prueba falla o si no corrió ninguna (para GitHub Actions)
+fallan=$(psql -d $DB -tAc "select count(*) filter (where not ok) || ' ' || count(*) from t.res" 2>/dev/null)
+read -r nfallan ntotal <<< "${fallan:-1 0}"
+if [ "$nfallan" != "0" ] || [ "$ntotal" = "0" ]; then exit 1; fi

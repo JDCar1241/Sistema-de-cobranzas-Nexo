@@ -70,6 +70,8 @@ Necesita los roles de Supabase en el servidor local (una sola vez):
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 ```
 
+En GitHub corren solas en cada PR y en cada push a `main` (`.github/workflows/pruebas.yml`), junto con el linter (`npm run lint`) y la compilación del frontend. Si algo falla, el PR aparece en rojo antes del merge.
+
 ## Tecnologías
 
 - **Frontend:** React 18 + Vite, en `frontend/`.

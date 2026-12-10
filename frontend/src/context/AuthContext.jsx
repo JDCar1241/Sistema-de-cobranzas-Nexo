@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const userId = session?.user?.id;
+  const email = session?.user?.email;
   const sesionLista = session !== undefined;
 
   // Carga el rol del usuario desde la tabla perfiles
@@ -42,10 +43,10 @@ export function AuthProvider({ children }) {
           supabase.auth.signOut();
           return;
         }
-        setPerfil({ id: userId, email: session.user.email, ...data });
+        setPerfil({ id: userId, email, ...data });
       });
     return () => { cancelado = true; };
-  }, [userId, sesionLista]);
+  }, [userId, email, sesionLista]);
 
   // Cierre automático por inactividad
   useEffect(() => {

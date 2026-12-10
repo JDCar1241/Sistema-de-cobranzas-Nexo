@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaHora, hoyLima, pct, METODO } from '../lib/fmt';
+import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
+import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
 import { MODALIDADES } from '../components/PagoAdelantado.jsx';
@@ -158,6 +160,7 @@ export default function PrestamoDetalle() {
 
       <section className="seccion">
         <h2>Cronograma de cuotas</h2>
+        <LeyendaColores />
         <div className="tabla-wrap">
           <table className="tabla">
             <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th><th>Estado</th></tr></thead>
@@ -165,10 +168,11 @@ export default function PrestamoDetalle() {
               {cuotas.map((q) => {
                 const saldo = Number(q.saldo);
                 const vencida = saldo > 0 && q.fecha_vencimiento < hoy;
+                const color = colorVencimiento(q.fecha_vencimiento, saldo > 0, hoy);
                 return (
-                  <tr key={q.id}>
+                  <tr key={q.id} className={`fila-${color}`}>
                     <td>{q.numero}</td>
-                    <td className={vencida ? 'txt-error' : ''}>{fecha(q.fecha_vencimiento)}</td>
+                    <td>{fecha(q.fecha_vencimiento)}</td>
                     <td>
                       {soles(q.monto)}
                       {conAdelanto.has(q.numero) && <div className="suave chico">incluye adelanto</div>}
@@ -176,8 +180,9 @@ export default function PrestamoDetalle() {
                     <td>{soles(q.monto_pagado)}</td>
                     <td>{soles(q.saldo)}</td>
                     <td>
-                      {saldo === 0 ? <span className="txt-ok">Pagada</span>
-                        : vencida ? <span className="txt-error">Vencida</span>
+                      {saldo === 0 ? <strong>✓ Pagada</strong>
+                        : vencida ? <strong>Vencida</strong>
+                        : color !== 'negro' ? <span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span>
                         : Number(q.monto_pagado) > 0 ? 'Pago parcial' : 'Pendiente'}
                     </td>
                   </tr>

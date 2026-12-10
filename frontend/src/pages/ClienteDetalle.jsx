@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { soles, fecha, hoyLima, METODO, telefonoValido } from '../lib/fmt';
+import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
+import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
@@ -232,14 +234,18 @@ export default function ClienteDetalle() {
 
       <section className="seccion">
         <h2>Préstamos</h2>
+        {prestamos.length > 0 && <LeyendaColores />}
         {prestamos.length === 0 ? (
           <div className="tarjeta suave">Este cliente aún no tiene préstamos.</div>
         ) : (
-          prestamos.map((p) => (
-            <details key={p.id} className="tarjeta prestamo-det">
+          prestamos.map((p) => {
+            const color = colorVencimiento(p.primer_vencimiento_pendiente, p.estado_actual !== 'cancelado', hoy);
+            return (
+            <details key={p.id} className={`tarjeta prestamo-det borde-${color}`}>
               <summary>
                 <span className="prestamo-cod">{p.codigo}</span>
                 <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
+                {color !== 'negro' && color !== 'rojo' && <span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span>}
                 <span>Capital {soles(p.monto_capital)}</span>
                 <span>Saldo {soles(p.saldo_pendiente)}</span>
                 <span className="suave">{fecha(p.fecha_otorgamiento)} · {p.plazo_meses} cuotas</span>
@@ -252,16 +258,17 @@ export default function ClienteDetalle() {
                   </thead>
                   <tbody>
                     {(cuotas[p.id] || []).map((q) => {
-                      const vencida = Number(q.saldo) > 0 && q.fecha_vencimiento < hoy;
+                      const color = colorVencimiento(q.fecha_vencimiento, Number(q.saldo) > 0, hoy);
                       return (
-                        <tr key={q.id}>
+                        <tr key={q.id} className={`fila-${color}`}>
                           <td>{q.numero}</td>
-                          <td className={vencida ? 'txt-error' : ''}>
-                            {fecha(q.fecha_vencimiento)}{vencida && ' (vencida)'}
+                          <td>
+                            {fecha(q.fecha_vencimiento)}
+                            {TEXTO_COLOR[color] && <> <span className={`etiqueta-color etiqueta-${color}`}>{color === 'rojo' ? 'Vencida' : TEXTO_COLOR[color]}</span></>}
                           </td>
                           <td>{soles(q.monto)}</td>
                           <td>{soles(q.monto_pagado)}</td>
-                          <td>{Number(q.saldo) === 0 ? <span className="txt-ok">Pagada</span> : soles(q.saldo)}</td>
+                          <td>{Number(q.saldo) === 0 ? <strong>✓ Pagada</strong> : soles(q.saldo)}</td>
                         </tr>
                       );
                     })}
@@ -269,7 +276,8 @@ export default function ClienteDetalle() {
                 </table>
               </div>
             </details>
-          ))
+            );
+          })
         )}
       </section>
 

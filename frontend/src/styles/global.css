@@ -747,3 +747,42 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 /* enlaces del pie */
 .ld-pie a { color: #fff; }
 .lg-pie-pagina a { color: var(--acento); font-weight: 600; }
+
+/* ---------- colores de vencimiento (rojo moroso, amarillo hoy, verde esta semana, negro pagado) ---------- */
+:root {
+  --sem-rojo: #c62828;    --sem-rojo-fondo: #fdecea;
+  --sem-amarillo: #e0a800; --sem-amarillo-fondo: #fff6cc; --sem-amarillo-texto: #6b5200;
+  --sem-verde: #2e7d32;   --sem-verde-fondo: #e6f4e7;
+}
+.tabla tbody tr.fila-rojo     { background: var(--sem-rojo-fondo); }
+.tabla tbody tr.fila-amarillo { background: var(--sem-amarillo-fondo); }
+.tabla tbody tr.fila-verde    { background: var(--sem-verde-fondo); }
+.tabla tbody tr.fila-rojo td     { color: var(--sem-rojo); }
+.tabla tbody tr.fila-amarillo td { color: var(--sem-amarillo-texto); }
+.tabla tbody tr.fila-verde td    { color: var(--sem-verde); }
+.tabla tbody tr.fila-negro td    { color: #111; }
+.tabla tbody tr.fila-rojo td:first-child     { box-shadow: inset 4px 0 0 var(--sem-rojo); }
+.tabla tbody tr.fila-amarillo td:first-child { box-shadow: inset 4px 0 0 var(--sem-amarillo); }
+.tabla tbody tr.fila-verde td:first-child    { box-shadow: inset 4px 0 0 var(--sem-verde); }
+.tabla tbody tr.fila-rojo a, .tabla tbody tr.fila-amarillo a, .tabla tbody tr.fila-verde a { color: inherit; }
+.tabla tbody tr.fila-rojo:hover     { background: #fbdcd8; }
+.tabla tbody tr.fila-amarillo:hover { background: #ffefa8; }
+.tabla tbody tr.fila-verde:hover    { background: #d4ecd6; }
+
+.etiqueta-color { display: inline-block; font-size: .75rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; white-space: nowrap; }
+.etiqueta-rojo     { background: var(--sem-rojo); color: #fff; }
+.etiqueta-amarillo { background: var(--sem-amarillo); color: #2b2100; }
+.etiqueta-verde    { background: var(--sem-verde); color: #fff; }
+
+.prestamo-det.borde-rojo     { border-left: 5px solid var(--sem-rojo); }
+.prestamo-det.borde-amarillo { border-left: 5px solid var(--sem-amarillo); }
+.prestamo-det.borde-verde    { border-left: 5px solid var(--sem-verde); }
+
+.leyenda-colores { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; list-style: none; padding: 0; margin: 0 0 .75rem; font-size: .85rem; color: var(--suave); }
+.leyenda-colores li { display: flex; align-items: center; gap: .4rem; }
+.punto { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.punto-rojo { background: var(--sem-rojo); }
+.punto-amarillo { background: var(--sem-amarillo); }
+.punto-verde { background: var(--sem-verde); }
+.punto-negro { background: #111; }
+@media print { .leyenda-colores { display: none; } }

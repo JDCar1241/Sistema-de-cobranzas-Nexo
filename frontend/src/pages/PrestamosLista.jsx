@@ -3,11 +3,16 @@ import { useTiempoReal } from '../lib/useTiempoReal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
-import { soles, fecha } from '../lib/fmt';
+import { soles, fecha, hoyLima } from '../lib/fmt';
+import { colorVencimiento, TEXTO_COLOR, finDeMes } from '../lib/semaforo';
+import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 
+// "Del mes" es la vista inicial: morosos + vigentes con una cuota que vence este mes.
+// Los cancelados (pagados) solo aparecen al buscarlos o en su pestaña.
 const FILTROS = [
+  ['mes', 'Del mes'],
   ['todos', 'Todos'],
   ['vigente', 'Vigentes'],
   ['vencido', 'Vencidos'],
@@ -24,7 +29,7 @@ export default function PrestamosLista() {
 
   const [q, setQ] = useState('');
   const [estado, setEstado] = useState(
-    FILTROS.some(([v]) => v === params.get('estado')) ? params.get('estado') : 'todos'
+    FILTROS.some(([v]) => v === params.get('estado')) ? params.get('estado') : 'mes'
   );
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -44,14 +49,25 @@ export default function PrestamosLista() {
       let consulta = supabase
         .from('v_prestamos')
         .select('id, codigo, cliente_id, cliente, sede, monto_capital, total_a_pagar, saldo_pendiente, plazo_meses, fecha_otorgamiento, estado_actual, cuotas_vencidas, saldo_vencido, primer_vencimiento_pendiente')
-        .order('created_at', { ascending: false })
         .limit(100);
 
-      if (estado !== 'todos') consulta = consulta.eq('estado_actual', estado);
+      const texto = q.replace(/[%*,()]/g, ' ').trim();
+      if (texto) {
+        // Al buscar se encuentran todos, también los pagados
+        consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
+        if (estado !== 'mes' && estado !== 'todos') consulta = consulta.eq('estado_actual', estado);
+      } else if (estado === 'mes') {
+        consulta = consulta.or(
+          `estado_actual.eq.vencido,and(estado_actual.eq.vigente,primer_vencimiento_pendiente.lte.${finDeMes(hoyLima())})`);
+      } else if (estado !== 'todos') {
+        consulta = consulta.eq('estado_actual', estado);
+      }
       if (sede) consulta = consulta.eq('sede', sede);
 
-      const texto = q.replace(/[%*,()]/g, ' ').trim();
-      if (texto) consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
+      // En la vista del mes, primero lo más urgente; en las demás, lo más reciente
+      consulta = estado === 'mes' && !texto
+        ? consulta.order('primer_vencimiento_pendiente', { ascending: true })
+        : consulta.order('created_at', { ascending: false });
 
       const { data, error: e } = await consulta;
       if (cancelado) return;
@@ -88,6 +104,13 @@ export default function PrestamosLista() {
         </div>
       </div>
 
+      {estado === 'mes' && !q && (
+        <p className="suave chico">
+          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados aparecen al buscarlos o en «Cancelados».
+        </p>
+      )}
+      <LeyendaColores />
+
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
       <div className="tabla-wrap">
@@ -102,11 +125,15 @@ export default function PrestamosLista() {
             {cargando && <tr><td colSpan={columnas} className="tabla-vacia">Cargando…</td></tr>}
             {!cargando && filas.length === 0 && (
               <tr><td colSpan={columnas} className="tabla-vacia">
-                {q || estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'Aún no hay préstamos registrados.'}
+                {q ? 'No hay préstamos que coincidan con la búsqueda.'
+                  : estado === 'mes' ? 'No hay préstamos que venzan este mes ni morosos.'
+                  : estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'Aún no hay préstamos registrados.'}
               </td></tr>
             )}
-            {!cargando && filas.map((p) => (
-              <tr key={p.id}>
+            {!cargando && filas.map((p) => {
+              const color = colorVencimiento(p.primer_vencimiento_pendiente, p.estado_actual !== 'cancelado');
+              return (
+              <tr key={p.id} className={`fila-${color}`}>
                 <td><Link className="enlace-cliente" to={`/prestamos/${p.id}`}><strong>{p.codigo}</strong></Link></td>
                 <td><Link className="enlace-cliente" to={`/clientes/${p.cliente_id}`}>{p.cliente}</Link></td>
                 {veTodas && <td>{nombreSede(sedes, p.sede)}</td>}
@@ -122,7 +149,10 @@ export default function PrestamosLista() {
                     <div className="txt-error chico">Vencido {soles(p.saldo_vencido)}</div>
                   )}
                 </td>
-                <td>{p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}</td>
+                <td>
+                  {p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}
+                  {TEXTO_COLOR[color] && color !== 'rojo' && <div><span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span></div>}
+                </td>
                 <td>
                   <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
                   {p.estado_actual === 'vencido' && (
@@ -130,7 +160,8 @@ export default function PrestamosLista() {
                   )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

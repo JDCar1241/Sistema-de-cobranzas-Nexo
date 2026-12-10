@@ -25,6 +25,8 @@ const UsuarioNuevo = lazy(() => import('./pages/UsuarioNuevo.jsx'));
 const Solicitudes = lazy(() => import('./pages/Solicitudes.jsx'));
 const Contrato = lazy(() => import('./pages/Contrato.jsx'));
 const PagoResultado = lazy(() => import('./pages/PagoResultado.jsx'));
+const LibroReclamaciones = lazy(() => import('./pages/LibroReclamaciones.jsx'));
+const Reclamos = lazy(() => import('./pages/Reclamos.jsx'));
 // Pantalla de cada ruta del menú
 const PANTALLAS = {
   'clientes': ClientesLista,
@@ -32,6 +34,7 @@ const PANTALLAS = {
   'prestamos': PrestamosLista,
   'prestamos/nuevo': PrestamoNuevo,
   'solicitudes': Solicitudes,
+  'reclamos': Reclamos,
   'pagos': Pagos,
   'cobranza': Cobranza,
   'indicadores': Indicadores,
@@ -55,6 +58,7 @@ export default function App() {
       <Route path="/sedes" element={<Landing />} />
       <Route path="/sedes/:slug" element={<Landing />} />
       <Route path="/pago/resultado" element={<PagoResultado />} />
+      <Route path="/libro-de-reclamaciones" element={<LibroReclamaciones />} />
 
       <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
         <Route index element={<Inicio />} />

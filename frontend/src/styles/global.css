@@ -728,3 +728,22 @@ dialog.confirmar p { margin: 0 0 .75rem; }
 .confirmar-detalle dd { margin: 0; font-weight: 600; text-align: right; }
 dialog.confirmar .acciones { margin-top: 1rem; }
 .btn-peligro { background: var(--error); border-color: var(--error); color: #fff; }
+/* ---------- Libro de Reclamaciones ---------- */
+.reclamo-publico {
+  min-height: 100vh; padding: 2rem 1rem; background: var(--grad-pri);
+  display: flex; flex-direction: column; align-items: center;
+}
+.reclamo-caja {
+  width: 100%; max-width: 720px; box-sizing: border-box; background: var(--superficie);
+  border-radius: 20px; padding: 2rem 1.5rem; box-shadow: 0 20px 50px rgba(6, 20, 27, .35);
+}
+.reclamo-caja h1 { font-size: 1.5rem; margin: 1rem 0 .4rem; }
+.reclamo-sec { font-size: 1.05rem; margin: 1.5rem 0 .75rem; }
+.reclamo-codigo { font-size: 2.1rem; font-weight: 800; color: var(--pri-900); margin: .25rem 0 1rem; letter-spacing: .04em; }
+.reclamo-caja textarea { resize: vertical; }
+.fila-atrasada td { background: var(--aviso-claro); }
+@media (max-width: 600px) { .reclamo-caja .grid-2 { grid-template-columns: 1fr; } }
+
+/* enlaces del pie */
+.ld-pie a { color: #fff; }
+.lg-pie-pagina a { color: var(--acento); font-weight: 600; }

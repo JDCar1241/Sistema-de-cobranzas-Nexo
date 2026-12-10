@@ -190,6 +190,7 @@ export default function Landing() {
           La información de esta página es referencial. El otorgamiento está sujeto a evaluación y a la firma del
           contrato, donde constan todas las condiciones.
         </p>
+                <p><Link to="/libro-de-reclamaciones">Libro de Reclamaciones</Link></p>
         <p className="ld-pie-marca">Nexo · Norte del Perú · {new Date().getFullYear()}</p>
       </footer>
     </div>

@@ -15,6 +15,8 @@ export const RUTAS = [
   { path: 'solicitudes', titulo: 'Solicitudes', hu: 'HU16',
     roles: ['administrador', 'gerente', 'asesor'],
     descripcion: 'Préstamos que superan el límite diario y esperan aprobación' },
+  { path: 'reclamos', titulo: 'Reclamos', hu: 'HU??', roles: TODOS,
+    descripcion: 'Libro de Reclamaciones: reclamos y quejas de clientes' },
   { path: 'pagos', titulo: 'Pagos', hu: 'HU07', roles: ['administrador', 'cobranzas'],
     descripcion: 'Registrar el pago de una cuota' },
   { path: 'cobranza', titulo: 'Por cobrar', hu: 'HU10', roles: ['administrador', 'cobranzas'],

@@ -29,6 +29,7 @@ export const ICONO_RUTA = {
   'prestamos': 'file',
   'prestamos/nuevo': 'plusCircle',
   'solicitudes': 'inbox',
+  'reclamos': 'alert',
   'pagos': 'card',
   'cobranza': 'phone',
   'indicadores': 'bars',

@@ -1,4 +1,5 @@
-﻿import { NavLink, Outlet } from 'react-router-dom';
+﻿import { Suspense } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { rutasDeMenu, ETIQUETA_ROL } from '../config/rutas.js';
 import Logo from './Logo.jsx';
@@ -43,7 +44,9 @@ export default function Layout() {
       </aside>
 
       <main className="contenido">
-        <Outlet />
+        <Suspense fallback={<p className="estado-pantalla" role="status">Cargando…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

@@ -1,32 +1,33 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import PrivateRoute from './components/PrivateRoute.jsx';
 import Layout from './components/Layout.jsx';
 import AvisoServidor from './components/AvisoServidor.jsx';
-import Login from './pages/Login.jsx';
-import Landing from './pages/Landing.jsx';
-import Inicio from './pages/Inicio.jsx';
-import Pronto from './pages/Pronto.jsx';
-import ClientesLista from './pages/ClientesLista.jsx';
-import ClienteNuevo from './pages/ClienteNuevo.jsx';
-import ClienteDetalle from './pages/ClienteDetalle.jsx';
-import PrestamosLista from './pages/PrestamosLista.jsx';
-import PrestamoNuevo from './pages/PrestamoNuevo.jsx';
-import PrestamoDetalle from './pages/PrestamoDetalle.jsx';
-import Pagos from './pages/Pagos.jsx';
-import Constancia from './pages/Constancia.jsx';
-import Cobranza from './pages/Cobranza.jsx';
-import Indicadores from './pages/Indicadores.jsx';
-import Reportes from './pages/Reportes.jsx';
-import Usuarios from './pages/Usuarios.jsx';
-import UsuarioNuevo from './pages/UsuarioNuevo.jsx';
-import Solicitudes from './pages/Solicitudes.jsx';
-import Contrato from './pages/Contrato.jsx';
-import PagoResultado from './pages/PagoResultado.jsx';
-import LibroReclamaciones from './pages/LibroReclamaciones.jsx';
-import Reclamos from './pages/Reclamos.jsx';
 import { RUTAS } from './config/rutas.js';
 
-// Pantallas ya construidas. Las que falten siguen como "Pronto".
+// Cada pantalla se descarga recién cuando se abre (carga inicial más liviana)
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Landing = lazy(() => import('./pages/Landing.jsx'));
+const Inicio = lazy(() => import('./pages/Inicio.jsx'));
+const ClientesLista = lazy(() => import('./pages/ClientesLista.jsx'));
+const ClienteNuevo = lazy(() => import('./pages/ClienteNuevo.jsx'));
+const ClienteDetalle = lazy(() => import('./pages/ClienteDetalle.jsx'));
+const PrestamosLista = lazy(() => import('./pages/PrestamosLista.jsx'));
+const PrestamoNuevo = lazy(() => import('./pages/PrestamoNuevo.jsx'));
+const PrestamoDetalle = lazy(() => import('./pages/PrestamoDetalle.jsx'));
+const Pagos = lazy(() => import('./pages/Pagos.jsx'));
+const Constancia = lazy(() => import('./pages/Constancia.jsx'));
+const Cobranza = lazy(() => import('./pages/Cobranza.jsx'));
+const Indicadores = lazy(() => import('./pages/Indicadores.jsx'));
+const Reportes = lazy(() => import('./pages/Reportes.jsx'));
+const Usuarios = lazy(() => import('./pages/Usuarios.jsx'));
+const UsuarioNuevo = lazy(() => import('./pages/UsuarioNuevo.jsx'));
+const Solicitudes = lazy(() => import('./pages/Solicitudes.jsx'));
+const Contrato = lazy(() => import('./pages/Contrato.jsx'));
+const PagoResultado = lazy(() => import('./pages/PagoResultado.jsx'));
+const LibroReclamaciones = lazy(() => import('./pages/LibroReclamaciones.jsx'));
+const Reclamos = lazy(() => import('./pages/Reclamos.jsx'));
+// Pantalla de cada ruta del menú
 const PANTALLAS = {
   'clientes': ClientesLista,
   'clientes/nuevo': ClienteNuevo,
@@ -45,10 +46,13 @@ const PANTALLAS = {
 const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
 const VEN_PAGOS = ['administrador', 'cobranzas', 'gerente'];
 
+const Cargando = () => <p className="estado-pantalla" role="status">Cargando…</p>;
+
 export default function App() {
   return (
     <>
     <AvisoServidor />
+    <Suspense fallback={<Cargando />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/sedes" element={<Landing />} />
@@ -67,7 +71,7 @@ export default function App() {
               path={r.path}
               element={
                 <PrivateRoute roles={r.roles}>
-                  {Pantalla ? <Pantalla /> : <Pronto titulo={r.titulo} hu={r.hu} />}
+                  <Pantalla />
                 </PrivateRoute>
               }
             />
@@ -82,6 +86,7 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
     </>
   );
 }

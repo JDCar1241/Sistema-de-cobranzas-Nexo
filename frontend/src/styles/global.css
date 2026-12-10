@@ -299,10 +299,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 
 /* ---------- móvil ---------- */
 @media (max-width: 800px) {
-  .app { grid-template-columns: 1fr; }
+  /* minmax(0, 1fr): la columna no se estira con el menú; el menú se desliza */
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .lateral, .contenido { min-width: 0; }
   .lateral { position: static; height: auto; padding: .75rem; }
   .marca { padding-bottom: .5rem; }
-  .menu { flex-direction: row; overflow-x: auto; padding-bottom: .5rem; }
+  .menu { flex: none; flex-direction: row; overflow-x: auto; padding-bottom: .5rem; }
   .menu a { white-space: nowrap; }
   .usuario { flex-direction: row; justify-content: space-between; align-items: center; }
   .contenido { padding: 1.25rem 1rem; }
@@ -310,6 +312,21 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
   .tarjeta { padding: 1.15rem; }
   .acciones .btn-auto { flex: 1; }
   .resumen { grid-template-columns: 1fr 1fr; }
+}
+
+/* pestañas píldora: en pantallas chicas se deslizan en vez de salirse */
+@media (max-width: 800px) {
+  .segmentado { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .segmentado button { flex: none; white-space: nowrap; padding: .45rem .85rem; font-size: .9rem; }
+}
+
+/* tablas en celular: montos, fechas y códigos en una sola línea; la tabla se desliza de lado */
+@media (max-width: 800px) {
+  .tabla th, .tabla tr:not(.fila-form) > td { white-space: nowrap; }
+  .tabla td[colspan] { white-space: normal; }  /* mensajes como «No hay pagos» */
+  .tabla-vacia { text-align: left; }            /* que se lea sin deslizar la tabla */
+  .contrato { text-align: left; padding: 1.5rem 1.1rem; }
+  .tabla th, .tabla td { padding-left: .75rem; padding-right: .75rem; }
 }
 
 /* ---------- préstamos ---------- */

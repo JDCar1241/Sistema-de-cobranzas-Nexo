@@ -1,5 +1,5 @@
 // Fuente única de las pantallas: de aquí salen el menú, las rutas y los permisos.
-// Cuando construyamos una pantalla real, se le agrega su componente en App.jsx.
+// Cada ruta necesita su componente en PANTALLAS (App.jsx).
 const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
 const REGISTRAN = ['administrador', 'asesor'];
 

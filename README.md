@@ -72,6 +72,21 @@ create role anon nologin; create role authenticated nologin; create role service
 
 En GitHub corren solas en cada PR y en cada push a `main` (`.github/workflows/pruebas.yml`), junto con el linter (`npm run lint`) y la compilación del frontend. Si algo falla, el PR aparece en rojo antes del merge.
 
+## Datos de demostración
+
+Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en el SQL Editor (después de 01..17). Carga 12 clientes **ficticios** en Trujillo, Piura y Chiclayo, cada uno con un caso distinto:
+
+| Caso | Dónde se ve |
+|---|---|
+| Préstamos al día, con cuotas pagadas | Préstamos, Indicadores |
+| Préstamos vencidos con contactos de cobranza | Por cobrar |
+| Préstamos cancelados (uno antes de tiempo) | Préstamos → Cancelados |
+| Pago adelantado que reduce la cuota | Detalle del préstamo |
+| Empresa con representante legal | Clientes |
+| Solicitud que supera el tope, pendiente | Solicitudes (gerente) |
+
+Las fechas se calculan desde el día en que se ejecuta. Los préstamos y pagos se crean con las mismas funciones del sistema, así que respetan todas las reglas. Los préstamos y pagos quedan a nombre del asesor y de cobranzas de cada sede (si no hay, del administrador). Todo va marcado con correo `@demo.nexo.test` y se borra con `supabase/demo/borrar_demo.sql`, sin tocar los datos reales. Las pruebas automáticas cargan y borran la demo en cada PR.
+
 ## Tecnologías
 
 - **Frontend:** React 18 + Vite, en `frontend/`.

@@ -121,7 +121,7 @@ export default function Reportes() {
           <div className="resumen">
             <div className="resumen-item"><span className="suave chico">Total cobrado</span><strong>{soles(totalPagos)}</strong></div>
             <div className="resumen-item"><span className="suave chico">N.º de pagos</span><strong>{pagos.length}</strong></div>
-            {['efectivo', 'tarjeta', 'mercado_pago'].map((m) => (
+            {['efectivo', 'transferencia', 'mercado_pago', 'tarjeta'].filter((m) => m !== 'tarjeta' || porMetodo.tarjeta).map((m) => (
               <div key={m} className="resumen-item">
                 <span className="suave chico">{METODO[m]}</span><strong>{soles(porMetodo[m] || 0)}</strong>
               </div>

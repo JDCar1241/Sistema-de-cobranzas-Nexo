@@ -6,7 +6,7 @@ import { soles, fecha, numeroWhatsapp } from '../lib/fmt';
 const mensaje = (e) =>
   `Hola, le saluda Nexo. Le enviamos el link para pagar la cuota ${e.cuota_numero} de su préstamo ` +
   `${e.prestamo_codigo} por ${soles(e.importe)}:\n\n${e.url}\n\n` +
-  `Puede pagar con tarjeta u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}.`;
+  `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}.`;
 
 // Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua
 export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado }) {

@@ -65,7 +65,7 @@ insert into perfiles (id, nombre, rol, sede, activo) values
 -- =====================================================================
 set t.grupo = '01 Configuración';
 select t.ok('Tasa 30 % mensual',       (select valor from configuracion where clave='tasa_interes_pct') = 30);
-select t.ok('Monto mínimo S/ 500',      (select valor from configuracion where clave='monto_minimo') = 500);
+select t.ok('Sin monto mínimo',         not exists (select 1 from configuracion where clave='monto_minimo'));
 select t.ok('Límite diario S/ 50 000',  (select valor from configuracion where clave='limite_diario_asesor') = 50000);
 select t.ok('Tope cliente S/ 10 000',   (select valor from configuracion where clave='tope_capital_cliente') = 10000);
 select t.ok('Sin límite de recepcionista', not exists (select 1 from configuracion where clave='limite_diario_recepcionista'));
@@ -145,7 +145,8 @@ set t.grupo = '04 Préstamos';
 set role authenticated; set test.uid = :'AT';
 select t.ok('Simulación S/ 1000 x 12 = 313.45',
   (select monto from simular_prestamo(1000, 12, hoy()) where numero=1) = 313.45);
-select t.err('Monto menor al mínimo', format($$select crear_prestamo(%L, 400, hoy(), 12)$$, :'c1'), 'mínimo');
+select t.ok('Acepta montos pequeños (S/ 100)', t.v($$select 'ok' from (select validar_condiciones(100, 12)) x$$) = 'ok');
+select t.err('Monto cero', format($$select crear_prestamo(%L, 0, hoy(), 12)$$, :'c1'), 'mayor que cero');
 select t.err('Monto 0',             format($$select crear_prestamo(%L, 0, hoy(), 12)$$, :'c1'), 'mayor que cero');
 select t.err('Monto con 3 decimales', format($$select crear_prestamo(%L, 1000.555, hoy(), 12)$$, :'c1'), 'decimales');
 select t.err('0 cuotas',            format($$select crear_prestamo(%L, 1000, hoy(), 0)$$, :'c1'), 'entre 1 y 60');
@@ -226,17 +227,18 @@ select t.ok('Préstamo con cuotas vencidas aparece vencido',
   (select estado_actual = 'vencido' and cuotas_vencidas = 3 from v_prestamos where id = :'p2'));
 select t.ok('Aparece en Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'p2') = 1);
 select t.err('No paga la cuota 2 antes que la 1', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q2'), 'más antigua');
-select t.err('No acepta pago parcial', format($$select registrar_pago(%L, 100, hoy(), 'efectivo')$$, :'q1'), 'completa');
+select t.err('No acepta más que el saldo de la cuota', format($$select registrar_pago(%L, 400, hoy(), 'efectivo')$$, :'q1'), 'supera el saldo');
 select t.err('No acepta fecha futura', format($$select registrar_pago(%L, 313.45, hoy() + 1, 'efectivo')$$, :'q1'), 'futura');
 select t.err('No acepta fecha antes del préstamo', format($$select registrar_pago(%L, 313.45, hoy() - 101, 'efectivo')$$, :'q1'), 'anterior al préstamo');
-select t.err('No acepta Yape', format($$select registrar_pago(%L, 313.45, hoy(), 'yape')$$, :'q1'), 'yape');
+select t.err('Yape en caja no: va por el link', format($$select registrar_pago(%L, 313.45, hoy(), 'yape')$$, :'q1'), 'link de Mercado Pago');
+select t.err('No acepta tarjeta', format($$select registrar_pago(%L, 313.45, hoy(), 'tarjeta')$$, :'q1'), 'no aceptado|tarjeta');
 select registrar_pago(:'q1', 313.45, hoy() - 10, 'efectivo') as pago1 \gset
 select t.ok('Cuota 1 pagada', (select saldo from cuotas where id = :'q1') = 0);
 select t.ok('Saldo del préstamo baja', (select saldo_pendiente from prestamos where id = :'p2') = 3761.45 - 313.45);
 select t.ok('Pago guarda quién lo registró', (select registrado_por::text from pagos where id = :'pago1') = :'CT');
 select t.ok('Pago con código', (select codigo is not null from pagos where id = :'pago1'));
 select t.err('No acepta fecha antes del último pago', format($$select registrar_pago(%L, 313.45, hoy() - 11, 'efectivo')$$, :'q2'), 'último pago');
-select t.ok('Acepta la misma fecha del último pago', t.v(format($$select registrar_pago(%L, 313.45, hoy() - 10, 'tarjeta')$$, :'q2')) is not null);
+select t.ok('Acepta la misma fecha del último pago', t.v(format($$select registrar_pago(%L, 313.45, hoy() - 10, 'efectivo')$$, :'q2')) is not null);
 select t.err('No paga una cuota ya pagada', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q1'), 'ya está pagada');
 select t.ok('Usuario no edita pagos', t.v(format($$update pagos set importe = 1 where id = %L returning 1$$, :'pago1')) is null);
 select t.ok('Usuario no borra pagos', t.v(format($$delete from pagos where id = %L returning 1$$, :'pago1')) is null);
@@ -422,6 +424,49 @@ select t.err('Gerente no edita directo', format($$update reclamos set respuesta 
 reset role;
 select t.err('Nadie borra reclamos', format('delete from reclamos where id = %L', :'rc1'), 'no se pueden eliminar');
 select t.err('Los datos del cliente no se modifican', format($$update reclamos set detalle = 'otro texto' where id = %L$$, :'rc1'), 'no se pueden modificar');
+
+-- =====================================================================
+set t.grupo = '13 Medios de pago y 2 pagos por cuota';
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(:'c3', 1000, hoy() - 95, 12) as p4 \gset
+reset role;
+select id as m1 from cuotas where prestamo_id = :'p4' and numero = 1 \gset
+select id as m2 from cuotas where prestamo_id = :'p4' and numero = 2 \gset
+select id as m3 from cuotas where prestamo_id = :'p4' and numero = 3 \gset
+set role authenticated; set test.uid = :'CT';
+select t.err('Transferencia sin número de operación', format($$select registrar_pago(%L, 313.45, hoy(), 'transferencia')$$, :'m1'), 'número de operación');
+select t.ok('Primer pago parcial en efectivo', t.v(format($$select registrar_pago(%L, 100, hoy() - 2, 'efectivo')$$, :'m1')) is not null);
+select t.ok('La cuota queda con saldo', (select saldo from cuotas where id = :'m1') = 213.45);
+select t.err('El segundo pago debe completar la cuota', format($$select registrar_pago(%L, 50, hoy() - 1, 'efectivo')$$, :'m1'), 'segundo pago');
+select t.ok('Segundo pago por transferencia la completa',
+  t.v(format($$select registrar_pago(%L, 213.45, hoy() - 1, 'transferencia', ' OP-778899 ')$$, :'m1')) is not null);
+select t.ok('Guarda el número de operación sin espacios',
+  (select referencia from pagos where cuota_id = :'m1' and metodo = 'transferencia') = 'OP-778899');
+select t.ok('Cuota 1 pagada con 2 pagos', (select saldo = 0 from cuotas where id = :'m1')
+  and (select count(*) from pagos where cuota_id = :'m1') = 2);
+select t.err('Dos medios que no completan la cuota', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":100},{"metodo":"efectivo","importe":100}]')$$, :'m2'), 'completar la cuota');
+select t.ok('Si falla, no queda ningún pago (todo o nada)', (select count(*) from pagos where cuota_id = :'m2') = 0);
+select t.err('Más de dos medios', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":100},{"metodo":"efectivo","importe":100},{"metodo":"efectivo","importe":113.45}]')$$, :'m2'), 'uno o dos');
+select t.err('Yape no se registra en caja', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"yape","importe":313.45}]')$$, :'m2'), 'link de Mercado Pago');
+select t.ok('Mismo medio dos veces (efectivo + efectivo)',
+  t.v(format($$select array_length(registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":200},{"metodo":"efectivo","importe":113.45}]'), 1)$$, :'m2')) = '2');
+select t.ok('Cuota 2 pagada', (select saldo from cuotas where id = :'m2') = 0);
+select t.ok('Efectivo + transferencia en una operación',
+  t.v(format($$select array_length(registrar_pago_dividido(%L, hoy(), '[{"metodo":"transferencia","importe":13.45,"referencia":"OP-123"},{"metodo":"efectivo","importe":300}]'), 1)$$, :'m3')) = '2');
+select t.err('Adelanto con tarjeta no', format($$select registrar_adelanto(%L, 300, hoy(), 'tarjeta', 'reducir_cuota')$$, :'p4'), 'tarjeta');
+select t.ok('Pago parcial y luego adelanto por transferencia',
+  t.v(format($$select registrar_pago(id, 100, hoy(), 'efectivo') from cuotas where prestamo_id = %L and numero = 4$$, :'p4')) is not null
+  and t.v(format($$select registrar_adelanto(%L, 500, hoy(), 'transferencia', 'reducir_cuota')$$, :'p4')) is not null);
+set test.uid = :'AT';
+select t.err('Asesor no registra pagos divididos', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":1}]')$$, :'m3'), 'autorizado|permiso');
+reset role;
+set role anon;
+select t.err('Anónimo no llama registrar_pago_dividido', format($$select registrar_pago_dividido(%L, hoy(), '[]')$$, :'m3'), 'permission');
+reset role;
+select t.ok('Integridad: saldo = suma de cuotas',
+  (select saldo_pendiente from prestamos where id = :'p4') = (select sum(saldo) from cuotas where prestamo_id = :'p4'));
+select t.ok('Integridad: pagado en cuotas = suma de pagos',
+  (select sum(monto_pagado) from cuotas where prestamo_id = :'p4') = (select sum(importe) from pagos where prestamo_id = :'p4'));
 
 -- ---------- Resultado ----------
 \o

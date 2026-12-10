@@ -16,7 +16,7 @@ export default function Constancia() {
           cuotas(numero, monto, fecha_vencimiento),
           prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`;
       let { data, error: e } = await supabase.from('pagos')
-        .select(`${campos}, es_adelanto, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
+        .select(`${campos}, es_adelanto, referencia, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
         .eq('id', id).single();
       // sin 08_pago_adelantado.sql la constancia sale como antes
       if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos').select(campos).eq('id', id).single());
@@ -80,7 +80,7 @@ export default function Constancia() {
             <div><dt>Cuota</dt><dd>N.º {g.cuotas?.numero} de {g.prestamos?.plazo_meses} (vence {fecha(g.cuotas?.fecha_vencimiento)})</dd></div>
           )}
           <div><dt>Fecha de pago</dt><dd>{fecha(g.fecha_pago)}</dd></div>
-          <div><dt>Método</dt><dd>{METODO[g.metodo]}</dd></div>
+          <div><dt>Medio de pago</dt><dd>{METODO[g.metodo]}{g.referencia && <> · Op. {g.referencia}</>}</dd></div>
         </dl>
 
         <div className="constancia-importe">

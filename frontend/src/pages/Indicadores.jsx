@@ -65,6 +65,7 @@ export default function Indicadores() {
     ['Vigentes', ind.prestamos_vigentes, 'barra-ok'],
     ['Vencidos', ind.prestamos_vencidos, 'barra-error'],
     ['Cancelados', ind.prestamos_cancelados, 'barra-gris'],
+    ...(ind.prestamos_extrajudiciales != null ? [['Extrajudiciales', ind.prestamos_extrajudiciales, 'barra-error']] : []),
   ];
 
   return (

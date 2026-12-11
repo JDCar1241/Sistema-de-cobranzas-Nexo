@@ -54,8 +54,10 @@ export default function Inicio() {
         contar('prestamos', (q) => q.gte('created_at', desdeHoy)),
         contar('v_prestamos', (q) => q.eq('estado_actual', 'vigente')),
         contar('v_prestamos', (q) => q.eq('estado_actual', 'vencido')),
+        // pagados y extrajudiciales solo se ven al buscarlos
         supabase.from('v_prestamos')
           .select('id, codigo, cliente, monto_capital, fecha_otorgamiento, estado_actual')
+          .in('estado_actual', ['vigente', 'vencido'])
           .order('created_at', { ascending: false }).limit(5),
       ]);
 

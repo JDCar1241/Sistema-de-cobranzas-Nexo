@@ -19,7 +19,7 @@ set +e
 psql -d $DB -q -f "$RAIZ/pruebas/reglas.sql" 2>&1 | sed -n '/grupo.*pasan/,$p'
 # Datos de demostración: deben cargarse, cuadrar y borrarse sin dejar rastro
 demo=$( { PGOPTIONS="-c client_min_messages=warning" psql -d $DB -q -v ON_ERROR_STOP=1 -f "$RAIZ/supabase/demo/datos_demo.sql" >/dev/null &&
-          psql -d $DB -tAc "select (select count(*) from clientes where correo like '%@demo.nexo.test') = 12
+          psql -d $DB -tAc "select (select count(*) from clientes where correo like '%@demo.nexo.test') = 13
                               and (select bool_and(p.saldo_pendiente = (select coalesce(sum(saldo), 0) from cuotas where prestamo_id = p.id)) from prestamos p)" &&
           psql -d $DB -q -v ON_ERROR_STOP=1 -f "$RAIZ/supabase/demo/borrar_demo.sql" >/dev/null &&
           psql -d $DB -tAc "select count(*) from clientes where correo like '%@demo.nexo.test'"; } 2>&1 | tr -s '\r\n' '  ')

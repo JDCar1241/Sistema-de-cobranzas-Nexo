@@ -49,7 +49,8 @@ export default function Reportes() {
             .gt('saldo_pendiente', 0)
             .order('saldo_pendiente', { ascending: false })
             .order('codigo');
-          if (estado !== 'todos') c = c.eq('estado_actual', estado);
+          // pagados y extrajudiciales no se listan (solo se ven al buscarlos en Préstamos)
+          c = estado !== 'todos' ? c.eq('estado_actual', estado) : c.in('estado_actual', ['vigente', 'vencido']);
           if (sede) c = c.eq('sede', sede);
           return c;
         });

@@ -8,6 +8,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VEN_TODAS = ['administrador', 'gerente'];
 const DIAS_VIGENCIA = 7;
 const soles = (n) => `S/ ${Number(n).toFixed(2)}`;
+// Fecha de hoy en Lima (UTC−5, sin horario de verano), AAAA-MM-DD
+const hoyLima = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
 
 // req.user no trae la sede: se lee del perfil
 async function sedeDelUsuario(id) {
@@ -77,6 +79,7 @@ const formatoEnlace = (e, p) => ({
   id: e.id,
   url: e.url,
   importe: Number(e.importe),
+  mora: Number(e.mora ?? 0),
   estado: e.estado,
   vence_at: e.vence_at,
   cuota_numero: p.cuota_numero,
@@ -108,22 +111,42 @@ export const crearEnlace = asyncH(async (req, res) => {
   if (!cuota) throw new HttpError(400, 'El préstamo no tiene cuotas pendientes');
   const datos = { ...p, cuota_numero: cuota.numero };
 
-  // Si ya hay un link vigente para esa misma cuota y monto, se reutiliza
-  const mañana = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  // Préstamo extrajudicial (1 año sin pagos): ya no se cobra
+  const { data: extrajudicial, error: eExt } = await supabase.rpc('es_extrajudicial', { p_prestamo_id: p.id });
+  if (eExt && !/es_extrajudicial/.test(eExt.message ?? '')) throw new HttpError(500, 'No se pudo verificar el préstamo');
+  if (extrajudicial) throw new HttpError(400, 'El préstamo está en cobranza extrajudicial: ya no se pueden registrar pagos');
+
+  // Si la cuota está vencida, el link cobra también la mora del día (sin 20_mora_y_extrajudicial.sql, sin mora)
+  const { data: cobro } = await supabase.rpc('mora_de_cuota', { p_cuota_id: cuota.id });
+  const mora = Number(cobro?.mora ?? 0);
+  const importe = Math.round((Number(cuota.saldo) + mora) * 100) / 100;
+
+  // La mora sube cada día: un link con mora vence hoy a medianoche (hora de Lima).
+  // Sin mora, vence a los 7 días o al terminar el día de vencimiento de la cuota, lo que llegue antes.
+  const hoy = hoyLima();
+  const finDelDia = (dia) => new Date(`${dia}T23:59:59-05:00`);
+  const venceAt = mora > 0
+    ? finDelDia(hoy)
+    : new Date(Math.min(Date.now() + DIAS_VIGENCIA * 24 * 3600 * 1000,
+      finDelDia(cuota.fecha_vencimiento > hoy ? cuota.fecha_vencimiento : hoy).getTime()));
+
+  // Si ya hay un link vigente para esa misma cuota e importe, se reutiliza
+  const minimo = new Date(Date.now() + (mora > 0 ? 15 * 60 * 1000 : 24 * 3600 * 1000)).toISOString();
   const { data: previo } = await supabase
     .from('enlaces_pago').select('*')
-    .eq('cuota_id', cuota.id).eq('estado', 'pendiente').eq('importe', cuota.saldo)
-    .not('url', 'is', null).gt('vence_at', mañana)
+    .eq('cuota_id', cuota.id).eq('estado', 'pendiente').eq('importe', importe)
+    .not('url', 'is', null).gt('vence_at', minimo)
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (previo) return res.json({ ...formatoEnlace(previo, datos), reutilizado: true });
 
-  const venceAt = new Date(Date.now() + DIAS_VIGENCIA * 24 * 3600 * 1000);
+  const fila = {
+    prestamo_id: p.id, cuota_id: cuota.id, importe,
+    vence_at: venceAt.toISOString(), creado_por: req.user.id,
+  };
+  if (mora > 0) fila.mora = mora;
   const { data: enlace, error: e3 } = await supabase
     .from('enlaces_pago')
-    .insert({
-      prestamo_id: p.id, cuota_id: cuota.id, importe: cuota.saldo,
-      vence_at: venceAt.toISOString(), creado_por: req.user.id,
-    })
+    .insert(fila)
     .select('*').single();
   if (e3) throw new HttpError(500, 'No se pudo crear el link de pago');
 
@@ -131,9 +154,11 @@ export const crearEnlace = asyncH(async (req, res) => {
   try {
     pref = await crearPreferencia({
       enlaceId: enlace.id,
-      importe: cuota.saldo,
+      importe,
       titulo: `Cuota ${cuota.numero} · Préstamo ${p.codigo}`,
-      descripcion: `Pago de ${soles(cuota.saldo)} de ${p.cliente?.nombre_mostrar ?? 'cliente'}`,
+      descripcion: mora > 0
+        ? `Pago de ${soles(cuota.saldo)} + ${soles(mora)} de mora de ${p.cliente?.nombre_mostrar ?? 'cliente'}`
+        : `Pago de ${soles(cuota.saldo)} de ${p.cliente?.nombre_mostrar ?? 'cliente'}`,
       correo: p.cliente?.correo,
       venceAt,
     });

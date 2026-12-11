@@ -34,20 +34,20 @@ export default function Pagos() {
   const [tipo, setTipo] = useState(location.state?.tipo === 'adelanto' ? 'adelanto' : 'cuota');            // 'cuota' | 'adelanto'
   const [adelanto, setAdelanto] = useState(null);       // último adelanto registrado
 
+  const [cobro, setCobro] = useState({ mora: 0, dias: 0 });   // mora de la cuota a la fecha de pago
+  const importeAuto = useRef('');   // último importe que se llenó solo (si el usuario no lo cambió, se actualiza)
+
   const cargarRecientes = useCallback(async () => {
-    const { data } = await supabase
-      .from('pagos')
-      .select('id, codigo, importe, fecha_pago, metodo, es_adelanto, prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)')
-      .order('created_at', { ascending: false })
-      .limit(15);
-    if (data) return setRecientes(data);
-    // sin 08_pago_adelantado.sql aún no existe la columna es_adelanto
-    const { data: d2 } = await supabase
-      .from('pagos')
-      .select('id, codigo, importe, fecha_pago, metodo, prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)')
-      .order('created_at', { ascending: false })
-      .limit(15);
-    setRecientes(d2 || []);
+    // sin 20_mora_y_extrajudicial.sql no existe la columna mora; sin 08_pago_adelantado.sql, es_adelanto
+    for (const extra of ['es_adelanto, mora, ', 'es_adelanto, ', '']) {
+      const { data } = await supabase
+        .from('pagos')
+        .select(`id, codigo, importe, fecha_pago, metodo, ${extra}prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)`)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      if (data) return setRecientes(data);
+    }
+    setRecientes([]);
   }, []);
 
   const cargarPrestamo = useCallback(async (id) => {
@@ -76,7 +76,9 @@ export default function Pagos() {
     const clave = pend ? `${pend.id}:${pend.saldo}` : null;
     if (cuotaDelFormulario.current !== clave) {
       cuotaDelFormulario.current = clave;
-      setPartes([{ metodo: 'efectivo', importe: pend ? Number(pend.saldo).toFixed(2) : '', referencia: '' }]);
+      const inicial = pend ? Number(pend.saldo).toFixed(2) : '';
+      importeAuto.current = inicial;
+      setPartes([{ metodo: 'efectivo', importe: inicial, referencia: '' }]);
     }
   }, []);
 
@@ -109,17 +111,42 @@ export default function Pagos() {
   const pendiente = cuotas.find((c) => Number(c.saldo) > 0);
   const saldoCuota = pendiente ? Number(pendiente.saldo) : 0;
   const vencida = pendiente && pendiente.fecha_vencimiento < hoy;
+  const mora = Number(cobro.mora) || 0;
+  const totalCuota = Math.round((saldoCuota + mora) * 100) / 100;   // lo que se cobra: cuota + mora
   const segundoPago = pagosPrevios >= 1;               // el segundo pago debe completar la cuota
   const montos = partes.map((x) => Math.round(Number(x.importe) * 100) / 100);
   const suma = Math.round(montos.reduce((a, b) => a + (b || 0), 0) * 100) / 100;
-  const quedara = Math.round((saldoCuota - suma) * 100) / 100;
+  // lo recibido cubre primero la mora; el resto va a la cuota
+  const aCuota = Math.max(0, Math.round((suma - mora) * 100) / 100);
+  const quedara = Math.round((saldoCuota - aCuota) * 100) / 100;
+
+  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario de la cuota)
+  const idPendiente = pendiente?.id;
+  useEffect(() => {
+    if (!idPendiente || !fechaPago) { setCobro({ mora: 0, dias: 0 }); return; }
+    let cancelado = false;
+    supabase.rpc('mora_de_cuota', { p_cuota_id: idPendiente, p_fecha: fechaPago }).then(({ data, error: e }) => {
+      if (cancelado) return;
+      // sin 20_mora_y_extrajudicial.sql la función no existe: sin mora
+      const nuevo = e || !data ? { mora: 0, dias: 0 } : { mora: Number(data.mora), dias: Number(data.dias_atraso) };
+      setCobro(nuevo);
+      // si el importe se llenó solo y nadie lo cambió, se actualiza con la mora
+      setPartes((ps) => {
+        if (ps.length !== 1 || ps[0].importe !== importeAuto.current) return ps;
+        const total = (Math.round((saldoCuota + nuevo.mora) * 100) / 100).toFixed(2);
+        importeAuto.current = total;
+        return [{ ...ps[0], importe: total }];
+      });
+    });
+    return () => { cancelado = true; };
+  }, [idPendiente, saldoCuota, fechaPago, pagosPrevios]);
 
   function cambiarParte(i, campo, valor) {
     setPartes((ps) => {
       const nuevas = ps.map((x, k) => (k === i ? { ...x, [campo]: valor } : x));
       // con dos medios, el segundo completa lo que falta del primero
       if (campo === 'importe' && i === 0 && nuevas.length === 2) {
-        const resto = Math.round((saldoCuota - Number(valor || 0)) * 100) / 100;
+        const resto = Math.round((totalCuota - Number(valor || 0)) * 100) / 100;
         nuevas[1] = { ...nuevas[1], importe: resto > 0 ? resto.toFixed(2) : '' };
       }
       return nuevas;
@@ -128,8 +155,8 @@ export default function Pagos() {
   function agregarMedio() {
     // si el primero cubría todo, se reparte a la mitad para empezar
     let primero = montos[0] || 0;
-    if (primero >= saldoCuota) primero = Math.round(saldoCuota * 50) / 100;
-    const resto = Math.round((saldoCuota - primero) * 100) / 100;
+    if (primero >= totalCuota) primero = Math.round(totalCuota * 50) / 100;
+    const resto = Math.round((totalCuota - primero) * 100) / 100;
     setPartes((ps) => [{ ...ps[0], importe: primero.toFixed(2) }, { metodo: 'transferencia', importe: resto.toFixed(2), referencia: '' }]);
   }
 
@@ -151,11 +178,19 @@ export default function Pagos() {
         return setError(`Indica el número de operación de la transferencia${etiqueta}.`);
       }
     }
-    if (suma > saldoCuota) return setError(`El importe supera el saldo de la cuota (${soles(saldoCuota)}).`);
-    if ((segundoPago || partes.length === 2) && suma !== saldoCuota) {
+    if (suma > totalCuota) {
+      return setError(mora > 0
+        ? `El importe supera la cuota más la mora (${soles(totalCuota)}).`
+        : `El importe supera el saldo de la cuota (${soles(saldoCuota)}).`);
+    }
+    if (mora > 0 && suma <= mora) {
+      return setError(`El importe solo cubre la mora (${soles(mora)}): debe cubrir la mora y al menos parte de la cuota.`);
+    }
+    if ((segundoPago || partes.length === 2) && suma !== totalCuota) {
+      const que = mora > 0 ? 'la cuota y su mora' : 'la cuota';
       return setError(segundoPago
-        ? `Es el segundo pago de esta cuota: debe completarla con ${soles(saldoCuota)}.`
-        : `Entre los dos medios deben completar la cuota (${soles(saldoCuota)}).`);
+        ? `Es el segundo pago de esta cuota: debe completar ${que} con ${soles(totalCuota)}.`
+        : `Entre los dos medios deben completar ${que} (${soles(totalCuota)}).`);
     }
 
     const seguro = await confirmar({
@@ -166,6 +201,7 @@ export default function Pagos() {
       detalle: [
         ['Préstamo', `${prestamo.codigo} · ${prestamo.cliente}`],
         ['Cuota', `N.° ${pendiente.numero}`],
+        ...(mora > 0 ? [['Mora', `${soles(mora)} (${cobro.dias} día(s) de atraso) · a la cuota: ${soles(aCuota)}`]] : []),
         ...partes.map((x, i) => [
           partes.length > 1 ? `Medio ${i + 1}` : 'Medio de pago',
           `${METODO[x.metodo]} · ${soles(montos[i])}${x.referencia.trim() ? ` · Op. ${x.referencia.trim()}` : ''}`,
@@ -194,7 +230,7 @@ export default function Pagos() {
     const ids = Array.isArray(data) ? data : [data];
     const { data: gs } = await supabase
       .from('pagos').select('id, codigo, importe, saldo_prestamo, saldo_cuota').in('id', ids).order('codigo');
-    setHecho({ pagos: gs || [], importe: suma, saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
+    setHecho({ pagos: gs || [], importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
 
     await cargarPrestamo(prestamo.id);
     cargarRecientes();
@@ -202,6 +238,8 @@ export default function Pagos() {
   }
 
   const cancelado = prestamo && prestamo.estado_actual === 'cancelado';
+  const extrajudicial = prestamo && prestamo.estado_actual === 'extrajudicial';
+  const cobrable = prestamo && pendiente && !extrajudicial;
 
   return (
     <div className="pagina pagina-ancha">
@@ -218,7 +256,8 @@ export default function Pagos() {
 
       {hecho && (
         <div className="alerta alerta-ok">
-          {hecho.pagos.length > 1 ? 'Pagos' : 'Pago'} de {soles(hecho.importe)} registrado.
+          {hecho.pagos.length > 1 ? 'Pagos' : 'Pago'} de {soles(hecho.importe)} registrado
+          {hecho.mora > 0 ? <> ({soles(hecho.mora)} de mora).</> : '.'}
           {hecho.saldoCuota > 0 && <> La cuota queda con {soles(hecho.saldoCuota)}.</>}
           {' '}Saldo del préstamo: {soles(hecho.saldoPrestamo)}.{' '}
           {hecho.pagos.map((g) => (
@@ -292,8 +331,13 @@ export default function Pagos() {
         {prestamo && cancelado && (
           <div className="alerta alerta-ok">Este préstamo está cancelado: no tiene saldo pendiente.</div>
         )}
+        {extrajudicial && (
+          <div className="alerta alerta-error" role="status">
+            Este préstamo está en <strong>cobranza extrajudicial</strong> (pasó 1 año sin pagos): ya no puede recibir pagos.
+          </div>
+        )}
 
-        {prestamo && pendiente && (
+        {cobrable && (
           <div className="segmentado" role="group" aria-label="Tipo de pago" style={{ marginTop: '1.25rem' }}>
             <button type="button" className={tipo === 'cuota' ? 'activo' : ''} aria-pressed={tipo === 'cuota'}
               onClick={() => { setTipo('cuota'); setAdelanto(null); }}>Pagar cuota</button>
@@ -302,7 +346,7 @@ export default function Pagos() {
           </div>
         )}
 
-        {prestamo && pendiente && tipo === 'adelanto' && (
+        {cobrable && tipo === 'adelanto' && (
           <PagoAdelantado
             key={prestamo.id}
             prestamoId={prestamo.id}
@@ -315,11 +359,11 @@ export default function Pagos() {
           />
         )}
 
-        {prestamo && pendiente && tipo === 'cuota' && (
+        {cobrable && tipo === 'cuota' && (
           <>
             <section className="bloque">
               <h2>2. Cuota a pagar</h2>
-              <div className="resumen resumen-3">
+              <div className={`resumen${mora > 0 ? '' : ' resumen-3'}`}>
                 <div className="resumen-item">
                   <span className="suave chico">Cuota</span>
                   <strong>N.º {pendiente.numero} de {cuotas.length}</strong>
@@ -334,7 +378,19 @@ export default function Pagos() {
                   <span className="suave chico">Saldo de la cuota</span>
                   <strong>{soles(saldoCuota)}</strong>
                 </div>
+                {mora > 0 && (
+                  <div className="resumen-item">
+                    <span className="suave chico">Mora al {fecha(fechaPago)} ({cobro.dias} día(s) × 1 %)</span>
+                    <strong className="txt-error">{soles(mora)}</strong>
+                  </div>
+                )}
               </div>
+              {mora > 0 && (
+                <p className="ayuda">
+                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % de la cuota por cada día de atraso y
+                  se cobra junto con la cuota: lo que se recibe cubre primero la mora y el resto va a la cuota.
+                </p>
+              )}
             </section>
 
             <section className="bloque">
@@ -347,7 +403,8 @@ export default function Pagos() {
 
               {segundoPago && (
                 <div className="alerta alerta-aviso">
-                  Esta cuota ya tiene un pago parcial. Este es el segundo y último: debe completarla con {soles(saldoCuota)}.
+                  Esta cuota ya tiene un pago parcial. Este es el segundo y último: debe completarla con {soles(totalCuota)}
+                  {mora > 0 && <> (incluye {soles(mora)} de mora)</>}.
                 </div>
               )}
 
@@ -388,7 +445,7 @@ export default function Pagos() {
               <p className="ayuda">
                 {quedara > 0 && suma > 0
                   ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong>. El siguiente pago deberá completarla (máximo 2 pagos por cuota).</>
-                  : partes.length === 2 ? <>Total: <strong>{soles(suma)}</strong> de {soles(saldoCuota)}.</>
+                  : partes.length === 2 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
                   : 'Se puede pagar con hasta 2 pagos por cuota, con el mismo medio o con medios distintos.'}
                 {' '}Para <strong>Yape</strong>, genera el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> (Mercado Pago) desde el préstamo.
               </p>
@@ -421,7 +478,11 @@ export default function Pagos() {
                   <td>{g.prestamos?.codigo}</td>
                   <td>{g.cuotas?.numero}</td>
                   <td>{METODO[g.metodo]}</td>
-                  <td>{soles(g.importe)}{g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}</td>
+                  <td>
+                    {soles(Number(g.importe) + Number(g.mora || 0))}
+                    {g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}
+                    {Number(g.mora) > 0 && <div className="suave chico">incluye {soles(g.mora)} de mora</div>}
+                  </td>
                   <td><Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}>Constancia</Link></td>
                 </tr>
               ))}

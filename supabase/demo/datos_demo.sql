@@ -2,8 +2,9 @@
 -- DATOS DE DEMOSTRACIÓN (todos ficticios) para presentar Nexo
 -- Ejecutar UNA vez en el SQL Editor de Supabase, después de 01..17.
 --
--- Crea 12 clientes en Trujillo, Piura y Chiclayo con casos distintos:
--- préstamos al día, vencidos (con contactos de cobranza), cancelados,
+-- Crea 13 clientes en Trujillo, Piura y Chiclayo con casos distintos:
+-- préstamos al día, vencidos con mora (con contactos de cobranza), cancelados,
+-- uno en cobranza extrajudicial (más de 1 año sin pagar),
 -- con pago adelantado, una empresa y una solicitud pendiente del gerente.
 -- Las fechas se calculan desde hoy, así que siempre se ve "actual".
 --
@@ -183,7 +184,13 @@ begin
   p := pg_temp.demo_prestamo(c, 800, 3, 120);
   perform pg_temp.demo_pagar(p, 3);
 
-  raise notice 'Datos de demostración cargados: 12 clientes.';
+  -- Extrajudicial: nunca pagó y ya pasó más de 1 año desde su primera cuota
+  c := pg_temp.demo_cliente('00000303', 'Óscar', 'Mendoza Arce', '900000303', 'chiclayo', 425);
+  p := pg_temp.demo_prestamo(c, 1500, 6, 420);
+  perform pg_temp.demo_contacto(p, 'llamada', 'Número fuera de servicio.', 300);
+  perform pg_temp.demo_contacto(p, 'presencial', 'Ya no vive en la dirección registrada.', 120);
+
+  raise notice 'Datos de demostración cargados: 13 clientes.';
 end $$;
 
 -- Resumen de lo cargado

@@ -74,12 +74,13 @@ En GitHub corren solas en cada PR y en cada push a `main` (`.github/workflows/pr
 
 ## Datos de demostración
 
-Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en el SQL Editor (después de 01..17). Carga 12 clientes **ficticios** en Trujillo, Piura y Chiclayo, cada uno con un caso distinto:
+Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en el SQL Editor (después de 01..20). Carga 13 clientes **ficticios** en Trujillo, Piura y Chiclayo, cada uno con un caso distinto:
 
 | Caso | Dónde se ve |
 |---|---|
 | Préstamos al día, con cuotas pagadas | Préstamos, Indicadores |
-| Préstamos vencidos con contactos de cobranza | Por cobrar |
+| Préstamos vencidos con mora y contactos de cobranza | Por cobrar |
+| Préstamo con más de 1 año sin pagar (extrajudicial) | Préstamos → buscar «Mendoza Arce» |
 | Préstamos cancelados (uno antes de tiempo) | Préstamos → Cancelados |
 | Pago adelantado que reduce la cuota | Detalle del préstamo |
 | Empresa con representante legal | Clientes |
@@ -120,6 +121,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `17_rechazo_con_motivo.sql` | Rechazar una solicitud exige motivo también en la base |
 | `18_libro_reclamaciones.sql` | Libro de Reclamaciones: tabla `reclamos` por sede, solo el backend registra, gerente y administrador responden |
 | `19_medios_de_pago.sql` | Sin monto mínimo; transferencia con N.º de operación; Yape por Mercado Pago; hasta 2 pagos por cuota |
+| `20_mora_y_extrajudicial.sql` | Mora de 1 % diario sobre la cuota vencida (se cobra junto con la cuota); préstamo extrajudicial tras 1 año sin pagos, ya no recibe pagos |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

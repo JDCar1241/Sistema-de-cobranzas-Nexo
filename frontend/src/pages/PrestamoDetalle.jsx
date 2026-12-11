@@ -52,7 +52,9 @@ export default function PrestamoDetalle() {
       const { data, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (e) { setError('No se encontró el préstamo.'); setCargando(false); return; }
       setP(data);
-      const { data: cs } = await supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero');
+      // v_cuotas trae los días de atraso y la mora (20_mora_y_extrajudicial.sql); si aún no existe, las cuotas solas
+      let { data: cs, error: eq } = await supabase.from('v_cuotas').select('*').eq('prestamo_id', id).order('numero');
+      if (eq) ({ data: cs } = await supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'));
       setCuotas(cs || []);
       setCargando(false);
     })();
@@ -61,15 +63,15 @@ export default function PrestamoDetalle() {
   useEffect(() => {
     if (!verPagos) return;
     const camposPago = 'id, codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, cuotas(numero)';
-    supabase.from('pagos').select(`${camposPago}, es_adelanto`)
-      .eq('prestamo_id', id).order('created_at', { ascending: false })
-      .then(async ({ data }) => {
-        if (data) return setPagos(data);
-        // sin 08_pago_adelantado.sql aún no existe la columna es_adelanto
-        const { data: d2 } = await supabase.from('pagos').select(camposPago)
+    (async () => {
+      // sin 20_mora_y_extrajudicial.sql no existe la columna mora; sin 08_pago_adelantado.sql, es_adelanto
+      for (const extra of [', es_adelanto, mora', ', es_adelanto', '']) {
+        const { data } = await supabase.from('pagos').select(camposPago + extra)
           .eq('prestamo_id', id).order('created_at', { ascending: false });
-        setPagos(d2 || []);
-      });
+        if (data) return setPagos(data);
+      }
+      setPagos([]);
+    })();
     // Si aún no existe la tabla (08_pago_adelantado.sql) simplemente no se muestran
     supabase.from('adelantos')
       .select('id, codigo, fecha, modalidad, importe, aplicado_vencidas, saldo_antes, saldo_despues, cuotas_antes, cuotas_despues, cuota_antes, cuota_despues, ahorro_intereses, pago_id')
@@ -113,7 +115,10 @@ export default function PrestamoDetalle() {
   // cuotas que recibieron un adelanto (su monto incluye lo adelantado)
   const conAdelanto = new Set(pagos.filter((g) => g.es_adelanto).map((g) => g.cuotas?.numero));
   const ahorroTotal = adelantos.reduce((s, a) => s + Number(a.ahorro_intereses), 0);
-  const puedeCobrar = ['administrador', 'cobranzas'].includes(rol) && p.estado_actual !== 'cancelado';
+  const extrajudicial = p.estado_actual === 'extrajudicial';
+  const puedeCobrar = ['administrador', 'cobranzas'].includes(rol) && p.estado_actual !== 'cancelado' && !extrajudicial;
+  const mora = Number(p.mora_pendiente || 0);
+  const conMora = cuotas.some((q) => q.mora !== undefined);   // la base ya calcula mora
 
   return (
     <div className="pagina pagina-ancha">
@@ -151,11 +156,31 @@ export default function PrestamoDetalle() {
           onCerrar={() => setVerLink(false)} onEnviado={recargar} />
       )}
 
+      {extrajudicial && (
+        <div className="alerta alerta-error" role="status">
+          <strong>Cobranza extrajudicial.</strong> Pasó más de 1 año sin pagos
+          {p.ultimo_pago ? <> (último pago: {fecha(p.ultimo_pago)})</> : <> (nunca pagó)</>}, desde el {fecha(p.fecha_extrajudicial)}.
+          Este préstamo ya no puede recibir pagos en Nexo.
+        </div>
+      )}
+      {p.estado_actual === 'vencido' && p.fecha_extrajudicial && (
+        <div className="alerta alerta-aviso" role="status">
+          Si no registra ningún pago, pasará a cobranza extrajudicial el <strong>{fecha(p.fecha_extrajudicial)}</strong> y
+          ya no se podrá pagar.
+        </div>
+      )}
+
       <div className="resumen">
         <div className="resumen-item"><span className="suave chico">Capital</span><strong>{soles(p.monto_capital)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Interés ({pct(p.tasa_interes_pct)} mensual)</span><strong>{soles(p.monto_interes)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Pagado</span><strong>{soles(pagado)}</strong></div>
         <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(p.saldo_pendiente)}</strong></div>
+        {mora > 0 && (
+          <div className="resumen-item">
+            <span className="suave chico">Mora a hoy (1 % diario)</span>
+            <strong className="txt-error">{soles(mora)}</strong>
+          </div>
+        )}
       </div>
 
       <section className="seccion">
@@ -163,7 +188,10 @@ export default function PrestamoDetalle() {
         <LeyendaColores />
         <div className="tabla-wrap">
           <table className="tabla">
-            <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th><th>Estado</th></tr></thead>
+            <thead>
+              <tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th>
+                {conMora && <th>Mora</th>}<th>Estado</th></tr>
+            </thead>
             <tbody>
               {cuotas.map((q) => {
                 const saldo = Number(q.saldo);
@@ -179,6 +207,15 @@ export default function PrestamoDetalle() {
                     </td>
                     <td>{soles(q.monto_pagado)}</td>
                     <td>{soles(q.saldo)}</td>
+                    {conMora && (
+                      <td>
+                        {Number(q.mora) > 0
+                          ? <><strong className="txt-error">{soles(q.mora)}</strong><div className="suave chico">{q.dias_atraso} día(s) de atraso</div></>
+                          : Number(q.mora_cobrada) > 0
+                            ? <span className="suave chico">Pagó {soles(q.mora_cobrada)}</span>
+                            : '—'}
+                      </td>
+                    )}
                     <td>
                       {saldo === 0 ? <strong>✓ Pagada</strong>
                         : vencida ? <strong>Vencida</strong>
@@ -249,7 +286,10 @@ export default function PrestamoDetalle() {
                     <tr key={e.id}>
                       <td>{fechaHora(e.created_at)}</td>
                       <td>{e.cuotas?.numero}</td>
-                      <td>{soles(e.importe)}</td>
+                      <td>
+                        {soles(e.importe)}
+                        {Number(e.mora) > 0 && <div className="suave chico">incluye {soles(e.mora)} de mora</div>}
+                      </td>
                       <td>{fechaHora(e.vence_at)}</td>
                       <td>
                         <span className={`badge ${clase}`}>{texto}</span>
@@ -300,8 +340,9 @@ export default function PrestamoDetalle() {
                     <td>{g.cuotas?.numero}</td>
                     <td>{METODO[g.metodo]}</td>
                     <td>
-                      {soles(g.importe)}
+                      {soles(Number(g.importe) + Number(g.mora || 0))}
                       {g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}
+                      {Number(g.mora) > 0 && <div className="suave chico">Cuota {soles(g.importe)} + mora {soles(g.mora)}</div>}
                     </td>
                     <td>{soles(g.saldo_cuota)}</td>
                     <td>{soles(g.saldo_prestamo)}</td>

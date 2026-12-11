@@ -5,8 +5,10 @@ import { soles, fecha, numeroWhatsapp } from '../lib/fmt';
 
 const mensaje = (e) =>
   `Hola, le saluda Nexo. Le enviamos el link para pagar la cuota ${e.cuota_numero} de su préstamo ` +
-  `${e.prestamo_codigo} por ${soles(e.importe)}:\n\n${e.url}\n\n` +
-  `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}.`;
+  `${e.prestamo_codigo} por ${soles(e.importe)}` +
+  (e.mora > 0 ? ` (incluye ${soles(e.mora)} de mora por atraso)` : '') + `:\n\n${e.url}\n\n` +
+  `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}` +
+  (e.mora > 0 ? ' a medianoche, porque la mora aumenta cada día.' : '.');
 
 // Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua
 export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado }) {
@@ -54,7 +56,12 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
           <strong>Link de pago</strong>
           {enlace && <span className="suave chico"> · Cuota {enlace.cuota_numero} · vence el {fecha(enlace.vence_at)}</span>}
         </div>
-        {enlace && <span className="link-pago-importe">{soles(enlace.importe)}</span>}
+        {enlace && (
+          <span className="link-pago-importe">
+            {soles(enlace.importe)}
+            {enlace.mora > 0 && <span className="suave chico"> (incluye {soles(enlace.mora)} de mora)</span>}
+          </span>
+        )}
         {onCerrar && <button type="button" className="btn-enlace chico" onClick={onCerrar}>Cerrar</button>}
       </div>
 
@@ -86,6 +93,9 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
 
           {enviado && <p className="txt-ok chico">Envío registrado como contacto de cobranza.</p>}
           {enlace.reutilizado && <p className="suave chico">Es el mismo link que ya se generó para esta cuota.</p>}
+          {enlace.mora > 0 && (
+            <p className="suave chico">La cuota está vencida: el link cobra la mora de hoy y vence hoy a medianoche.</p>
+          )}
           <p className="suave chico">
             Cuando el cliente pague, Nexo registra el pago solo, con su constancia. Si paga más de lo que debe,
             el pago queda marcado para revisar y no se aplica.

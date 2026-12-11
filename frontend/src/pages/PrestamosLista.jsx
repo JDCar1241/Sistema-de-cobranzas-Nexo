@@ -10,14 +10,18 @@ import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 
 // "Del mes" es la vista inicial: morosos + vigentes con una cuota que vence este mes.
-// Los cancelados (pagados) solo aparecen al buscarlos o en su pestaña.
+// Los cancelados (pagados) y los extrajudiciales no se listan: solo aparecen al
+// buscarlos por nombre del cliente o código (la búsqueda encuentra todos los estados).
 const FILTROS = [
   ['mes', 'Del mes'],
   ['todos', 'Todos'],
   ['vigente', 'Vigentes'],
   ['vencido', 'Vencidos'],
-  ['cancelado', 'Cancelados'],
 ];
+
+const CAMPOS = 'id, codigo, cliente_id, cliente, sede, monto_capital, total_a_pagar, saldo_pendiente, plazo_meses, fecha_otorgamiento, estado_actual, cuotas_vencidas, saldo_vencido, primer_vencimiento_pendiente';
+// columnas de 20_mora_y_extrajudicial.sql (si aún no se ejecutó, la lista sale sin ellas)
+const CAMPOS_MORA = ', mora_pendiente, fecha_extrajudicial';
 
 export default function PrestamosLista() {
   const rol = useRol();
@@ -46,30 +50,35 @@ export default function PrestamosLista() {
       if (!silencioso) setCargando(true);
       setError('');
 
-      let consulta = supabase
-        .from('v_prestamos')
-        .select('id, codigo, cliente_id, cliente, sede, monto_capital, total_a_pagar, saldo_pendiente, plazo_meses, fecha_otorgamiento, estado_actual, cuotas_vencidas, saldo_vencido, primer_vencimiento_pendiente')
-        .limit(100);
+      const armar = (campos) => {
+        let consulta = supabase
+          .from('v_prestamos')
+          .select(campos)
+          .limit(100);
 
-      const texto = q.replace(/[%*,()]/g, ' ').trim();
-      if (texto) {
-        // Al buscar se encuentran todos, también los pagados
-        consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
-        if (estado !== 'mes' && estado !== 'todos') consulta = consulta.eq('estado_actual', estado);
-      } else if (estado === 'mes') {
-        consulta = consulta.or(
-          `estado_actual.eq.vencido,and(estado_actual.eq.vigente,primer_vencimiento_pendiente.lte.${finDeMes(hoyLima())})`);
-      } else if (estado !== 'todos') {
-        consulta = consulta.eq('estado_actual', estado);
-      }
-      if (sede) consulta = consulta.eq('sede', sede);
+        const texto = q.replace(/[%*,()]/g, ' ').trim();
+        if (texto) {
+          // Al buscar se encuentran todos, también los pagados y los extrajudiciales
+          consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
+        } else if (estado === 'mes') {
+          consulta = consulta.or(
+            `estado_actual.eq.vencido,and(estado_actual.eq.vigente,primer_vencimiento_pendiente.lte.${finDeMes(hoyLima())})`);
+        } else if (estado === 'todos') {
+          consulta = consulta.in('estado_actual', ['vigente', 'vencido']);
+        } else {
+          consulta = consulta.eq('estado_actual', estado);
+        }
+        if (sede) consulta = consulta.eq('sede', sede);
 
-      // En la vista del mes, primero lo más urgente; en las demás, lo más reciente
-      consulta = estado === 'mes' && !texto
-        ? consulta.order('primer_vencimiento_pendiente', { ascending: true })
-        : consulta.order('created_at', { ascending: false });
+        // En la vista del mes, primero lo más urgente; en las demás, lo más reciente
+        consulta = estado === 'mes' && !texto
+          ? consulta.order('primer_vencimiento_pendiente', { ascending: true })
+          : consulta.order('created_at', { ascending: false });
+        return consulta;
+      };
 
-      const { data, error: e } = await consulta;
+      let { data, error: e } = await armar(CAMPOS + CAMPOS_MORA);
+      if (e) ({ data, error: e } = await armar(CAMPOS));
       if (cancelado) return;
       if (e) setError('No se pudieron cargar los préstamos.');
       else setFilas(data);
@@ -106,7 +115,7 @@ export default function PrestamosLista() {
 
       {estado === 'mes' && !q && (
         <p className="suave chico">
-          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados aparecen al buscarlos o en «Cancelados».
+          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados y los extrajudiciales aparecen solo al buscarlos por cliente o código.
         </p>
       )}
       <LeyendaColores />
@@ -148,6 +157,9 @@ export default function PrestamosLista() {
                   {p.estado_actual === 'vencido' && (
                     <div className="txt-error chico">Vencido {soles(p.saldo_vencido)}</div>
                   )}
+                  {Number(p.mora_pendiente) > 0 && (
+                    <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>
+                  )}
                 </td>
                 <td>
                   {p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}
@@ -157,6 +169,9 @@ export default function PrestamosLista() {
                   <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
                   {p.estado_actual === 'vencido' && (
                     <div className="suave chico">{p.cuotas_vencidas} cuota(s)</div>
+                  )}
+                  {p.estado_actual === 'extrajudicial' && (
+                    <div className="suave chico">desde {fecha(p.fecha_extrajudicial)}</div>
                   )}
                 </td>
               </tr>

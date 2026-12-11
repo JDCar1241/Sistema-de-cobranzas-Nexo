@@ -255,6 +255,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .badge-vigente   { background: var(--ok-claro); color: var(--ok); border-color: var(--ok-borde); }
 .badge-vencido   { background: var(--rojo-100); color: var(--error); border-color: var(--error-borde); }
 .badge-cancelado { background: #eceeee; color: var(--suave); }
+.badge-extrajudicial { background: #3a1f1f; color: #fff; border-color: #3a1f1f; }
 .badge-pendiente { background: var(--aviso-claro); color: var(--aviso); border-color: var(--aviso-borde); }
 
 .txt-error { color: var(--error); }

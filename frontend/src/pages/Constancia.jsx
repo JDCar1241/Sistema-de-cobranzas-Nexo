@@ -16,8 +16,12 @@ export default function Constancia() {
           cuotas(numero, monto, fecha_vencimiento),
           prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`;
       let { data, error: e } = await supabase.from('pagos')
-        .select(`${campos}, es_adelanto, referencia, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
+        .select(`${campos}, es_adelanto, referencia, mora, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
         .eq('id', id).single();
+      // sin 20_mora_y_extrajudicial.sql no existe la columna mora
+      if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos')
+        .select(`${campos}, es_adelanto, referencia, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
+        .eq('id', id).single());
       // sin 08_pago_adelantado.sql la constancia sale como antes
       if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos').select(campos).eq('id', id).single());
       if (cancelado) return;
@@ -85,8 +89,14 @@ export default function Constancia() {
 
         <div className="constancia-importe">
           <span>Importe pagado</span>
-          <strong>{soles(g.importe)}</strong>
+          <strong>{soles(Number(g.importe) + Number(g.mora || 0))}</strong>
         </div>
+        {Number(g.mora) > 0 && (
+          <dl className="constancia-datos">
+            <div><dt>A la cuota</dt><dd>{soles(g.importe)}</dd></div>
+            <div><dt>Mora por atraso</dt><dd>{soles(g.mora)}</dd></div>
+          </dl>
+        )}
 
         <dl className="constancia-datos">
           {ad ? (

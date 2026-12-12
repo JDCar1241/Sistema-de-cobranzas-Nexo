@@ -283,9 +283,9 @@ select registrar_pago(:'pq1', 50, hoy(), 'yape', 'YP-1001');
 select registrar_pago(:'pq1', 25.50, hoy(), 'transferencia', 'OP-2002');
 select t.ok('Tres pagos parciales en la misma cuota', (select count(*) from pagos where cuota_id = :'pq1') = 3);
 select t.ok('...uno con Yape y su N.º de operación', (select referencia from pagos where cuota_id = :'pq1' and metodo = 'yape') = 'YP-1001');
-select t.ok('Un cuarto pago completa la cuota',
-  t.v(format($$select registrar_pago(%L, saldo, hoy(), 'efectivo') from cuotas where id = %L$$, :'pq1', :'pq1')) is not null
-  and (select saldo from cuotas where id = :'pq1') = 0);
+select registrar_pago(:'pq1', saldo, hoy(), 'efectivo') from cuotas where id = :'pq1';
+select t.ok('Un cuarto pago completa la cuota', (select saldo from cuotas where id = :'pq1') = 0
+  and (select count(*) from pagos where cuota_id = :'pq1') = 4);
 select t.err('Yape sin N.º de operación', format($$select registrar_pago(%L, 10, hoy(), 'yape')$$, :'pq2'), 'operación');
 select registrar_pago(:'pq2', saldo, hoy(), 'efectivo') from cuotas where id = :'pq2';
 select t.ok('Pagar cuota por cuota cancela el préstamo', (select estado from prestamos where id = :'pa3') = 'cancelado');

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useTiempoReal } from '../lib/useTiempoReal';
-import { soles, hoyLima, METODO } from '../lib/fmt';
+import { soles, hoyLima, METODO, METODOS_ACTUALES, cobrado } from '../lib/fmt';
 import { traerTodo } from '../lib/traerTodo';
 
 export default function Indicadores() {
@@ -26,13 +26,13 @@ export default function Indicadores() {
       setInd(i);
 
       const { data: pagos } = await traerTodo(() => supabase
-        .from('pagos').select('importe, metodo, fecha_pago')
+        .from('pagos').select('importe, mora, metodo, fecha_pago')
         .gte('fecha_pago', inicioMes).lte('fecha_pago', hoy)
         .order('codigo'));
       const metodos = {};
       let total = 0, deHoy = 0;
       (pagos || []).forEach((p) => {
-        const n = Number(p.importe);
+        const n = cobrado(p);   // incluye la mora, como la constancia
         total += n;
         if (p.fecha_pago === hoy) deHoy += n;
         metodos[p.metodo] = (metodos[p.metodo] || 0) + n;
@@ -100,7 +100,7 @@ export default function Indicadores() {
 
         <section className="tarjeta">
           <h2>Cobros del mes por método <span className="suave chico">({mes.cantidad} pagos)</span></h2>
-          {Object.keys(METODO).filter((m) => ['efectivo', 'transferencia', 'mercado_pago'].includes(m) || mes.metodos[m]).map((m) => {
+          {[...METODOS_ACTUALES, ...Object.keys(mes.metodos).filter((m) => !METODOS_ACTUALES.includes(m))].map((m) => {
             const v = mes.metodos[m] || 0;
             return (
               <div key={m} className="barra-fila">

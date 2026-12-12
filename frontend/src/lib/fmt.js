@@ -29,6 +29,12 @@ export const METODO = {
   tarjeta: 'Tarjeta', yape: 'Yape',
 };
 // Los que se registran en caja (Yape con el QR de la empresa); el link de Mercado Pago se registra solo
+// Medios que se usan hoy, en el orden en que se muestran en reportes
+export const METODOS_ACTUALES = ['efectivo', 'yape', 'transferencia', 'mercado_pago'];
+
+// Lo que se recibió en un pago: lo aplicado a la cuota más la mora
+export const cobrado = (p) => Number(p.importe) + Number(p.mora || 0);
+
 export const METODOS_CAJA = { efectivo: 'Efectivo', yape: 'Yape', transferencia: 'Transferencia' };
 
 // Número para wa.me: los celulares peruanos de 9 dígitos llevan el 51 delante

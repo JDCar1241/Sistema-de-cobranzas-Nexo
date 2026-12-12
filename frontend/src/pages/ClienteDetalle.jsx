@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
-import { soles, fecha, hoyLima, METODO, telefonoValido } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -63,7 +63,7 @@ export default function ClienteDetalle() {
 
         const { data: pg } = await supabase
           .from('pagos')
-          .select('id, codigo, importe, fecha_pago, metodo, saldo_prestamo, prestamos(codigo), cuotas(numero)')
+          .select('id, codigo, importe, mora, fecha_pago, metodo, saldo_prestamo, prestamos(codigo), cuotas(numero)')
           .in('prestamo_id', ids)
           .order('created_at', { ascending: false });
         setPagos(pg || []);
@@ -303,7 +303,10 @@ export default function ClienteDetalle() {
                     <td>{g.prestamos?.codigo}</td>
                     <td>{g.cuotas?.numero}</td>
                     <td>{METODO[g.metodo] || g.metodo}</td>
-                    <td>{soles(g.importe)}</td>
+                    <td>
+                      {soles(cobrado(g))}
+                      {Number(g.mora) > 0 && <div className="suave chico">incluye {soles(g.mora)} de mora</div>}
+                    </td>
                     <td>{soles(g.saldo_prestamo)}</td>
                   </tr>
                 ))}

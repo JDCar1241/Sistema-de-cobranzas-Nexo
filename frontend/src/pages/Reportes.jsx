@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, METODO, descargarCsv } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, METODOS_ACTUALES, cobrado, descargarCsv } from '../lib/fmt';
 import { traerTodo } from '../lib/traerTodo';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
@@ -32,7 +32,7 @@ export default function Reportes() {
           // !inner: con sede elegida, solo pagos de préstamos de clientes de esa sede
           let c = supabase
             .from('pagos')
-            .select('codigo, importe, fecha_pago, metodo, prestamos!inner(codigo, clientes!inner(nombre_mostrar, sede)), cuotas(numero)')
+            .select('codigo, importe, mora, fecha_pago, metodo, prestamos!inner(codigo, clientes!inner(nombre_mostrar, sede)), cuotas(numero)')
             .gte('fecha_pago', desde).lte('fecha_pago', hasta)
             .order('fecha_pago', { ascending: false })
             .order('codigo', { ascending: false });
@@ -62,17 +62,22 @@ export default function Reportes() {
     return () => { cancelado = true; };
   }, [tipo, desde, hasta, estado, sede]);
 
-  const totalPagos = pagos.reduce((s, p) => s + Number(p.importe), 0);
-  const porMetodo = pagos.reduce((a, p) => ({ ...a, [p.metodo]: (a[p.metodo] || 0) + Number(p.importe) }), {});
+  // Lo cobrado incluye la mora, igual que la constancia que recibe el cliente
+  const totalPagos = pagos.reduce((s, p) => s + cobrado(p), 0);
+  const totalMora = pagos.reduce((s, p) => s + Number(p.mora || 0), 0);
+  const porMetodo = pagos.reduce((a, p) => ({ ...a, [p.metodo]: (a[p.metodo] || 0) + cobrado(p) }), {});
+  // Medios antiguos (tarjeta) solo si hay pagos con ellos en el periodo
+  const metodosVisibles = [...METODOS_ACTUALES, ...Object.keys(porMetodo).filter((m) => !METODOS_ACTUALES.includes(m))];
   const totalSaldos = saldos.reduce((s, p) => s + Number(p.saldo_pendiente), 0);
   const totalVencido = saldos.reduce((s, p) => s + Number(p.saldo_vencido), 0);
 
   function exportar() {
     if (tipo === 'pagos') {
       descargarCsv(`pagos_${sede ? `${sede}_` : ''}${desde}_a_${hasta}.csv`,
-        ['Código', 'Fecha', 'Cliente', 'Préstamo', 'Cuota', 'Método', 'Importe'],
+        ['Código', 'Fecha', 'Cliente', 'Préstamo', 'Cuota', 'Método', 'A la cuota', 'Mora', 'Total cobrado'],
         pagos.map((p) => [p.codigo, fecha(p.fecha_pago), p.prestamos?.clientes?.nombre_mostrar,
-          p.prestamos?.codigo, p.cuotas?.numero, METODO[p.metodo], Number(p.importe).toFixed(2)]));
+          p.prestamos?.codigo, p.cuotas?.numero, METODO[p.metodo] || p.metodo, Number(p.importe).toFixed(2),
+          Number(p.mora || 0).toFixed(2), cobrado(p).toFixed(2)]));
     } else {
       descargarCsv(`saldos_pendientes_${sede ? `${sede}_` : ''}${hoy}.csv`,
         ['Préstamo', 'Cliente', 'Estado', 'Próx. vencimiento', 'Total a pagar', 'Saldo pendiente', 'Saldo vencido'],
@@ -122,13 +127,13 @@ export default function Reportes() {
           <div className="resumen">
             <div className="resumen-item"><span className="suave chico">Total cobrado</span><strong>{soles(totalPagos)}</strong></div>
             <div className="resumen-item"><span className="suave chico">N.º de pagos</span><strong>{pagos.length}</strong></div>
-            {['efectivo', 'transferencia', 'mercado_pago', 'tarjeta'].filter((m) => m !== 'tarjeta' || porMetodo.tarjeta).map((m) => (
+            {metodosVisibles.map((m) => (
               <div key={m} className="resumen-item">
-                <span className="suave chico">{METODO[m]}</span><strong>{soles(porMetodo[m] || 0)}</strong>
+                <span className="suave chico">{METODO[m] || m}</span><strong>{soles(porMetodo[m] || 0)}</strong>
               </div>
             ))}
           </div>
-          {porMetodo.yape > 0 && <p className="suave chico">Yape (pagos antiguos): {soles(porMetodo.yape)}</p>}
+          {totalMora > 0 && <p className="suave chico">El total cobrado incluye {soles(totalMora)} de mora.</p>}
           <div className="tabla-wrap">
             <table className="tabla">
               <thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Préstamo</th><th>Cuota</th><th>Método</th><th>Importe</th></tr></thead>
@@ -139,7 +144,11 @@ export default function Reportes() {
                   <tr key={p.codigo}>
                     <td>{p.codigo}</td><td>{fecha(p.fecha_pago)}</td>
                     <td>{p.prestamos?.clientes?.nombre_mostrar}</td><td>{p.prestamos?.codigo}</td>
-                    <td>{p.cuotas?.numero}</td><td>{METODO[p.metodo]}</td><td>{soles(p.importe)}</td>
+                    <td>{p.cuotas?.numero}</td><td>{METODO[p.metodo] || p.metodo}</td>
+                    <td>
+                      {soles(cobrado(p))}
+                      {Number(p.mora) > 0 && <div className="suave chico">incluye {soles(p.mora)} de mora</div>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

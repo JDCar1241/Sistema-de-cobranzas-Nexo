@@ -15,9 +15,8 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Clientes | Registrar personas (DNI) y empresas (RUC), con autocompletado de nombres |
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
-| Pagos | Registrar el pago de cuotas en efectivo o transferencia (hasta 2 pagos por cuota) y emitir la constancia |
-| Pago adelantado | Cancelar todo el préstamo o adelantar capital, reduciendo la cuota o el plazo |
-| Yape (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp para pagar con Yape; el pago se registra solo |
+| Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia |
+| Link de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp para pagar a distancia; el pago se registra solo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -33,11 +32,11 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | Monto mínimo | No hay: basta que sea mayor que cero |
 | Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
 | Límite diario por asesor | S/ 50 000; por encima, el gerente debe aprobar una solicitud |
-| Pago de una cuota | Hasta 2 pagos por cuota, con el mismo medio o distintos; si el primero es parcial, el segundo la completa. Siempre la cuota pendiente más antigua |
+| Pago de una cuota | Cualquier cantidad de pagos por cuota, con el mismo medio o distintos, hasta completarla. Siempre la cuota pendiente más antigua; un pago no cubre varias cuotas |
 | Fecha del pago | No puede ser futura, ni anterior al préstamo o al último pago |
-| Pago adelantado | Primero cubre las cuotas vencidas; no se cobran los intereses de los meses que faltan |
+| Pago adelantado | No existe: se paga cuota por cuota (los adelantos anteriores a `21` se ven en el historial) |
 | Sedes | Trujillo, Piura, Chiclayo, Chimbote y Tumbes; cada persona solo ve los datos de su sede |
-| Medios de pago | Efectivo y transferencia (con N.º de operación) en caja; Yape con el link de Mercado Pago. Tarjeta ya no se acepta |
+| Medios de pago | Efectivo, Yape con el QR de la empresa y transferencia en caja (Yape y transferencia con N.º de operación); a distancia, link de Mercado Pago. Tarjeta ya no se acepta. El QR y las cuentas están en `frontend/src/config/empresa.js` (de prueba) |
 | Teléfono del cliente | Obligatorio (7 a 15 dígitos), para cobranza y links de pago |
 | Contrato | Muestra las condiciones firmadas; un adelanto posterior no lo cambia |
 
@@ -50,7 +49,7 @@ Los pagos no se pueden editar ni borrar, para que el historial de caja sea confi
 | Ver clientes y préstamos | Sí | Sí | Sí | Sí |
 | Registrar cliente o préstamo | Sí | No | Sí | No |
 | Solicitudes | Sí | Sí (aprueba) | Sí (envía) | No |
-| Pagos, pago adelantado y Por cobrar | Sí | No | No | Sí |
+| Pagos y Por cobrar | Sí | No | No | Sí |
 | Indicadores y Reportes | Sí | Sí | No | No |
 | Usuarios | Sí | No | No | No |
 
@@ -58,7 +57,7 @@ Administrador y gerente ven todas las sedes; asesores y cobranzas, solo la suya.
 
 ## Pruebas automáticas
 
-`pruebas/correr.sh` crea una base nueva en un PostgreSQL local, carga los SQL de `supabase/` en orden imitando Supabase y comprueba más de 130 reglas: permisos por cargo y sede, clientes, préstamos, límite diario, solicitudes, pagos, pago adelantado, links de Mercado Pago, indicadores e integridad de saldos.
+`pruebas/correr.sh` crea una base nueva en un PostgreSQL local, carga los SQL de `supabase/` en orden imitando Supabase y comprueba más de 130 reglas: permisos por cargo y sede, clientes, préstamos, límite diario, solicitudes, pagos parciales, sin pago adelantado, links de Mercado Pago, indicadores e integridad de saldos.
 
 ```bash
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=... bash pruebas/correr.sh
@@ -81,8 +80,8 @@ Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en e
 | Préstamos al día, con cuotas pagadas | Préstamos, Indicadores |
 | Préstamos vencidos con mora y contactos de cobranza | Por cobrar |
 | Préstamo con más de 1 año sin pagar (extrajudicial) | Préstamos → buscar «Mendoza Arce» |
-| Préstamos cancelados (uno antes de tiempo) | Préstamos → Cancelados |
-| Pago adelantado que reduce la cuota | Detalle del préstamo |
+| Préstamos cancelados | Préstamos → Cancelados |
+| Cuota pagada por partes (efectivo, Yape y transferencia) y cuota pagada con Yape | Detalle del préstamo |
 | Empresa con representante legal | Clientes |
 | Solicitud que supera el tope, pendiente | Solicitudes (gerente) |
 
@@ -122,6 +121,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `18_libro_reclamaciones.sql` | Libro de Reclamaciones: tabla `reclamos` por sede, solo el backend registra, gerente y administrador responden |
 | `19_medios_de_pago.sql` | Sin monto mínimo; transferencia con N.º de operación; Yape por Mercado Pago; hasta 2 pagos por cuota |
 | `20_mora_y_extrajudicial.sql` | Mora de 1 % diario sobre la cuota vencida (se cobra junto con la cuota); préstamo extrajudicial tras 1 año sin pagos, ya no recibe pagos |
+| `21_pagos_simples.sql` | Sin pago adelantado; cualquier cantidad de pagos por cuota; Yape en caja con QR y N.º de operación |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { api } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
-import PagoAdelantado from '../components/PagoAdelantado.jsx';
+import { YapeQR, CuentasTransferencia } from '../components/DatosDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useConfirmar } from '../components/Confirmar.jsx';
 
@@ -23,16 +23,13 @@ export default function Pagos() {
   const [cuotas, setCuotas] = useState([]);
 
   const [fechaPago, setFechaPago] = useState(hoyLima());
-  // Hasta 2 medios por cuota: [{ metodo, importe, referencia }]
+  // Uno o varios medios en la misma operación: [{ metodo, importe, referencia }]
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
-  const [pagosPrevios, setPagosPrevios] = useState(0);   // pagos que ya tiene la cuota pendiente
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState(null);
   const [recientes, setRecientes] = useState([]);
-  const [tipo, setTipo] = useState(location.state?.tipo === 'adelanto' ? 'adelanto' : 'cuota');            // 'cuota' | 'adelanto'
-  const [adelanto, setAdelanto] = useState(null);       // último adelanto registrado
 
   const [cobro, setCobro] = useState({ mora: 0, dias: 0 });   // mora de la cuota a la fecha de pago
   const importeAuto = useRef('');   // último importe que se llenó solo (si el usuario no lo cambió, se actualiza)
@@ -63,15 +60,8 @@ export default function Pagos() {
     // el pago no puede tener fecha anterior al préstamo ni al último pago
     if (p) p.fecha_minima = [p.fecha_otorgamiento, ult?.fecha_pago].filter(Boolean).sort().pop();
     const pend = (cs || []).find((c) => Number(c.saldo) > 0);
-    let previos = 0;
-    if (pend) {
-      const { count } = await supabase.from('pagos').select('id', { count: 'exact', head: true })
-        .eq('cuota_id', pend.id).eq('es_adelanto', false);
-      previos = count || 0;
-    }
     setPrestamo(p);
     setCuotas(cs || []);
-    setPagosPrevios(previos);
     // Si llega un cambio en tiempo real de otra caja, no se borra lo que se está escribiendo
     const clave = pend ? `${pend.id}:${pend.saldo}` : null;
     if (cuotaDelFormulario.current !== clave) {
@@ -113,7 +103,6 @@ export default function Pagos() {
   const vencida = pendiente && pendiente.fecha_vencimiento < hoy;
   const mora = Number(cobro.mora) || 0;
   const totalCuota = Math.round((saldoCuota + mora) * 100) / 100;   // lo que se cobra: cuota + mora
-  const segundoPago = pagosPrevios >= 1;               // el segundo pago debe completar la cuota
   const montos = partes.map((x) => Math.round(Number(x.importe) * 100) / 100);
   const suma = Math.round(montos.reduce((a, b) => a + (b || 0), 0) * 100) / 100;
   // lo recibido cubre primero la mora; el resto va a la cuota
@@ -139,43 +128,38 @@ export default function Pagos() {
       });
     });
     return () => { cancelado = true; };
-  }, [idPendiente, saldoCuota, fechaPago, pagosPrevios]);
+  }, [idPendiente, saldoCuota, fechaPago]);
 
   function cambiarParte(i, campo, valor) {
-    setPartes((ps) => {
-      const nuevas = ps.map((x, k) => (k === i ? { ...x, [campo]: valor } : x));
-      // con dos medios, el segundo completa lo que falta del primero
-      if (campo === 'importe' && i === 0 && nuevas.length === 2) {
-        const resto = Math.round((totalCuota - Number(valor || 0)) * 100) / 100;
-        nuevas[1] = { ...nuevas[1], importe: resto > 0 ? resto.toFixed(2) : '' };
-      }
-      return nuevas;
-    });
+    setPartes((ps) => ps.map((x, k) => (k === i ? { ...x, [campo]: valor } : x)));
   }
   function agregarMedio() {
-    // si el primero cubría todo, se reparte a la mitad para empezar
-    let primero = montos[0] || 0;
-    if (primero >= totalCuota) primero = Math.round(totalCuota * 50) / 100;
-    const resto = Math.round((totalCuota - primero) * 100) / 100;
-    setPartes((ps) => [{ ...ps[0], importe: primero.toFixed(2) }, { metodo: 'transferencia', importe: resto.toFixed(2), referencia: '' }]);
+    // el nuevo medio empieza con lo que falta; si ya se cubría todo, el último se reparte a la mitad
+    setPartes((ps) => {
+      const resto = Math.round((totalCuota - suma) * 100) / 100;
+      if (resto > 0) return [...ps, { metodo: 'efectivo', importe: resto.toFixed(2), referencia: '' }];
+      const ult = montos[ps.length - 1] || 0;
+      const mitad = Math.round(ult * 50) / 100;
+      return [...ps.slice(0, -1), { ...ps[ps.length - 1], importe: (ult - mitad).toFixed(2) },
+        { metodo: 'efectivo', importe: mitad.toFixed(2), referencia: '' }];
+    });
   }
 
   function elegir(p) {
-    setQ(''); setResultados([]); setHecho(null); setAdelanto(null); setError(''); setTipo('cuota');
+    setQ(''); setResultados([]); setHecho(null); setError('');
     cargarPrestamo(p.id);
   }
 
   async function guardar(e) {
     e.preventDefault();
-    if (tipo === 'adelanto') return;   // el adelanto tiene sus propios botones
     setError('');
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
     for (const [i, x] of partes.entries()) {
       const etiqueta = partes.length > 1 ? ` (medio ${i + 1})` : '';
       if (!(montos[i] > 0)) return setError(`Ingresa un importe mayor que cero${etiqueta}.`);
-      if (x.metodo === 'transferencia' && x.referencia.trim().length < 3) {
-        return setError(`Indica el número de operación de la transferencia${etiqueta}.`);
+      if (['transferencia', 'yape'].includes(x.metodo) && x.referencia.trim().length < 3) {
+        return setError(`Indica el número de operación ${x.metodo === 'yape' ? 'del Yape' : 'de la transferencia'}${etiqueta}.`);
       }
     }
     if (suma > totalCuota) {
@@ -186,17 +170,11 @@ export default function Pagos() {
     if (mora > 0 && suma <= mora) {
       return setError(`El importe solo cubre la mora (${soles(mora)}): debe cubrir la mora y al menos parte de la cuota.`);
     }
-    if ((segundoPago || partes.length === 2) && suma !== totalCuota) {
-      const que = mora > 0 ? 'la cuota y su mora' : 'la cuota';
-      return setError(segundoPago
-        ? `Es el segundo pago de esta cuota: debe completar ${que} con ${soles(totalCuota)}.`
-        : `Entre los dos medios deben completar ${que} (${soles(totalCuota)}).`);
-    }
 
     const seguro = await confirmar({
       titulo: '¿Registrar este pago?',
       mensaje: quedara > 0
-        ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y el siguiente pago deberá completarla (máximo 2 pagos por cuota). Un pago registrado no se puede editar ni borrar.`
+        ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y se puede completar con más pagos después. Un pago registrado no se puede editar ni borrar.`
         : 'Un pago registrado no se puede editar ni borrar. Revisa que el dinero ya esté en caja.',
       detalle: [
         ['Préstamo', `${prestamo.codigo} · ${prestamo.cliente}`],
@@ -248,7 +226,7 @@ export default function Pagos() {
         <div>
           <h1>Pagos</h1>
           <p className="suave">
-            Se paga siempre la cuota más antigua pendiente. El cliente también puede adelantar pagos o cancelar todo.
+            Se paga siempre la cuota más antigua pendiente, en uno o varios pagos, con efectivo, Yape o transferencia.
             Los pagos no se pueden editar ni borrar.
           </p>
         </div>
@@ -265,19 +243,6 @@ export default function Pagos() {
               {' '}<Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}><strong>Constancia {g.codigo}</strong></Link>
             </span>
           ))}
-        </div>
-      )}
-
-      {adelanto && (
-        <div className="alerta alerta-ok">
-          Adelanto <strong>{adelanto.codigo}</strong> de {soles(adelanto.importe)} registrado.
-          {Number(adelanto.saldo_despues) > 0
-            ? <> Nuevo saldo: {soles(adelanto.saldo_despues)}.</>
-            : <> El préstamo quedó cancelado.</>}
-          {' '}Ahorro en intereses: {soles(adelanto.ahorro_intereses)}.{' '}
-          {adelanto.pago_id && (
-            <Link className="enlace-cliente" to={`/pagos/${adelanto.pago_id}/constancia`}><strong>Ver constancia</strong></Link>
-          )}
         </div>
       )}
 
@@ -323,7 +288,7 @@ export default function Pagos() {
                 <strong>{soles(prestamo.saldo_pendiente)}</strong>
               </div>
               <button type="button" className="btn btn-sec btn-auto btn-chico"
-                onClick={() => { setPrestamo(null); setCuotas([]); setHecho(null); setAdelanto(null); setTipo('cuota'); }}>Cambiar</button>
+                onClick={() => { setPrestamo(null); setCuotas([]); setHecho(null); }}>Cambiar</button>
             </div>
           )}
         </section>
@@ -338,28 +303,6 @@ export default function Pagos() {
         )}
 
         {cobrable && (
-          <div className="segmentado" role="group" aria-label="Tipo de pago" style={{ marginTop: '1.25rem' }}>
-            <button type="button" className={tipo === 'cuota' ? 'activo' : ''} aria-pressed={tipo === 'cuota'}
-              onClick={() => { setTipo('cuota'); setAdelanto(null); }}>Pagar cuota</button>
-            <button type="button" className={tipo === 'adelanto' ? 'activo' : ''} aria-pressed={tipo === 'adelanto'}
-              onClick={() => { setTipo('adelanto'); setHecho(null); }}>Pago adelantado</button>
-          </div>
-        )}
-
-        {cobrable && tipo === 'adelanto' && (
-          <PagoAdelantado
-            key={prestamo.id}
-            prestamoId={prestamo.id}
-            onRegistrado={async (ad) => {
-              setAdelanto(ad);
-              await cargarPrestamo(prestamo.id);
-              cargarRecientes();
-              cerrarLinksAnulados(prestamo.id);
-            }}
-          />
-        )}
-
-        {cobrable && tipo === 'cuota' && (
           <>
             <section className="bloque">
               <h2>2. Cuota a pagar</h2>
@@ -401,9 +344,9 @@ export default function Pagos() {
                   onChange={(e) => setFechaPago(e.target.value)} />
               </div>
 
-              {segundoPago && (
+              {Number(pendiente.monto_pagado) > 0 && (
                 <div className="alerta alerta-aviso">
-                  Esta cuota ya tiene un pago parcial. Este es el segundo y último: debe completarla con {soles(totalCuota)}
+                  Esta cuota ya tiene pagos parciales por {soles(pendiente.monto_pagado)}. Falta {soles(totalCuota)}
                   {mora > 0 && <> (incluye {soles(mora)} de mora)</>}.
                 </div>
               )}
@@ -421,9 +364,9 @@ export default function Pagos() {
                     <div className="campo">
                       <label htmlFor={`importe${i}`}>Importe (S/)</label>
                       <input id={`importe${i}`} inputMode="decimal" value={x.importe}
-                        readOnly={segundoPago} onChange={(e) => cambiarParte(i, 'importe', e.target.value.replace(',', '.'))} />
+                        onChange={(e) => cambiarParte(i, 'importe', e.target.value.replace(',', '.'))} />
                     </div>
-                    {x.metodo === 'transferencia' && (
+                    {['transferencia', 'yape'].includes(x.metodo) && (
                       <div className="campo">
                         <label htmlFor={`ref${i}`}>N.º de operación</label>
                         <input id={`ref${i}`} maxLength={40} value={x.referencia} placeholder="Ej. 00123456"
@@ -431,23 +374,25 @@ export default function Pagos() {
                       </div>
                     )}
                   </div>
-                  {i === 1 && (
-                    <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.slice(0, 1))}>
+                  {x.metodo === 'yape' && <YapeQR importe={montos[i]} />}
+                  {x.metodo === 'transferencia' && <CuentasTransferencia />}
+                  {i > 0 && (
+                    <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
                       Quitar este medio
                     </button>
                   )}
                 </div>
               ))}
 
-              {!segundoPago && partes.length === 1 && (
+              {partes.length < 5 && (
                 <button type="button" className="btn-enlace" onClick={agregarMedio}>+ Pagar con otro medio también</button>
               )}
               <p className="ayuda">
                 {quedara > 0 && suma > 0
-                  ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong>. El siguiente pago deberá completarla (máximo 2 pagos por cuota).</>
-                  : partes.length === 2 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
-                  : 'Se puede pagar con hasta 2 pagos por cuota, con el mismo medio o con medios distintos.'}
-                {' '}Para <strong>Yape</strong>, genera el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> (Mercado Pago) desde el préstamo.
+                  ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong> y se completa con más pagos cuando el cliente pueda.</>
+                  : partes.length > 1 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
+                  : 'Una cuota se puede pagar en varios pagos, con el mismo medio o con medios distintos.'}
+                {' '}Si el cliente no está en la sede, envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.
               </p>
             </section>
 

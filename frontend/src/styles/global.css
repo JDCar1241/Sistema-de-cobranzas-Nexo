@@ -792,3 +792,25 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .medio-pago { border: 1px solid var(--borde); border-radius: 14px; padding: .9rem 1rem .4rem; margin: .75rem 0; background: var(--superficie-2); }
 .medio-pago-titulo { font-weight: 700; font-size: .9rem; margin-bottom: .4rem; }
 .medio-pago .btn-enlace { margin-bottom: .6rem; }
+
+/* ---------- Yape con QR y cuentas para transferencia (Pagos) ---------- */
+.yape-qr {
+  display: flex; gap: 1.1rem; align-items: center; flex-wrap: wrap;
+  margin: .25rem 0 .75rem; padding: 1rem; border-radius: 14px;
+  background: #f6eff8; border: 1px solid #e3d0ea;
+}
+.yape-qr img { background: #fff; border-radius: 10px; padding: 6px; border: 3px solid #742284; flex: none; }
+.yape-qr-txt { display: flex; flex-direction: column; gap: .25rem; flex: 1; min-width: 200px; }
+.yape-qr-marca {
+  align-self: flex-start; background: #742284; color: #fff; font-weight: 800;
+  padding: .1rem .6rem; border-radius: 999px; font-size: .85rem; letter-spacing: .02em;
+}
+.yape-qr-monto { font-size: 1.05rem; }
+.yape-qr-prueba { color: #742284; font-weight: 600; }
+.cuentas-banco {
+  display: flex; gap: .75rem; flex-wrap: wrap; align-items: stretch;
+  margin: .25rem 0 .75rem; padding: .9rem 1rem; border-radius: 14px;
+  background: var(--superficie-2); border: 1px solid var(--borde);
+}
+.cuenta-banco { display: flex; flex-direction: column; gap: .1rem; min-width: 210px; }
+.cuentas-banco p { flex-basis: 100%; margin: 0; }

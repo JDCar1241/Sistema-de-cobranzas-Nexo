@@ -5,11 +5,12 @@
 -- Crea 13 clientes en Trujillo, Piura y Chiclayo con casos distintos:
 -- préstamos al día, vencidos con mora (con contactos de cobranza), cancelados,
 -- uno en cobranza extrajudicial (más de 1 año sin pagar),
--- con pago adelantado, una empresa y una solicitud pendiente del gerente.
+-- con pagos parciales de una misma cuota, pagos con Yape, una empresa y una
+-- solicitud pendiente del gerente.
 -- Las fechas se calculan desde hoy, así que siempre se ve "actual".
 --
 -- Los préstamos y pagos se crean con las mismas funciones del sistema
--- (insertar_prestamo, registrar_pago, registrar_adelanto), así que
+-- (insertar_prestamo, registrar_pago), así que
 -- cumplen todas las reglas: tasa, cronograma, cuota más antigua, etc.
 --
 -- Necesita un administrador activo. Si hay asesores o cobranzas en cada
@@ -94,7 +95,7 @@ end $$;
 
 do $$
 declare
-  c uuid; p uuid; v_rep uuid; v_ases uuid;
+  c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid;
 begin
   if not exists (select 1 from perfiles where rol = 'administrador' and activo) then
     raise exception 'Se necesita al menos un administrador activo';
@@ -123,20 +124,23 @@ begin
   p := pg_temp.demo_prestamo(c, 1500, 4, 150);
   perform pg_temp.demo_pagar(p, 4);
 
-  -- 4. Pago adelantado que reduce la cuota
+  -- 4. Va pagando su cuota del mes por partes: efectivo, Yape y transferencia
   c := pg_temp.demo_cliente('00000104', 'Jorge', 'Salazar Vega', '900000104', 'trujillo', 75);
   p := pg_temp.demo_prestamo(c, 3000, 10, 70);
   perform pg_temp.demo_pagar(p, 2);
-  perform registrar_adelanto(p, 800, hoy(), 'efectivo', 'reducir_cuota');
+  perform pg_temp.demo_como('cobranzas', 'trujillo');
+  select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
+  perform registrar_pago(q, 300, hoy(), 'efectivo'::metodo_pago);
+  perform registrar_pago(q, 150, hoy(), 'yape'::metodo_pago, '04512387');
+  perform registrar_pago(q, 120, hoy(), 'transferencia'::metodo_pago, 'OP-204518');
 
-  -- 5. Canceló todo antes de tiempo
+  -- 5. Paga su cuota del mes por Yape antes de que venza
   c := pg_temp.demo_cliente('00000105', 'Ana', 'Flores Paredes', '900000105', 'trujillo', 68);
   p := pg_temp.demo_prestamo(c, 1200, 6, 65);
   perform pg_temp.demo_pagar(p, 2);
   perform pg_temp.demo_como('cobranzas', 'trujillo');
-  perform registrar_adelanto(p,
-    (simular_adelanto(p, 100, hoy(), 'reducir_cuota')->>'monto_cancelacion')::numeric,
-    hoy(), 'transferencia', 'total');
+  select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
+  perform registrar_pago(q, (select saldo from cuotas where id = q), hoy(), 'yape'::metodo_pago, '04519962');
 
   -- 6. Empresa con representante legal, préstamo reciente sin pagos
   perform pg_temp.demo_como('asesor', 'trujillo');

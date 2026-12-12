@@ -145,14 +145,15 @@ export default function Contrato() {
           {n > 1 && ultima !== cuotaFija && <>, salvo la última, de {soles(ultima)} por ajuste de redondeo</>}
           {n === 1 && <> de <strong>{soles(ultima)}</strong></>}, con vencimientos cada 30 días contados desde la fecha de
           entrega del dinero, incluyendo dicho día, según el cronograma del Anexo 1, que forma parte del presente
-          contrato. Los pagos se realizarán en efectivo o por transferencia bancaria en las oficinas de EL MUTUANTE, o con Yape mediante el link de pago de Mercado Pago que EL MUTUANTE envíe a EL MUTUATARIO,
-          y por cada pago EL MUTUANTE entregará una constancia. Cada cuota puede pagarse hasta en dos pagos, empezando por la cuota pendiente más antigua.
+          contrato. Los pagos se realizarán en las oficinas de EL MUTUANTE en efectivo, por transferencia bancaria o con Yape
+          (QR de EL MUTUANTE), o con el link de pago de Mercado Pago que EL MUTUANTE envíe a EL MUTUATARIO, y por cada pago
+          EL MUTUANTE entregará una constancia. Cada cuota puede pagarse en uno o varios pagos, empezando por la cuota pendiente más antigua.
         </p>
 
-        <h2>Quinta: pago anticipado</h2>
+        <h2>Quinta: pago antes del vencimiento</h2>
         <p>
-          EL MUTUATARIO puede pagar por adelantado, en forma total o parcial, el saldo del préstamo, con la
-          consiguiente reducción de los intereses correspondientes al tiempo no transcurrido.
+          EL MUTUATARIO puede pagar cada cuota antes de su fecha de vencimiento, sin penalidad. Los pagos se aplican
+          cuota por cuota: no se reciben pagos que cubran varias cuotas a la vez.
         </p>
 
         <h2>Sexta: incumplimiento</h2>

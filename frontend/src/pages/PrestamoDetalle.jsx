@@ -8,7 +8,6 @@ import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
-import { MODALIDADES } from '../components/PagoAdelantado.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
@@ -20,6 +19,9 @@ function estadoEnlace(e) {
   if (new Date(e.vence_at) < new Date()) return ['badge-cancelado', 'Vencido'];
   return ['badge-pendiente', 'Esperando pago'];
 }
+
+// Adelantos registrados antes de 21_pagos_simples.sql (ya no se pueden hacer; se muestran en el historial)
+const MODALIDADES = { total: 'Cancelar todo', reducir_cuota: 'Reducir la cuota', reducir_plazo: 'Reducir el plazo' };
 
 export default function PrestamoDetalle() {
   const { id } = useParams();
@@ -139,11 +141,6 @@ export default function PrestamoDetalle() {
             <button type="button" className="btn btn-sec btn-auto" onClick={() => setVerLink(!verLink)}>
               Link de pago
             </button>
-          )}
-          {puedeCobrar && (
-            <Link className="btn btn-sec btn-auto" to="/pagos" state={{ prestamoId: p.id, tipo: 'adelanto' }}>
-              Pago adelantado
-            </Link>
           )}
           {puedeCobrar && (
             <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>

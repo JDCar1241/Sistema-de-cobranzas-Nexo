@@ -450,8 +450,6 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .contrato-firmas { display: flex; gap: 2rem; justify-content: space-between; align-items: flex-end; margin: 4rem 0 2rem; flex-wrap: wrap; }
 .firma { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: .85rem; flex: 1; min-width: 200px; }
 .firma-linea { width: 100%; border-top: 1px solid var(--texto); margin-bottom: .4rem; }
-.firma-huella { flex: 0 0 auto; min-width: 0; }
-.huella { width: 80px; height: 100px; border: 1px solid var(--texto); border-radius: 6px; margin-bottom: .4rem; }
 .contrato-anexo h2 { margin-top: 0; }
 .contrato-anexo .tabla { font-size: .85rem; }
 

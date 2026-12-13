@@ -125,6 +125,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `22_sin_monto_minimo.sql` | Quita del todo el monto mínimo: la validación del préstamo solo exige monto mayor que cero (límite diario y tope por cliente siguen igual) |
 | `23_referencia_unica.sql` | Un N.º de operación no se repite en transferencias ni en Yape (sin distinguir mayúsculas ni espacios); antes revisa que no haya repetidos |
 | `24_mora_pausa_y_otras_sedes.sql` | Mora de 1 % diario sobre lo que falta de la cuota; si se amortiza con la cuota vencida, la mora se detiene hasta el siguiente vencimiento. Al buscar préstamos también salen los de otras sedes, marcados con su sede |
+| `25_fecha_de_hoy_y_abono_minimo.sql` | Los pagos se registran con la fecha de hoy (solo el administrador pone una fecha pasada). Un abono menor al 10 % de la cuota se acepta, pero no detiene la mora ni cuenta para el año de extrajudicial |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

@@ -6,6 +6,7 @@ import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
 import { YapeQR, CuentasTransferencia } from '../components/DatosDePago.jsx';
 import LinkDePago from '../components/LinkDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
+import { useRol } from '../lib/useRol';
 import { useConfirmar } from '../components/Confirmar.jsx';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
@@ -30,7 +31,14 @@ export default function Pagos() {
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState(null);
-  const [qrDe, setQrDe] = useState(null);   // cuota (id:saldo) con el QR de Mercado Pago abierto
+  const [qrDe, setQrDe] = useState(null);   // préstamo con el QR de Mercado Pago abierto
+  const [qrPagado, setQrPagado] = useState(null);   // pago recibido por el QR: { importe, mora, pagoId, codigo }
+  const esAdmin = useRol() === 'administrador';   // solo el administrador registra pagos con fecha pasada
+  const [abonoMinPct, setAbonoMinPct] = useState(10);
+  useEffect(() => {
+    supabase.from('configuracion').select('valor').eq('clave', 'abono_minimo_pct').maybeSingle()
+      .then(({ data }) => { if (data?.valor != null) setAbonoMinPct(Number(data.valor)); });
+  }, []);
   const [recientes, setRecientes] = useState([]);
 
   const [cobro, setCobro] = useState({ mora: 0, dias: 0 });   // mora de la cuota a la fecha de pago
@@ -110,6 +118,9 @@ export default function Pagos() {
   // lo recibido cubre primero la mora; el resto va a la cuota
   const aCuota = Math.max(0, Math.round((suma - mora) * 100) / 100);
   const quedara = Math.round((saldoCuota - aCuota) * 100) / 100;
+  // Un abono menor al mínimo se acepta, pero no detiene la mora ni cuenta para extrajudicial
+  const minimoAbono = pendiente ? Math.round(Number(pendiente.monto) * abonoMinPct) / 100 : 0;
+  const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
 
   // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario de lo que falta,
   // con pausa tras amortizar hasta el siguiente vencimiento; 24_mora_pausa_y_otras_sedes.sql)
@@ -149,7 +160,7 @@ export default function Pagos() {
   }
 
   function elegir(p) {
-    setQ(''); setResultados([]); setHecho(null); setError('');
+    setQ(''); setResultados([]); setHecho(null); setError(''); setQrPagado(null); setQrDe(null);
     cargarPrestamo(p.id);
   }
 
@@ -177,7 +188,8 @@ export default function Pagos() {
     const seguro = await confirmar({
       titulo: '¿Registrar este pago?',
       mensaje: quedara > 0
-        ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y se puede completar con más pagos después. Un pago registrado no se puede editar ni borrar.`
+        ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y se puede completar con más pagos después.${abonoChico
+          ? ` Como abona menos del ${abonoMinPct} % de la cuota (${soles(minimoAbono)}), la mora no se detiene.` : ''} Un pago registrado no se puede editar ni borrar.`
         : 'Un pago registrado no se puede editar ni borrar. Revisa que el dinero ya esté en caja.',
       detalle: [
         ['Préstamo', `${prestamo.codigo} · ${prestamo.cliente}`],
@@ -237,6 +249,25 @@ export default function Pagos() {
           </p>
         </div>
       </div>
+
+      {qrPagado && (
+        <div className="pago-recibido" role="status">
+          <div className="pago-recibido-check" aria-hidden="true">✓</div>
+          <div>
+            <strong>¡Pago recibido!</strong>
+            <p>
+              {soles(qrPagado.importe)} con Yape por Mercado Pago
+              {qrPagado.mora > 0 && <> (incluye {soles(qrPagado.mora)} de mora)</>}. Ya quedó registrado.
+            </p>
+            {qrPagado.pagoId && (
+              <Link className="btn btn-auto btn-chico" to={`/pagos/${qrPagado.pagoId}/constancia`}>
+                Ver constancia {qrPagado.codigo}
+              </Link>
+            )}
+          </div>
+          <button type="button" className="btn-enlace chico" onClick={() => setQrPagado(null)}>Cerrar</button>
+        </div>
+      )}
 
       {hecho && (
         <div className="alerta alerta-ok">
@@ -338,16 +369,18 @@ export default function Pagos() {
                 <p className="ayuda">
                   Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario de lo que falta de la cuota y
                   se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
-                  amortiza una parte, no corre mora hasta el vencimiento de la siguiente cuota; después vuelve sobre lo que falte.
+                  amortiza al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)}), no corre mora hasta el vencimiento de
+                  la siguiente cuota; después vuelve sobre lo que falte.
                 </p>
               )}
-              {qrDe !== `${pendiente.id}:${pendiente.saldo}` ? (
+              {qrDe !== prestamo.id ? (
                 <button type="button" className="btn btn-sec btn-auto btn-chico btn-qr"
-                  onClick={() => setQrDe(`${pendiente.id}:${pendiente.saldo}`)}>
+                  onClick={() => { setQrDe(prestamo.id); setQrPagado(null); }}>
                   Cobrar con QR de Yape (Mercado Pago)
                 </button>
               ) : (
-                <LinkDePago prestamoId={prestamo.id} clienteId={prestamo.cliente_id} onCerrar={() => setQrDe(null)} />
+                <LinkDePago prestamoId={prestamo.id} clienteId={prestamo.cliente_id} onCerrar={() => setQrDe(null)}
+                  onPagado={(info) => { setQrPagado(info); setQrDe(null); }} />
               )}
             </section>
 
@@ -355,8 +388,9 @@ export default function Pagos() {
               <h2>3. Pago</h2>
               <div className="campo" style={{ maxWidth: 260 }}>
                 <label htmlFor="fechaPago">Fecha de pago</label>
-                <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={fechaPago}
-                  onChange={(e) => setFechaPago(e.target.value)} />
+                <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={esAdmin ? fechaPago : hoy}
+                  disabled={!esAdmin} onChange={(e) => setFechaPago(e.target.value)} />
+                {!esAdmin && <p className="ayuda">Los pagos se registran con la fecha de hoy. Solo el administrador puede poner una fecha pasada.</p>}
               </div>
 
               {Number(pendiente.monto_pagado) > 0 && (
@@ -399,6 +433,12 @@ export default function Pagos() {
                 </div>
               ))}
 
+              {abonoChico && (
+                <div className="alerta alerta-aviso">
+                  Este abono va {soles(aCuota)} a la cuota, menos del {abonoMinPct} % ({soles(minimoAbono)}): se acepta, pero
+                  la mora no se detiene y no cuenta como pago para el plazo de cobranza extrajudicial.
+                </div>
+              )}
               {partes.length < 5 && (
                 <button type="button" className="btn-enlace" onClick={agregarMedio}>+ Pagar con otro medio también</button>
               )}

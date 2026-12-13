@@ -22,7 +22,31 @@ function leerRuc(resp) {
   const d = resp?.data ?? resp ?? {};
   const razon = d.razon_social ?? d.nombre_o_razon_social ?? d.razonSocial ?? d.nombre ?? '';
   if (!razon) throw new Error('Sin resultados');
-  return { razon_social: razon, direccion: d.direccion ?? d.domicilio_fiscal ?? '' };
+  return {
+    razon_social: razon,
+    direccion: d.direccion ?? d.domicilio_fiscal ?? '',
+    representantes: Array.isArray(d.representantes) ? d.representantes : null,
+  };
+}
+
+// Solo sirven representantes con DNI (la tabla representantes exige DNI de 8 dígitos)
+const conDni = (r) => r.tipoDocumento === 'DNI' && /^\d{8}$/.test(r.documento);
+
+// El que firma: primero el gerente general, luego otro gerente o titular, luego el primero
+function preferido(lista) {
+  const orden = [/GERENTE\s+GENERAL/, /GERENTE/, /TITULAR|REPRESENTANTE|PRESIDENTE/];
+  for (const re of orden) {
+    const r = lista.find((x) => re.test(x.cargo));
+    if (r) return r;
+  }
+  return lista[0];
+}
+
+// SUNAT da el nombre como "APELLIDO_P APELLIDO_M NOMBRES": se usa solo si falla la consulta del DNI
+function partirNombre(nombre) {
+  const p = nombre.split(/\s+/).filter(Boolean);
+  if (p.length < 3) return { apellidos: p[0] || '', nombres: p.slice(1).join(' ') };
+  return { apellidos: p.slice(0, 2).join(' '), nombres: p.slice(2).join(' ') };
 }
 
 // IMPORTANTE: vive FUERA de ClienteNuevo. Si se define dentro, React la recrea
@@ -63,6 +87,7 @@ export default function ClienteNuevo() {
   const [f, setF] = useState(VACIO);
   const [buscando, setBuscando] = useState('');
   const [aviso, setAviso] = useState({});
+  const [reps, setReps] = useState([]);   // representantes legales según SUNAT
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState(null);
@@ -73,6 +98,17 @@ export default function ClienteNuevo() {
   };
 
   const esEmpresa = f.tipo === 'juridica';
+
+  // Llena el representante elegido; nombres y apellidos exactos desde su DNI
+  async function usarRepresentante(r) {
+    const partes = partirNombre(r.nombre);
+    setF((p) => ({ ...p, rep_dni: r.documento, rep_nombres: partes.nombres, rep_apellidos: partes.apellidos }));
+    setAviso((a) => ({ ...a, rep_dni: '' }));
+    try {
+      const d = leerDni(await consultarDni(r.documento));
+      setF((p) => (p.rep_dni === r.documento ? { ...p, rep_nombres: d.nombres, rep_apellidos: d.apellidos } : p));
+    } catch { /* se queda con el nombre de SUNAT, que se puede corregir a mano */ }
+  }
 
   async function buscar(clave) {
     setAviso((a) => ({ ...a, [clave]: '' }));
@@ -86,12 +122,25 @@ export default function ClienteNuevo() {
         setF((p) => ({ ...p, [`${pre}nombres`]: r.nombres, [`${pre}apellidos`]: r.apellidos }));
       } else {
         if (!/^20\d{9}$/.test(f.ruc)) throw new Error('El RUC debe tener 11 dígitos y empezar con 20');
+        setReps([]);
         const r = leerRuc(await consultarRuc(f.ruc));
         setF((p) => ({
           ...p,
           razon_social: r.razon_social,
           direccion: p.direccion || r.direccion,
         }));
+        const validos = (r.representantes || []).filter(conDni);
+        setReps(validos);
+        if (validos.length) {
+          await usarRepresentante(preferido(validos));
+        } else {
+          setAviso((a) => ({
+            ...a,
+            rep_dni: r.representantes === null
+              ? 'No se pudo consultar el representante legal en SUNAT. Escríbelo a mano.'
+              : 'SUNAT no tiene un representante legal con DNI para este RUC. Escríbelo a mano.',
+          }));
+        }
       }
     } catch (e) {
       const sinDatos = e.message === 'Sin resultados';
@@ -205,6 +254,7 @@ export default function ClienteNuevo() {
   function otro() {
     setF(VACIO);
     setAviso({});
+    setReps([]);
     setError('');
     setCreado(null);
   }
@@ -273,7 +323,19 @@ export default function ClienteNuevo() {
 
             <section className="bloque">
               <h2>Representante legal</h2>
-              <p className="suave chico">Persona que firma el contrato en nombre de la empresa.</p>
+              <p className="suave chico">Persona que firma el contrato en nombre de la empresa. Se llena solo al buscar el RUC.</p>
+              {reps.length > 1 && (
+                <div className="campo">
+                  <label htmlFor="rep_sunat">Representantes registrados en SUNAT ({reps.length})</label>
+                  <select id="rep_sunat" value={f.rep_dni}
+                    onChange={(e) => { const r = reps.find((x) => x.documento === e.target.value); if (r) usarRepresentante(r); }}>
+                    {!reps.some((x) => x.documento === f.rep_dni) && <option value={f.rep_dni}>Otro (escrito a mano)</option>}
+                    {reps.map((r) => (
+                      <option key={r.documento} value={r.documento}>{r.nombre} · {r.cargo || 'sin cargo'}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <Busqueda clave="rep_dni" valor={f.rep_dni} max={8} etiqueta="DNI del representante" placeholder="8 dígitos"
                 onChange={set('rep_dni', 8)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
               <div className="grid-2">

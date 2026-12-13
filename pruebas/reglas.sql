@@ -438,8 +438,7 @@ select t.err('Transferencia sin número de operación', format($$select registra
 select t.ok('Primer pago parcial en efectivo (mora + 100)',
   t.v(format($$select registrar_pago(%L, mora_pendiente(%L, hoy() - 2) + 100, hoy() - 2, 'efectivo')$$, :'m1', :'m1')) is not null);
 select t.ok('La cuota queda con saldo', (select saldo from cuotas where id = :'m1') = 213.45);
-select t.ok('La mora sigue corriendo sobre la cuota completa', mora_pendiente(:'m1', hoy() - 1)
-  = mora_acumulada(:'m1', hoy() - 1) - mora_acumulada(:'m1', hoy() - 2) and mora_pendiente(:'m1', hoy() - 1) > 3);
+select t.ok('Tras amortizar, la mora se detiene', mora_pendiente(:'m1', hoy() - 1) = 0);
 select t.ok('Un segundo pago parcial también vale',
   t.v(format($$select registrar_pago(%L, 50, hoy() - 1, 'efectivo')$$, :'m1')) is not null
   and (select saldo from cuotas where id = :'m1') > 0);
@@ -546,6 +545,80 @@ select t.ok('Un pago reinicia el año: corre desde el último pago',
   (select estado_actual = 'vencido' and fecha_extrajudicial = (hoy() - 290 + interval '1 year')::date from v_prestamos where id = :'pe2'));
 set test.uid = :'G';
 select t.ok('Indicadores cuentan los extrajudiciales', (select prestamos_extrajudiciales >= 1 from v_indicadores));
+reset role;
+
+-- =====================================================================
+set t.grupo = '15 N.º de operación único';
+-- Cuota 4 de p4 (grupo 13): tiene saldo y aún no vence
+select id as u4 from cuotas where prestamo_id = :'p4' and numero = 4 \gset
+set role authenticated; set test.uid = :'CT';
+select t.err('Transferencia con N.º de operación ya usado', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', 'OP-778899')$$, :'u4'), 'ya está registrado');
+select t.err('Ignora mayúsculas y espacios', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', '  op-778899 ')$$, :'u4'), 'ya está registrado');
+select t.err('Yape con N.º de operación ya usado', format($$select registrar_pago(%L, 10, hoy(), 'yape', 'yp-1001')$$, :'u4'), 'ya está registrado');
+select t.err('Repetido dentro de un mismo pago dividido', format($$select registrar_pago_dividido(%L, hoy(),
+  '[{"metodo":"transferencia","importe":5,"referencia":"OP-5555"},{"metodo":"transferencia","importe":5,"referencia":"op-5555"}]')$$, :'u4'), 'ya está registrado');
+select t.ok('...y no guarda ninguno de los dos', (select count(*) from pagos where upper(referencia) = 'OP-5555') = 0);
+select t.ok('El mismo número en otro medio sí vale (Yape vs transferencia)',
+  t.v(format($$select registrar_pago(%L, 10, hoy(), 'yape', 'OP-778899')$$, :'u4')) is not null);
+select t.ok('Un número nuevo se registra normal',
+  t.v(format($$select registrar_pago(%L, 10, hoy(), 'transferencia', 'OP-990011')$$, :'u4')) is not null);
+reset role;
+select t.err('El índice lo impide aunque se salte el trigger',
+  $$alter table pagos disable trigger pagos_referencia_unica;
+    insert into pagos (cuota_id, prestamo_id, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, referencia)
+    select cuota_id, prestamo_id, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, 'op-990011'
+      from pagos where referencia = 'OP-990011'$$, 'pagos_referencia_unica_idx');
+alter table pagos enable trigger pagos_referencia_unica;
+
+-- =====================================================================
+set t.grupo = '16 Mora con pausa y búsqueda en otras sedes';
+-- Requerimiento 3: 1 % diario sobre lo que falta; un pago con la cuota vencida
+-- detiene la mora hasta el vencimiento de la siguiente cuota (+30 días)
+set role authenticated; set test.uid = :'AT';
+select crear_prestamo(:'c3', 1000, hoy() - 120, 12) as pz \gset
+reset role;
+select id as zq1, fecha_vencimiento as zv from cuotas where prestamo_id = :'pz' and numero = 1 \gset
+set role authenticated; set test.uid = :'CT';
+select t.ok('Antes de amortizar: 5 días × 1 % de la cuota = 15.67', mora_pendiente(:'zq1', :'zv'::date + 5) = 15.67);
+select registrar_pago(:'zq1', 115.67, :'zv'::date + 5, 'efectivo') as pz1 \gset
+select t.ok('El pago parcial cubre la mora y 100 de la cuota', (select mora = 15.67 and importe = 100 from pagos where id = :'pz1'));
+select t.ok('Sin mora hasta el vencimiento de la siguiente cuota', mora_pendiente(:'zq1', :'zv'::date + 30) = 0);
+select t.ok('Al día siguiente vuelve sobre lo que falta: 213.45 × 1 % = 2.13', mora_pendiente(:'zq1', :'zv'::date + 31) = 2.13);
+select t.ok('10 días después de la pausa: 21.35', mora_pendiente(:'zq1', :'zv'::date + 40) = 21.35);
+select t.ok('mora_de_cuota cuenta solo los días con mora (5 + 10)',
+  (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'dias_mora')::int = 15
+  and (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'base')::numeric = 213.45);
+select registrar_pago(:'zq1', 21.35 + 50, :'zv'::date + 40, 'efectivo') as pz2 \gset
+select t.ok('Otro pago después de la pausa vuelve a pausar hasta el siguiente vencimiento',
+  mora_pendiente(:'zq1', :'zv'::date + 60) = 0 and mora_pendiente(:'zq1', :'zv'::date + 61) = 1.63);
+select t.ok('Completar la cuota con la mora del día', t.v(format(
+  $$select registrar_pago(%L, saldo + mora_pendiente(%L, %L::date + 61), %L::date + 61, 'efectivo') from cuotas where id = %L$$,
+  :'zq1', :'zq1', :'zv', :'zv', :'zq1')) is not null);
+select t.ok('...y queda pagada', (select saldo from cuotas where id = :'zq1') = 0);
+-- Un pago antes de vencer no pausa: solo baja la base
+set test.uid = :'AT';
+select crear_prestamo(:'c3', 1000, hoy() - 50, 12) as py \gset
+reset role;
+select id as yq1, fecha_vencimiento as yv from cuotas where prestamo_id = :'py' and numero = 1 \gset
+set role authenticated; set test.uid = :'CT';
+select registrar_pago(:'yq1', 13.45, :'yv'::date, 'efectivo');
+select t.ok('Pago a tiempo: la mora corre desde el día siguiente sobre 300', mora_pendiente(:'yq1', :'yv'::date + 2) = 6);
+
+-- Requerimiento 1: al buscar se ven préstamos de otras sedes, marcados con su sede
+set test.uid = :'CP';
+select t.ok('Cobranzas Piura encuentra préstamos de Trujillo al buscar',
+  (select count(*) > 0 and bool_and(sede = 'trujillo') from buscar_prestamos_otras_sedes('Pérez')));
+select t.ok('...con su estado y saldo', (select bool_and(estado_actual is not null and saldo_pendiente is not null)
+  from buscar_prestamos_otras_sedes('Pérez')));
+select t.ok('...pero no ve su detalle', (select count(*) from prestamos where id = :'p1') = 0);
+set test.uid = :'CT';
+select t.ok('Su propia sede no sale como otra sede', (select count(*) from buscar_prestamos_otras_sedes('Pérez')) = 0);
+select t.ok('Con menos de 2 letras no busca', (select count(*) from buscar_prestamos_otras_sedes('P')) = 0);
+set test.uid = :'G';
+select t.ok('El gerente ya ve todas: no hay otras sedes', (select count(*) from buscar_prestamos_otras_sedes('Pérez')) = 0);
+reset role;
+set role anon;
+select t.err('Anónimo no busca en otras sedes', $$select * from buscar_prestamos_otras_sedes('Pérez')$$, 'permission');
 reset role;
 
 -- ---------- Resultado ----------

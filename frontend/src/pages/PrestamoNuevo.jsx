@@ -454,6 +454,16 @@ export default function PrestamoNuevo() {
           <button className="btn btn-auto" disabled={guardando || !datosValidos}>
             {guardando ? 'Enviando…' : excedeDia ? 'Enviar solicitud al gerente' : 'Registrar préstamo'}
           </button>
+          {/* Vista previa del contrato en otra pestaña: el formulario queda tal cual */}
+          <a className={`btn btn-sec btn-auto${datosValidos ? '' : ' deshabilitado'}`}
+            href={datosValidos ? `/prestamos/contrato-previo?${new URLSearchParams({
+              cliente: cliente.id, monto: String(montoNum), plazo: String(plazoNum), fecha: fechaIni,
+            })}` : undefined}
+            target="_blank" rel="noreferrer" aria-disabled={!datosValidos}
+            title={datosValidos ? 'Abre el contrato con estas condiciones para imprimirlo' : 'Elige el cliente y completa las condiciones'}
+            onClick={(e) => { if (!datosValidos) e.preventDefault(); }}>
+            Imprimir contrato
+          </a>
           <Link className="btn btn-sec btn-auto" to="/prestamos">Cancelar</Link>
         </div>
       </form>

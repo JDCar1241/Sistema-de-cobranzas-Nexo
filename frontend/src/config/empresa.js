@@ -26,8 +26,5 @@ export const CUENTAS_TRANSFERENCIA = [   // ficticias
   { banco: 'Interbank', cuenta: '200-0000000000', cci: '003-200-000000000000-00' },
 ];
 
-// Cuotas impagas consecutivas tras las cuales se puede exigir todo el saldo
-export const CUOTAS_PARA_VENCIMIENTO_ANTICIPADO = 2;
-
 export const empresaCompleta = () =>
   ['razonSocial', 'ruc', 'domicilio', 'representante', 'dniRepresentante'].every((k) => EMPRESA[k].trim());

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, numeroWhatsapp } from '../lib/fmt';
@@ -9,6 +10,36 @@ const mensaje = (e) =>
   (e.mora > 0 ? ` (incluye ${soles(e.mora)} de mora por atraso)` : '') + `:\n\n${e.url}\n\n` +
   `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}` +
   (e.mora > 0 ? ' a medianoche, porque la mora aumenta cada día.' : '.');
+
+// QR del link: el monto ya va fijado en Mercado Pago, el cliente no lo puede cambiar
+function QrDelLink({ enlace }) {
+  const [img, setImg] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    QRCode.toDataURL(enlace.url, { width: 440, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2b0a33' } })
+      .then((d) => { if (vivo) setImg(d); })
+      .catch(() => setImg(''));
+    return () => { vivo = false; };
+  }, [enlace.url]);
+  if (!img) return null;
+  return (
+    <div className="yape-qr qr-link">
+      <img src={img} alt={`QR para pagar ${soles(enlace.importe)}`} width="200" height="200" />
+      <div className="yape-qr-txt">
+        <span className="yape-qr-marca">Paga con Yape</span>
+        <span className="yape-qr-monto">Monto: <strong>{soles(enlace.importe)}</strong></span>
+        <ol className="qr-pasos chico">
+          <li>Escanea el QR con la cámara del celular.</li>
+          <li>En Mercado Pago, elige <strong>Yape</strong> e ingresa tu celular.</li>
+          <li>Ingresa el código de aprobación que aparece en tu app Yape.</li>
+        </ol>
+        <span className="chico">El pago se registra solo en Nexo y el cliente recibe su constancia.</span>
+        <a className="btn-enlace chico" href={img}
+          download={`qr-${enlace.prestamo_codigo}-cuota-${enlace.cuota_numero}.png`}>Descargar QR</a>
+      </div>
+    </div>
+  );
+}
 
 // Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua
 export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado }) {
@@ -53,7 +84,7 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
     <div className="link-pago">
       <div className="link-pago-cab">
         <div>
-          <strong>Link de pago</strong>
+          <strong>QR y link de pago</strong>
           {enlace && <span className="suave chico"> · Cuota {enlace.cuota_numero} · vence el {fecha(enlace.vence_at)}</span>}
         </div>
         {enlace && (
@@ -70,6 +101,7 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
 
       {enlace && (
         <>
+          <QrDelLink enlace={enlace} />
           <div className="link-pago-url">
             <input readOnly value={enlace.url} aria-label="Link de pago" onFocus={(e) => e.target.select()} />
             <button type="button" className="btn btn-sec btn-auto btn-chico" onClick={copiar}>

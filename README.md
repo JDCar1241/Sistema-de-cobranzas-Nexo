@@ -16,7 +16,7 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
 | Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia |
-| Link de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp para pagar a distancia; el pago se registra solo |
+| Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |

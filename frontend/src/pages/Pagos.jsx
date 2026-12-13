@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { api } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
 import { YapeQR, CuentasTransferencia } from '../components/DatosDePago.jsx';
+import LinkDePago from '../components/LinkDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useConfirmar } from '../components/Confirmar.jsx';
 
@@ -29,6 +30,7 @@ export default function Pagos() {
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState(null);
+  const [qrDe, setQrDe] = useState(null);   // cuota (id:saldo) con el QR de Mercado Pago abierto
   const [recientes, setRecientes] = useState([]);
 
   const [cobro, setCobro] = useState({ mora: 0, dias: 0 });   // mora de la cuota a la fecha de pago
@@ -338,6 +340,14 @@ export default function Pagos() {
                   se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
                   amortiza una parte, no corre mora hasta el vencimiento de la siguiente cuota; después vuelve sobre lo que falte.
                 </p>
+              )}
+              {qrDe !== `${pendiente.id}:${pendiente.saldo}` ? (
+                <button type="button" className="btn btn-sec btn-auto btn-chico btn-qr"
+                  onClick={() => setQrDe(`${pendiente.id}:${pendiente.saldo}`)}>
+                  Cobrar con QR de Yape (Mercado Pago)
+                </button>
+              ) : (
+                <LinkDePago prestamoId={prestamo.id} clienteId={prestamo.cliente_id} onCerrar={() => setQrDe(null)} />
               )}
             </section>
 

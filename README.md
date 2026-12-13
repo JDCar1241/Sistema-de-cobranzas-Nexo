@@ -116,12 +116,13 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `13_tasa_mensual_sin_parciales.sql` | Tasa de 30 % mensual y cuotas solo completas |
 | `14_solicitudes_causa.sql` | Guarda qué límite supera cada solicitud |
 | `15_anular_links.sql` | Anula los links de pago de cuotas ya pagadas o cambiadas |
-| `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista, mínimo S/ 500 |
+| `16_coherencia.sql` | Contrato original, fecha de pago válida, teléfono obligatorio, sin cargo Recepcionista (el mínimo de S/ 500 lo quitan el 19 y el 22) |
 | `17_rechazo_con_motivo.sql` | Rechazar una solicitud exige motivo también en la base |
 | `18_libro_reclamaciones.sql` | Libro de Reclamaciones: tabla `reclamos` por sede, solo el backend registra, gerente y administrador responden |
 | `19_medios_de_pago.sql` | Sin monto mínimo; transferencia con N.º de operación; Yape por Mercado Pago; hasta 2 pagos por cuota |
 | `20_mora_y_extrajudicial.sql` | Mora de 1 % diario sobre la cuota vencida (se cobra junto con la cuota); préstamo extrajudicial tras 1 año sin pagos, ya no recibe pagos |
 | `21_pagos_simples.sql` | Sin pago adelantado; cualquier cantidad de pagos por cuota; Yape en caja con QR y N.º de operación |
+| `22_sin_monto_minimo.sql` | Quita del todo el monto mínimo: la validación del préstamo solo exige monto mayor que cero (límite diario y tope por cliente siguen igual) |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

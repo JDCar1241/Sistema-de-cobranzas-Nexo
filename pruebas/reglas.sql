@@ -146,6 +146,7 @@ set role authenticated; set test.uid = :'AT';
 select t.ok('Simulación S/ 1000 x 12 = 313.45',
   (select monto from simular_prestamo(1000, 12, hoy()) where numero=1) = 313.45);
 select t.ok('Acepta montos pequeños (S/ 100)', t.v($$select 'ok' from (select validar_condiciones(100, 12)) x$$) = 'ok');
+select t.ok('Acepta S/ 1 (sin monto mínimo)', t.v($$select 'ok' from (select validar_condiciones(1, 1)) x$$) = 'ok');
 select t.err('Monto cero', format($$select crear_prestamo(%L, 0, hoy(), 12)$$, :'c1'), 'mayor que cero');
 select t.err('Monto 0',             format($$select crear_prestamo(%L, 0, hoy(), 12)$$, :'c1'), 'mayor que cero');
 select t.err('Monto con 3 decimales', format($$select crear_prestamo(%L, 1000.555, hoy(), 12)$$, :'c1'), 'decimales');

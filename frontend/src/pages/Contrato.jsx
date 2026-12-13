@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaLarga, pct, tceaDeMensual } from '../lib/fmt';
 import { montoEnLetras } from '../lib/letras';
-import { EMPRESA, CUOTAS_PARA_VENCIMIENTO_ANTICIPADO, empresaCompleta } from '../config/empresa';
+import { EMPRESA, empresaCompleta } from '../config/empresa';
+import { MORA_DIARIA_PCT } from '../lib/simulador';
 
 // Un dato que falta sale como línea en blanco para llenar a mano
 const Dato = ({ v, ancho = '14em' }) =>
@@ -17,6 +18,7 @@ export default function Contrato() {
   const [cli, setCli] = useState(null);
   const [cuotasVigentes, setCuotas] = useState([]);
   const [firmado, setFirmado] = useState(null);
+  const [moraPct, setMoraPct] = useState(MORA_DIARIA_PCT);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -25,16 +27,18 @@ export default function Contrato() {
       const { data: pr, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (cancelado) return;
       if (e) return setError('No se encontró el préstamo.');
-      const [{ data: c }, { data: cs }, { data: f }] = await Promise.all([
+      const [{ data: c }, { data: cs }, { data: f }, { data: m }] = await Promise.all([
         supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', pr.cliente_id).single(),
         supabase.from('cuotas').select('numero, fecha_vencimiento, monto').eq('prestamo_id', id).order('numero'),
         supabase.from('prestamos').select('contrato').eq('id', id).single(),
+        supabase.from('configuracion').select('valor').eq('clave', 'mora_diaria_pct').maybeSingle(),
       ]);
       if (cancelado) return;
       setP(pr);
       setCli(c);
       setCuotas(cs || []);
       setFirmado(f?.contrato || null);
+      if (m?.valor != null) setMoraPct(Number(m.valor));
     })();
     return () => { cancelado = true; };
   }, [id]);
@@ -156,27 +160,37 @@ export default function Contrato() {
           cuota por cuota: no se reciben pagos que cubran varias cuotas a la vez.
         </p>
 
-        <h2>Sexta: incumplimiento</h2>
+        <h2>Sexta: mora por atraso</h2>
         <p>
-          Si EL MUTUATARIO deja de pagar {CUOTAS_PARA_VENCIMIENTO_ANTICIPADO} o más cuotas consecutivas en las fechas
-          establecidas, EL MUTUANTE podrá dar por vencidos todos los plazos y exigir el pago inmediato del saldo total
-          adeudado.
+          Si una cuota no se paga en su fecha de vencimiento, desde el día siguiente se genera una mora de{' '}
+          <strong>{pct(moraPct)} diario</strong> sobre el monto de esa cuota, hasta que se pague por completo
+          {cuotaFija > 0 && <> (por ejemplo, en una cuota de {soles(cuotaFija)}, {soles(Math.round(cuotaFija * moraPct) / 100)} por
+          cada día de atraso)</>}. La mora se paga junto con la cuota: todo pago se aplica primero a la mora y el resto a la
+          cuota, y la cuota no se da por cancelada mientras tenga mora pendiente.
         </p>
 
-        <h2>Séptima: domicilios</h2>
+        <h2>Séptima: cobranza extrajudicial</h2>
+        <p>
+          Si pasa un año sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
+          ocurra después, el préstamo pasa a cobranza extrajudicial. Desde ese momento ya no se reciben pagos por los
+          medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía extrajudicial
+          y, de ser el caso, judicial.
+        </p>
+
+        <h2>Octava: domicilios</h2>
         <p>
           Las partes señalan como sus domicilios los indicados en la introducción de este contrato, donde se tendrán por
           válidamente realizadas todas las comunicaciones. Cualquier cambio de domicilio deberá comunicarse por escrito
           a la otra parte para que surta efecto.
         </p>
 
-        <h2>Octava: datos personales</h2>
+        <h2>Novena: datos personales</h2>
         <p>
           EL MUTUATARIO autoriza a EL MUTUANTE a tratar sus datos personales únicamente para la gestión y cobranza del
           presente préstamo, conforme a la Ley N.º 29733, Ley de Protección de Datos Personales.
         </p>
 
-        <h2>Novena: jurisdicción</h2>
+        <h2>Décima: jurisdicción</h2>
         <p>
           Para cualquier controversia derivada del presente contrato, las partes se someten a la competencia de los
           jueces y tribunales de <Dato v={ciudad} ancho="8em" />.

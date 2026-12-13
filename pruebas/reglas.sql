@@ -548,6 +548,29 @@ set test.uid = :'G';
 select t.ok('Indicadores cuentan los extrajudiciales', (select prestamos_extrajudiciales >= 1 from v_indicadores));
 reset role;
 
+-- =====================================================================
+set t.grupo = '15 N.º de operación único';
+-- Cuota 4 de p4 (grupo 13): tiene saldo y aún no vence
+select id as u4 from cuotas where prestamo_id = :'p4' and numero = 4 \gset
+set role authenticated; set test.uid = :'CT';
+select t.err('Transferencia con N.º de operación ya usado', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', 'OP-778899')$$, :'u4'), 'ya está registrado');
+select t.err('Ignora mayúsculas y espacios', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', '  op-778899 ')$$, :'u4'), 'ya está registrado');
+select t.err('Yape con N.º de operación ya usado', format($$select registrar_pago(%L, 10, hoy(), 'yape', 'yp-1001')$$, :'u4'), 'ya está registrado');
+select t.err('Repetido dentro de un mismo pago dividido', format($$select registrar_pago_dividido(%L, hoy(),
+  '[{"metodo":"transferencia","importe":5,"referencia":"OP-5555"},{"metodo":"transferencia","importe":5,"referencia":"op-5555"}]')$$, :'u4'), 'ya está registrado');
+select t.ok('...y no guarda ninguno de los dos', (select count(*) from pagos where upper(referencia) = 'OP-5555') = 0);
+select t.ok('El mismo número en otro medio sí vale (Yape vs transferencia)',
+  t.v(format($$select registrar_pago(%L, 10, hoy(), 'yape', 'OP-778899')$$, :'u4')) is not null);
+select t.ok('Un número nuevo se registra normal',
+  t.v(format($$select registrar_pago(%L, 10, hoy(), 'transferencia', 'OP-990011')$$, :'u4')) is not null);
+reset role;
+select t.err('El índice lo impide aunque se salte el trigger',
+  $$alter table pagos disable trigger pagos_referencia_unica;
+    insert into pagos (cuota_id, prestamo_id, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, referencia)
+    select cuota_id, prestamo_id, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, 'op-990011'
+      from pagos where referencia = 'OP-990011'$$, 'pagos_referencia_unica_idx');
+alter table pagos enable trigger pagos_referencia_unica;
+
 -- ---------- Resultado ----------
 \o
 \pset format aligned

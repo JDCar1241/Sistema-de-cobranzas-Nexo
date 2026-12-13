@@ -73,7 +73,8 @@ begin
      where p.id = p_prestamo group by p.fecha_otorgamiento;
     v_fecha := least(greatest(r.fecha_vencimiento - (r.numero % 4), v_min), hoy());
     if r.numero % 3 = 0 then
-      perform registrar_pago(r.id, r.saldo, v_fecha, 'transferencia'::metodo_pago, 'OP-' || (100000 + i));
+      perform registrar_pago(r.id, r.saldo, v_fecha, 'transferencia'::metodo_pago,
+                             'OP-' || upper(right(replace(r.id::text, '-', ''), 10)));   -- único por cuota
     else
       perform registrar_pago(r.id, r.saldo, v_fecha, 'efectivo'::metodo_pago);
     end if;

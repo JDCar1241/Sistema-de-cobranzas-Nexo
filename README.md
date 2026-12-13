@@ -123,6 +123,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `20_mora_y_extrajudicial.sql` | Mora de 1 % diario sobre la cuota vencida (se cobra junto con la cuota); préstamo extrajudicial tras 1 año sin pagos, ya no recibe pagos |
 | `21_pagos_simples.sql` | Sin pago adelantado; cualquier cantidad de pagos por cuota; Yape en caja con QR y N.º de operación |
 | `22_sin_monto_minimo.sql` | Quita del todo el monto mínimo: la validación del préstamo solo exige monto mayor que cero (límite diario y tope por cliente siguen igual) |
+| `23_referencia_unica.sql` | Un N.º de operación no se repite en transferencias ni en Yape (sin distinguir mayúsculas ni espacios); antes revisa que no haya repetidos |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

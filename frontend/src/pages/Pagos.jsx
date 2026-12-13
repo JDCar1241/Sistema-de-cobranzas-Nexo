@@ -202,7 +202,10 @@ export default function Pagos() {
       });
     setGuardando(false);
     if (eRpc) {
-      return setError(eRpc.code === '42501' ? 'Tu rol no tiene permiso para registrar pagos.' : eRpc.message);
+      if (eRpc.code === '42501') return setError('Tu rol no tiene permiso para registrar pagos.');
+      // 23505: dos cajeros registraron a la vez el mismo N.º de operación (lo frena el índice único)
+      if (eRpc.code === '23505') return setError('Ese N.º de operación ya está registrado. Verifícalo con el cliente.');
+      return setError(eRpc.message);
     }
 
     const ids = Array.isArray(data) ? data : [data];

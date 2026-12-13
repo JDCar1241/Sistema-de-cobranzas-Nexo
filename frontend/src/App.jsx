@@ -81,6 +81,7 @@ export default function App() {
         <Route path="clientes/:id" element={<PrivateRoute roles={TODOS}><ClienteDetalle /></PrivateRoute>} />
         <Route path="prestamos/:id" element={<PrivateRoute roles={TODOS}><PrestamoDetalle /></PrivateRoute>} />
         <Route path="prestamos/:id/contrato" element={<PrivateRoute roles={TODOS}><Contrato /></PrivateRoute>} />
+        <Route path="prestamos/contrato-previo" element={<PrivateRoute roles={['administrador', 'asesor']}><Contrato /></PrivateRoute>} />
         <Route path="pagos/:id/constancia" element={<PrivateRoute roles={VEN_PAGOS}><Constancia /></PrivateRoute>} />
       </Route>
 

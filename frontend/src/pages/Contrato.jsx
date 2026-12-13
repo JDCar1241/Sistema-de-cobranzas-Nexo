@@ -281,12 +281,6 @@ export default function Contrato() {
               </>
             )}
           </div>
-          {!esEmpresa && (
-            <div className="firma firma-huella">
-              <div className="huella" />
-              <span>Huella digital</span>
-            </div>
-          )}
         </div>
 
         <section className="contrato-anexo">

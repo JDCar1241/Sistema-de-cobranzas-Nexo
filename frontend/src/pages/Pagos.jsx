@@ -109,7 +109,8 @@ export default function Pagos() {
   const aCuota = Math.max(0, Math.round((suma - mora) * 100) / 100);
   const quedara = Math.round((saldoCuota - aCuota) * 100) / 100;
 
-  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario de la cuota)
+  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario de lo que falta,
+  // con pausa tras amortizar hasta el siguiente vencimiento; 24_mora_pausa_y_otras_sedes.sql)
   const idPendiente = pendiente?.id;
   useEffect(() => {
     if (!idPendiente || !fechaPago) { setCobro({ mora: 0, dias: 0 }); return; }
@@ -117,7 +118,7 @@ export default function Pagos() {
     supabase.rpc('mora_de_cuota', { p_cuota_id: idPendiente, p_fecha: fechaPago }).then(({ data, error: e }) => {
       if (cancelado) return;
       // sin 20_mora_y_extrajudicial.sql la función no existe: sin mora
-      const nuevo = e || !data ? { mora: 0, dias: 0 } : { mora: Number(data.mora), dias: Number(data.dias_atraso) };
+      const nuevo = e || !data ? { mora: 0, dias: 0 } : { mora: Number(data.mora), dias: Number(data.dias_mora ?? data.dias_atraso) };
       setCobro(nuevo);
       // si el importe se llenó solo y nadie lo cambió, se actualiza con la mora
       setPartes((ps) => {
@@ -179,7 +180,7 @@ export default function Pagos() {
       detalle: [
         ['Préstamo', `${prestamo.codigo} · ${prestamo.cliente}`],
         ['Cuota', `N.° ${pendiente.numero}`],
-        ...(mora > 0 ? [['Mora', `${soles(mora)} (${cobro.dias} día(s) de atraso) · a la cuota: ${soles(aCuota)}`]] : []),
+        ...(mora > 0 ? [['Mora', `${soles(mora)} (${cobro.dias} día(s) con mora) · a la cuota: ${soles(aCuota)}`]] : []),
         ...partes.map((x, i) => [
           partes.length > 1 ? `Medio ${i + 1}` : 'Medio de pago',
           `${METODO[x.metodo]} · ${soles(montos[i])}${x.referencia.trim() ? ` · Op. ${x.referencia.trim()}` : ''}`,
@@ -326,15 +327,16 @@ export default function Pagos() {
                 </div>
                 {mora > 0 && (
                   <div className="resumen-item">
-                    <span className="suave chico">Mora al {fecha(fechaPago)} ({cobro.dias} día(s) × 1 %)</span>
+                    <span className="suave chico">Mora al {fecha(fechaPago)} ({cobro.dias} día(s) con mora)</span>
                     <strong className="txt-error">{soles(mora)}</strong>
                   </div>
                 )}
               </div>
               {mora > 0 && (
                 <p className="ayuda">
-                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % de la cuota por cada día de atraso y
-                  se cobra junto con la cuota: lo que se recibe cubre primero la mora y el resto va a la cuota.
+                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario de lo que falta de la cuota y
+                  se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
+                  amortiza una parte, no corre mora hasta el vencimiento de la siguiente cuota; después vuelve sobre lo que falte.
                 </p>
               )}
             </section>

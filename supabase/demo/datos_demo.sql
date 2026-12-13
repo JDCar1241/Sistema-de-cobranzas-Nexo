@@ -65,7 +65,8 @@ create or replace function pg_temp.demo_pagar(p_prestamo uuid, p_n int) returns 
 language plpgsql as $$
 declare r record; v_fecha date; v_min date; i int := 0;
 begin
-  perform pg_temp.demo_como('cobranzas', sede_de_prestamo(p_prestamo));
+  -- pagos de días pasados: solo el administrador (25_fecha_de_hoy_y_abono_minimo.sql)
+  perform pg_temp.demo_como('administrador', null);
   for r in select id, numero, saldo, fecha_vencimiento from cuotas
             where prestamo_id = p_prestamo and saldo > 0 order by numero limit p_n loop
     select greatest(p.fecha_otorgamiento, coalesce(max(g.fecha_pago), p.fecha_otorgamiento))

@@ -220,15 +220,16 @@ export default function Contrato() {
           <strong>{pct(moraPct)} diario</strong> sobre lo que falte pagar de esa cuota, hasta que se pague por completo
           {cuotaFija > 0 && <> (por ejemplo, si falta toda una cuota de {soles(cuotaFija)}, {soles(Math.round(cuotaFija * moraPct) / 100)} por
           cada día de atraso)</>}. La mora se paga junto con la cuota: todo pago se aplica primero a la mora y el resto a la
-          cuota, y la cuota no se da por cancelada mientras tenga mora pendiente. Si EL MUTUATARIO amortiza una parte de
-          una cuota vencida, la mora se detiene hasta la fecha de vencimiento de la cuota siguiente del cronograma; desde
+          cuota, y la cuota no se da por cancelada mientras tenga mora pendiente. Si EL MUTUATARIO amortiza al menos el
+          10 % de una cuota vencida, la mora se detiene hasta la fecha de vencimiento de la cuota siguiente del cronograma; desde
           el día posterior vuelve a aplicarse sobre el saldo que quede de la cuota.
         </p>
 
         <h2>Séptima: cobranza extrajudicial</h2>
         <p>
           Si pasa un año sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
-          ocurra después, el préstamo pasa a cobranza extrajudicial. Desde ese momento ya no se reciben pagos por los
+          ocurra después, el préstamo pasa a cobranza extrajudicial. Para este plazo solo cuentan los pagos de al menos
+          el 10 % de una cuota o los que la completan. Desde ese momento ya no se reciben pagos por los
           medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía extrajudicial
           y, de ser el caso, judicial.
         </p>

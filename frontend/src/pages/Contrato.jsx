@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaLarga, pct, tceaDeMensual } from '../lib/fmt';
@@ -11,8 +11,37 @@ import { MORA_DIARIA_PCT } from '../lib/simulador';
 const Dato = ({ v, ancho = '14em' }) =>
   v ? <strong>{v}</strong> : <span className="contrato-blanco" style={{ minWidth: ancho }} />;
 
+const redondear = (n) => Math.round(n * 100) / 100;
+
+// Vista previa antes de registrar (/prestamos/contrato-previo?cliente=…&monto=…&plazo=…&fecha=…):
+// mismas condiciones y cronograma que se registrarían, sin N.º de contrato todavía.
+async function cargarBorrador(params) {
+  const clienteId = params.get('cliente');
+  const monto = Number(params.get('monto'));
+  const plazo = Number(params.get('plazo'));
+  const fechaIni = params.get('fecha');
+  const [{ data: c }, { data: cs, error: e }, { data: t }] = await Promise.all([
+    supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', clienteId).single(),
+    supabase.rpc('simular_prestamo', { p_monto: monto, p_plazo: plazo, p_fecha: fechaIni }),
+    supabase.from('configuracion').select('valor').eq('clave', 'tasa_interes_pct').maybeSingle(),
+  ]);
+  if (!c || e || !cs?.length) return null;
+  const total = redondear(cs.reduce((s, q) => s + Number(q.monto), 0));
+  const condiciones = { cuotas: cs, monto_interes: redondear(total - monto), total_a_pagar: total };
+  return {
+    cli: c,
+    firmado: condiciones,
+    p: {
+      id: null, codigo: null, cliente_id: c.id, monto_capital: monto,
+      tasa_interes_pct: Number(t?.valor ?? 30), fecha_otorgamiento: fechaIni, ...condiciones,
+    },
+  };
+}
+
 export default function Contrato() {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  const borrador = !id;
   const sedes = useSedes();
   const [p, setP] = useState(null);
   const [cli, setCli] = useState(null);
@@ -24,6 +53,19 @@ export default function Contrato() {
   useEffect(() => {
     let cancelado = false;
     (async () => {
+      if (borrador) {
+        const [b, { data: m }] = await Promise.all([
+          cargarBorrador(params),
+          supabase.from('configuracion').select('valor').eq('clave', 'mora_diaria_pct').maybeSingle(),
+        ]);
+        if (cancelado) return;
+        if (!b) return setError('No se pudo armar el contrato: revisa el cliente, el monto, las cuotas y la fecha.');
+        setP(b.p);
+        setCli(b.cli);
+        setFirmado(b.firmado);
+        if (m?.valor != null) setMoraPct(Number(m.valor));
+        return;
+      }
       const { data: pr, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (cancelado) return;
       if (e) return setError('No se encontró el préstamo.');
@@ -41,13 +83,15 @@ export default function Contrato() {
       if (m?.valor != null) setMoraPct(Number(m.valor));
     })();
     return () => { cancelado = true; };
-  }, [id]);
+  }, [id, borrador, params]);
 
   if (error) {
     return (
       <div className="pagina">
         <div className="alerta alerta-error" role="alert">{error}</div>
-        <Link className="btn btn-sec btn-auto" to="/prestamos">Volver a préstamos</Link>
+        <Link className="btn btn-sec btn-auto" to={borrador ? '/prestamos/nuevo' : '/prestamos'}>
+          {borrador ? 'Volver a registrar préstamo' : 'Volver a préstamos'}
+        </Link>
       </div>
     );
   }
@@ -71,8 +115,18 @@ export default function Contrato() {
     <div className="pagina">
       <div className="acciones no-imprimir" style={{ marginTop: 0, marginBottom: '1rem' }}>
         <button className="btn btn-auto" onClick={() => window.print()}>Imprimir contrato</button>
-        <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}`}>Volver al préstamo</Link>
+        {borrador
+          ? <button className="btn btn-sec btn-auto" onClick={() => window.close()}>Cerrar</button>
+          : <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}`}>Volver al préstamo</Link>}
       </div>
+
+      {borrador && (
+        <div className="alerta alerta-aviso no-imprimir">
+          <strong>Vista previa:</strong> el préstamo todavía no está registrado. El N.º de contrato se asigna al
+          registrarlo (queda en blanco para llenarlo a mano). Si cambias el monto, las cuotas o la fecha, vuelve a
+          abrir el contrato.
+        </div>
+      )}
 
       <div className="alerta alerta-aviso no-imprimir">
         <strong>Modelo de contrato.</strong> Antes de usarlo con clientes reales, haz que un abogado revise el texto
@@ -92,7 +146,7 @@ export default function Contrato() {
 
       <article className="contrato">
         <h1>Contrato de mutuo dinerario con intereses</h1>
-        <p className="contrato-num">N.º {p.codigo}</p>
+        <p className="contrato-num">N.º <Dato v={p.codigo} ancho="8em" /></p>
 
         <p>
           Conste por el presente documento el contrato de mutuo dinerario que celebran, de una parte,{' '}
@@ -234,7 +288,7 @@ export default function Contrato() {
         </div>
 
         <section className="contrato-anexo">
-          <h2>Anexo 1: cronograma de pagos · {p.codigo}</h2>
+          <h2>Anexo 1: cronograma de pagos{p.codigo && ` · ${p.codigo}`}</h2>
           <p className="chico">
             Capital {soles(p.monto_capital)} · Tasa {pct(tasaMensual)} mensual · TCEA {pct(tcea)} · Interés {soles(interes)} · Total{' '}
             {soles(total)}

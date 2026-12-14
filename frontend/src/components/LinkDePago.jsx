@@ -12,24 +12,34 @@ const mensaje = (e) =>
   `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}` +
   (e.mora > 0 ? ' a medianoche, porque la mora aumenta cada día.' : '.');
 
-const PASOS_QR = (
-  <>
-    <li>Escanea el QR con la cámara del celular.</li>
-    <li>En Mercado Pago, elige <strong>Yape</strong> e ingresa tu celular.</li>
-    <li>Ingresa el código de aprobación que aparece en tu app Yape.</li>
-  </>
-);
+const PASOS_QR = {
+  yape: (
+    <>
+      <li>Escanea el QR con la cámara del celular.</li>
+      <li>En Mercado Pago, elige <strong>Yape</strong> e ingresa tu celular.</li>
+      <li>Ingresa el código de aprobación que aparece en tu app Yape.</li>
+    </>
+  ),
+  transferencia: (
+    <>
+      <li>Escanea el QR con la cámara del celular o abre el link.</li>
+      <li>En Mercado Pago, elige el medio de pago que prefieras.</li>
+      <li>Confirma el pago: el monto ya está fijado.</li>
+    </>
+  ),
+};
+const MARCA = { yape: 'Paga con Yape', transferencia: 'Paga con Mercado Pago' };
 
 // QR del link: el monto ya va fijado en Mercado Pago, el cliente no lo puede cambiar
-function QrDelLink({ enlace, img, onAmpliar }) {
+function QrDelLink({ enlace, img, medio, onAmpliar }) {
   if (!img) return null;
   return (
     <div className="yape-qr qr-link">
       <img src={img} alt={`QR para pagar ${soles(enlace.importe)}`} width="200" height="200" />
       <div className="yape-qr-txt">
-        <span className="yape-qr-marca">Paga con Yape</span>
+        <span className="yape-qr-marca">{MARCA[medio]}</span>
         <span className="yape-qr-monto">Monto: <strong>{soles(enlace.importe)}</strong></span>
-        <ol className="qr-pasos chico">{PASOS_QR}</ol>
+        <ol className="qr-pasos chico">{PASOS_QR[medio]}</ol>
         <span className="chico">El pago se registra solo en Nexo y el cliente recibe su constancia.</span>
         <div className="qr-acciones">
           <button type="button" className="btn btn-auto btn-chico" onClick={onAmpliar}>Pantalla completa</button>
@@ -42,28 +52,31 @@ function QrDelLink({ enlace, img, onAmpliar }) {
 }
 
 // El QR ocupando la pantalla, para que el cliente lo escanee desde el monitor (Esc o clic fuera cierra)
-function QrPantallaCompleta({ enlace, img, onCerrar }) {
+function QrPantallaCompleta({ enlace, img, medio, onCerrar }) {
   useEffect(() => {
     const tecla = (e) => { if (e.key === 'Escape') onCerrar(); };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
   }, [onCerrar]);
   return (
-    <div className="qr-pantalla" role="dialog" aria-modal="true" aria-label="QR para pagar con Yape" onClick={onCerrar}>
+    <div className="qr-pantalla" role="dialog" aria-modal="true" aria-label="QR para pagar" onClick={onCerrar}>
       <div className="qr-pantalla-caja" onClick={(e) => e.stopPropagation()}>
-        <span className="yape-qr-marca">Paga con Yape</span>
+        <span className="yape-qr-marca">{MARCA[medio]}</span>
         <strong className="qr-pantalla-monto">{soles(enlace.importe)}</strong>
         <span className="suave">Cuota {enlace.cuota_numero} · Préstamo {enlace.prestamo_codigo}</span>
         <img src={img} alt={`QR para pagar ${soles(enlace.importe)}`} />
-        <ol className="qr-pasos">{PASOS_QR}</ol>
+        <ol className="qr-pasos">{PASOS_QR[medio]}</ol>
         <button type="button" className="btn btn-sec btn-auto" onClick={onCerrar}>Cerrar</button>
       </div>
     </div>
   );
 }
 
-// Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua
-export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado, onPagado }) {
+// Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua.
+// Con importe, cobra solo ese abono (en Pagos, el importe del medio Yape o Transferencia).
+export default function LinkDePago({
+  prestamoId, clienteId, telefono: telInicial, importe, medio = 'yape', onCerrar, onEnviado, onPagado,
+}) {
   const [enlace, setEnlace] = useState(null);
   const [img, setImg] = useState('');
   const [ampliado, setAmpliado] = useState(false);
@@ -83,10 +96,11 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
   useEffect(() => {
     if (pedido.current) return;          // en desarrollo React monta dos veces
     pedido.current = true;
-    api('/pagos-en-linea/enlaces', { method: 'POST', body: { prestamo_id: prestamoId } })
+    const body = importe != null ? { prestamo_id: prestamoId, importe } : { prestamo_id: prestamoId };
+    api('/pagos-en-linea/enlaces', { method: 'POST', body })
       .then((e) => { setEnlace(e); if (!telInicial && e.telefono) setTelefono(e.telefono); })
       .catch((e) => setError(e.message));
-  }, [prestamoId, telInicial]);
+  }, [prestamoId, telInicial, importe]);
 
   // Dibuja el QR del link
   useEffect(() => {
@@ -185,7 +199,7 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
           <div className="pago-recibido-check" aria-hidden="true">✓</div>
           <div>
             <strong>¡Pago recibido!</strong>
-            <p>{soles(enlace.importe)} con Yape por Mercado Pago. Ya quedó registrado.</p>
+            <p>{soles(enlace.importe)} por Mercado Pago. Ya quedó registrado.</p>
             {pagado?.pagoId && <Link className="enlace-cliente" to={`/pagos/${pagado.pagoId}/constancia`}>Ver constancia {pagado.codigo}</Link>}
           </div>
         </div>
@@ -199,8 +213,8 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
 
       {enlace && estado === 'pendiente' && (
         <>
-          {ampliado && img && <QrPantallaCompleta enlace={enlace} img={img} onCerrar={() => setAmpliado(false)} />}
-          <QrDelLink enlace={enlace} img={img} onAmpliar={() => setAmpliado(true)} />
+          {ampliado && img && <QrPantallaCompleta enlace={enlace} img={img} medio={medio} onCerrar={() => setAmpliado(false)} />}
+          <QrDelLink enlace={enlace} img={img} medio={medio} onAmpliar={() => setAmpliado(true)} />
           {verAyuda && (
             <p className="chico">
               ¿El cliente ya pagó y no aparece?{' '}

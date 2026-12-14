@@ -708,6 +708,33 @@ select t.ok('Ningún mensaje dice "cobranza extrajudicial"',
 select t.err('El asesor no consulta atrasos directamente', format('set role authenticated; select prestamos_con_atraso(%L)', :'cv'), 'permission');
 reset role;
 
+-- =====================================================================
+set t.grupo = '19 Link y QR de Mercado Pago por un abono';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000050', 'Cliente', 'QR ABONO', '987656050', 'trujillo') returning id as cqa \gset
+select crear_prestamo(:'cqa', 1000, hoy() - 40, 12) as pa \gset
+reset role;
+select id as aq1 from cuotas where prestamo_id = :'pa' and numero = 1 \gset
+select mora_pendiente(:'aq1', hoy()) as amora \gset
+set role service_role;
+insert into enlaces_pago (prestamo_id, cuota_id, importe, mora, vence_at, creado_por)
+values (:'pa', :'aq1', :amora + 100, :amora, now() + interval '1 day', :'CT') returning id as la1 \gset
+select t.ok('Un link por un abono se registra', registrar_pago_en_linea(:'la1', 'mp-abono-1', :amora + 100) = 'registrado');
+select t.ok('...cubre la mora y 100 de la cuota', (select importe = 100 and mora = :amora and saldo_cuota = 213.45 and metodo = 'mercado_pago'
+  from pagos where cuota_id = :'aq1'));
+select t.ok('...la cuota queda con saldo', (select saldo from cuotas where id = :'aq1') = 213.45);
+select t.ok('...y el préstamo baja solo por lo abonado', (select saldo_pendiente from prestamos where id = :'pa') = 3761.45 - 100);
+select t.ok('El abono por QR también detiene la mora', mora_pendiente(:'aq1', hoy()) = 0);
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pa', :'aq1', 300, now() + interval '1 day', :'CT') returning id as la2 \gset
+select t.ok('Un abono que pasa el saldo de la cuota queda para revisar', registrar_pago_en_linea(:'la2', 'mp-abono-2', 300) = 'revisar');
+insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
+values (:'pa', :'aq1', 213.45, now() + interval '1 day', :'CT') returning id as la3 \gset
+select t.ok('El resto de la cuota por QR la completa', registrar_pago_en_linea(:'la3', 'mp-abono-3', 213.45) = 'registrado');
+select t.ok('...y la cuota queda pagada', (select saldo from cuotas where id = :'aq1') = 0);
+reset role;
+
 -- ---------- Resultado ----------
 \o
 \pset format aligned

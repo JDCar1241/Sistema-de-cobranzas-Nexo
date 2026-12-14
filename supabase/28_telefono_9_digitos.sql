@@ -1,6 +1,6 @@
 -- =====================================================================
--- 27 · TELÉFONO DEL CLIENTE: 9 DÍGITOS
--- Ejecutar DESPUÉS de 01..26. Se puede ejecutar más de una vez.
+-- 28 · TELÉFONO DEL CLIENTE: 9 DÍGITOS
+-- Ejecutar DESPUÉS de 01..27. Se puede ejecutar más de una vez.
 --
 -- El sistema es para clientes peruanos: el teléfono de una persona o una
 -- empresa tiene exactamente 9 dígitos (p. ej. 987654321). Se guarda solo

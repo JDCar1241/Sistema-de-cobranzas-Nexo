@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { HttpError } from '../utils/HttpError.js';
 
 export const pasarelaActiva = () => Boolean(env.mpAccessToken);
+export const yapeActivo = () => Boolean(env.mpAccessToken && env.mpPublicKey);
 
 async function llamar(metodo, ruta, cuerpo, extra = {}) {
   if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos no está configurada');
@@ -112,4 +113,60 @@ export function firmaValida({ firma, requestId, dataId }) {
   const a = Buffer.from(esperado);
   const b = Buffer.from(String(partes.v1));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// ---------- Yape con celular y código de aprobación (Checkout API) ----------
+
+// Motivos de rechazo de Yape en palabras para la caja
+const RECHAZOS_YAPE = {
+  cc_rejected_bad_filled_security_code: 'El código de aprobación no es válido o ya venció. Pide al cliente uno nuevo en su app Yape.',
+  cc_rejected_call_for_authorize: 'Yape no autorizó el pago. Pide al cliente que revise su app Yape.',
+  cc_amount_rate_limit_exceeded: 'El monto supera el límite diario de Yape del cliente.',
+  cc_rejected_insufficient_amount: 'El cliente no tiene saldo suficiente en Yape.',
+  cc_rejected_max_attempts: 'Demasiados intentos con este Yape. Espera unos minutos y pide un código nuevo.',
+  cc_rejected_card_type_not_allowed: 'Ese Yape no puede pagar por Mercado Pago.',
+  cc_unsupported_unsupported: 'Ese Yape no puede pagar por Mercado Pago.',
+  cc_rejected_form_error: 'Revisa el celular y el código de aprobación.',
+};
+export const motivoRechazoYape = (detalle) => RECHAZOS_YAPE[detalle] ?? `Yape rechazó el pago (${detalle || 'sin detalle'}).`;
+
+// Paso 1: el celular y el código de aprobación se cambian por un token de un solo uso
+export async function tokenYape({ celular, otp }) {
+  if (!yapeActivo()) throw new HttpError(503, 'Falta configurar la Public Key de Mercado Pago (MP_PUBLIC_KEY)');
+  let resp;
+  try {
+    resp = await fetch(`${env.mpApiUrl}/platforms/pci/yape/v1/payment?public_key=${encodeURIComponent(env.mpPublicKey)}`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phoneNumber: celular, otp, requestId: crypto.randomUUID() }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new HttpError(502, 'No se pudo contactar a Mercado Pago. Intenta de nuevo.');
+  }
+  const json = await resp.json().catch(() => null);
+  if (!resp.ok || !json?.id) {
+    console.error(`[mercadopago] token Yape -> ${resp.status}`, json?.message ?? json);
+    if (resp.status >= 400 && resp.status < 500) {
+      throw new HttpError(400, 'Mercado Pago no aceptó el celular o el código de aprobación. Pide al cliente un código nuevo.');
+    }
+    throw new HttpError(502, 'Mercado Pago no pudo validar el Yape. Intenta de nuevo.');
+  }
+  return json.id;
+}
+
+// Paso 2: el pago, ligado al link de Nexo por external_reference (así lo registra registrar_pago_en_linea)
+export function crearPagoYape({ token, importe, enlaceId, descripcion, correo }) {
+  const cuerpo = {
+    token,
+    transaction_amount: Number(importe),
+    description: descripcion,
+    installments: 1,
+    payment_method_id: 'yape',
+    payer: { email: correo },
+    external_reference: enlaceId,
+    statement_descriptor: 'NEXO COBRANZAS',
+  };
+  if (env.publicApiUrl) cuerpo.notification_url = `${env.publicApiUrl}/api/pagos-en-linea/webhook`;
+  return llamar('POST', '/v1/payments', cuerpo, { 'X-Idempotency-Key': enlaceId });
 }

@@ -805,6 +805,18 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 }
 .yape-qr-monto { font-size: 1.05rem; }
 
+/* ---------- Cobro con Yape (celular + código de aprobación) ---------- */
+.cobro-yape {
+  display: flex; flex-direction: column; gap: .5rem;
+  margin: .25rem 0 .75rem; padding: 1rem; border-radius: 14px;
+  background: #f6eff8; border: 1px solid #e3d0ea;
+}
+.cobro-yape-campos { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
+.cobro-yape-campos .campo { margin: 0; flex: 1 1 160px; max-width: 220px; }
+.cobro-yape .ayuda, .cobro-yape .alerta { margin: 0; }
+.btn-yape { background: #742284; border-color: #742284; }
+.btn-yape:hover:not(:disabled) { background: #5c1a69; border-color: #5c1a69; }
+
 /* ---------- QR del link de Mercado Pago ---------- */
 .qr-link { margin: 0 0 .9rem; }
 .qr-link img { border-color: #009ee3; }

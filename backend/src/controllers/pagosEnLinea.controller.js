@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 import {
-  pasarelaActiva, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
+  pasarelaActiva, yapeActivo, tokenYape, crearPagoYape, motivoRechazoYape, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
 } from '../services/mercadoPago.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,14 +88,9 @@ const formatoEnlace = (e, p) => ({
   telefono: p.cliente?.telefono ?? null,
 });
 
-// POST /api/pagos-en-linea/enlaces  { prestamo_id, importe? }
-// Sin importe, el link cobra la cuota entera más la mora. Con importe, cobra solo ese
-// abono: primero la mora del día y el resto a la cuota (sin pasar su saldo).
-export const crearEnlace = asyncH(async (req, res) => {
-  if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
-  const prestamoId = req.body?.prestamo_id;
+// Préstamo, cuota pendiente más antigua, mora del día e importe a cobrar (toda la cuota o un abono)
+async function prepararCobro(user, prestamoId, pedido) {
   if (!UUID.test(prestamoId ?? '')) throw new HttpError(400, 'Préstamo inválido');
-  const pedido = req.body?.importe;
   if (pedido != null && !(typeof pedido === 'number' && Number.isFinite(pedido) && pedido > 0
     && Math.abs(pedido * 100 - Math.round(pedido * 100)) < 1e-6)) {
     throw new HttpError(400, 'Importe inválido: usa un monto mayor a cero con hasta 2 decimales');
@@ -107,7 +102,7 @@ export const crearEnlace = asyncH(async (req, res) => {
     .eq('id', prestamoId).maybeSingle();
   if (error) throw new HttpError(500, 'No se pudo leer el préstamo');
   if (!p) throw new HttpError(404, 'El préstamo no existe');
-  await exigirSede(req.user, p.cliente?.sede);
+  await exigirSede(user, p.cliente?.sede);
   if (p.estado === 'cancelado') throw new HttpError(400, 'El préstamo ya está cancelado');
   await cerrarAnulados(p.id);
 
@@ -135,6 +130,16 @@ export const crearEnlace = asyncH(async (req, res) => {
   }
   const aCuota = Math.round((importe - mora) * 100) / 100;
   const parcial = importe < total;
+  return { p, cuota, datos, mora, importe, aCuota, parcial };
+}
+
+// POST /api/pagos-en-linea/enlaces  { prestamo_id, importe? }
+// Sin importe, el link cobra la cuota entera más la mora. Con importe, cobra solo ese
+// abono: primero la mora del día y el resto a la cuota (sin pasar su saldo).
+export const crearEnlace = asyncH(async (req, res) => {
+  if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
+  const prestamoId = req.body?.prestamo_id;
+  const { p, cuota, datos, mora, importe, aCuota, parcial } = await prepararCobro(req.user, prestamoId, req.body?.importe);
 
   // La mora sube cada día: un link con mora vence hoy a medianoche (hora de Lima).
   // Sin mora, vence a los 7 días o al terminar el día de vencimiento de la cuota, lo que llegue antes.
@@ -188,6 +193,68 @@ export const crearEnlace = asyncH(async (req, res) => {
   if (e4) throw new HttpError(500, 'No se pudo guardar el link de pago');
 
   res.status(201).json(formatoEnlace(listo, datos));
+});
+
+// POST /api/pagos-en-linea/yape  { prestamo_id, importe, celular, codigo }
+// Cobra en el momento con el Yape del cliente: su celular y el código de aprobación
+// de su app Yape. Si Mercado Pago lo aprueba, el pago queda registrado con su constancia.
+export const cobrarYape = asyncH(async (req, res) => {
+  if (!yapeActivo()) throw new HttpError(503, 'El cobro con Yape aún no está configurado (falta MP_PUBLIC_KEY)');
+  const celular = String(req.body?.celular ?? '').replace(/\D/g, '');
+  const codigo = String(req.body?.codigo ?? '').trim();
+  if (!/^9\d{8}$/.test(celular)) throw new HttpError(400, 'El celular debe tener 9 dígitos y empezar con 9');
+  if (!/^\d{6}$/.test(codigo)) throw new HttpError(400, 'El código de aprobación tiene 6 dígitos (está en la app Yape del cliente)');
+  if (req.body?.importe == null) throw new HttpError(400, 'Falta el importe');
+
+  const { p, cuota, mora, importe, aCuota, parcial } = await prepararCobro(req.user, req.body?.prestamo_id, req.body?.importe);
+
+  // El token se pide antes de crear nada en Nexo: si el código está mal, no queda rastro
+  const token = await tokenYape({ celular, otp: codigo });
+
+  // Se cobra con un "link" interno (sin URL): así lo registra registrar_pago_en_linea
+  const fila = {
+    prestamo_id: p.id, cuota_id: cuota.id, importe,
+    vence_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(), creado_por: req.user.id,
+  };
+  if (mora > 0) fila.mora = mora;
+  const { data: enlace, error: e1 } = await supabase.from('enlaces_pago').insert(fila).select('id').single();
+  if (e1) throw new HttpError(500, 'No se pudo preparar el cobro');
+
+  const cliente = p.cliente?.nombre_mostrar ?? 'cliente';
+  let pago;
+  try {
+    pago = await crearPagoYape({
+      token,
+      importe,
+      enlaceId: enlace.id,
+      descripcion: `${parcial ? 'Abono a la cuota' : 'Cuota'} ${cuota.numero} · Préstamo ${p.codigo}`
+        + (mora > 0 ? ` (${soles(aCuota)} + ${soles(mora)} de mora)` : ''),
+      correo: p.cliente?.correo || `cliente-${p.codigo.toLowerCase()}@nexocobranzas.onrender.com`,
+    });
+  } catch (err) {
+    await supabase.from('enlaces_pago').delete().eq('id', enlace.id).eq('estado', 'pendiente');
+    throw err;
+  }
+
+  if (pago?.status === 'rejected') {
+    await supabase.from('enlaces_pago').delete().eq('id', enlace.id).eq('estado', 'pendiente');
+    throw new HttpError(402, motivoRechazoYape(pago.status_detail));
+  }
+  if (pago?.status !== 'approved') {
+    // En proceso: el aviso de Mercado Pago lo registrará cuando se apruebe
+    return res.status(202).json({ estado: 'en_proceso', enlace_id: enlace.id, mensaje: 'Mercado Pago está procesando el Yape. Se registrará solo al aprobarse.' });
+  }
+
+  const resultado = await aplicarPago(pago);
+  const { data: mp } = await supabase.from('pagos_mercado_pago')
+    .select('pago_id, estado, nota, pagos(codigo)').eq('mp_payment_id', String(pago.id)).maybeSingle();
+  res.status(201).json({
+    estado: resultado === 'revisar' || mp?.estado === 'revisar' ? 'revisar' : 'pagado',
+    importe, mora, cliente,
+    pago_id: mp?.pago_id ?? null,
+    codigo: mp?.pagos?.codigo ?? '',
+    nota: mp?.nota ?? null,
+  });
 });
 
 // POST /api/pagos-en-linea/enlaces/:id/verificar
@@ -277,4 +344,4 @@ export const estadoPago = asyncH(async (req, res) => {
 });
 
 // GET /api/pagos-en-linea/config  ¿Está activa la pasarela?
-export const config = (_req, res) => res.json({ activa: pasarelaActiva() });
+export const config = (_req, res) => res.json({ activa: pasarelaActiva(), yape: yapeActivo() });

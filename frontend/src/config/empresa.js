@@ -4,7 +4,7 @@
 // Si un campo queda vacío, el contrato lo muestra como una línea en blanco.
 export const EMPRESA = {
   razonSocial: 'Nexo Préstamos S.A.C.',
-  ruc: '20000000000',                                   // ficticio
+  ruc: '20000000001',                                   // ficticio, con dígito verificador válido (módulo 11)
   domicilio: 'Av. España 1234, Trujillo, La Libertad',  // ficticio
   representante: 'Jairo Cardenas',
   dniRepresentante: '00000000',                         // ficticio

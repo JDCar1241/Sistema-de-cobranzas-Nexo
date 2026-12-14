@@ -828,6 +828,8 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 }
 .cobro-yape-campos { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
 .cobro-yape-campos .campo { margin: 0; flex: 1 1 160px; max-width: 220px; }
+.cobro-yape-campos .campo:has(.codigo-oculto) { max-width: 260px; }
+.codigo-oculto { letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .cobro-yape .ayuda, .cobro-yape .alerta { margin: 0; }
 .btn-yape { background: #742284; border-color: #742284; }
 .btn-yape:hover:not(:disabled) { background: #5c1a69; border-color: #5c1a69; }

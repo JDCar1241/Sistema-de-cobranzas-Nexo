@@ -28,6 +28,7 @@ function problemaImporte(importe, mora, total) {
 function CobroYape({ prestamo, importe, mora, total, onPagado }) {
   const [celular, setCelular] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [verCodigo, setVerCodigo] = useState(false);
   const [cobrando, setCobrando] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
@@ -63,6 +64,7 @@ function CobroYape({ prestamo, importe, mora, total, onPagado }) {
       setError(e.message);
     } finally {
       setCodigo('');   // el código de aprobación sirve una sola vez
+      setVerCodigo(false);
       setCobrando(false);
     }
   }
@@ -84,8 +86,16 @@ function CobroYape({ prestamo, importe, mora, total, onPagado }) {
         </div>
         <div className="campo">
           <label htmlFor="yape-cod">Código de aprobación</label>
-          <input id="yape-cod" inputMode="numeric" maxLength={6} value={codigo} placeholder="6 dígitos"
-            autoComplete="one-time-code" onKeyDown={enter} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} />
+          {/* oculto por defecto: no queda a la vista de quien esté cerca de la caja */}
+          <div className="campo-doc">
+            <input id="yape-cod" type={verCodigo ? 'text' : 'password'} inputMode="numeric" pattern="\d*"
+              maxLength={6} value={codigo} placeholder="6 dígitos" autoComplete="one-time-code"
+              className="codigo-oculto" onKeyDown={enter}
+              onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} />
+            <button type="button" className="btn btn-sec btn-auto btn-chico"
+              aria-label={verCodigo ? 'Ocultar código' : 'Mostrar código'} aria-controls="yape-cod"
+              onClick={() => setVerCodigo((v) => !v)}>{verCodigo ? 'Ocultar' : 'Mostrar'}</button>
+          </div>
         </div>
         <button type="button" className="btn btn-auto btn-yape" disabled={!listo || cobrando} onClick={cobrar}>
           {cobrando ? 'Cobrando…' : `Cobrar ${soles(importe || 0)}`}

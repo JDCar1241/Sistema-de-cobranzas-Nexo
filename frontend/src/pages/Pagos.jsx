@@ -250,6 +250,7 @@ export default function Pagos() {
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
   // Empresas: factura (por defecto) o boleta; personas con DNI: siempre boleta (31_comprobantes.sql)
   const [tipoComp, setTipoComp] = useState('factura');
+  const prestamoDelComp = useRef(null);   // el tipo de comprobante se reinicia solo al cambiar de préstamo
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -290,10 +291,11 @@ export default function Pagos() {
         supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'),
         supabase.from('pagos').select('fecha_pago').eq('prestamo_id', id)
           .order('fecha_pago', { ascending: false }).limit(1).maybeSingle(),
-        supabase.from('clientes').select('tipo').eq('id', p.cliente_id).maybeSingle(),
+        supabase.from('clientes').select('tipo, ruc').eq('id', p.cliente_id).maybeSingle(),
       ]);
       cs = q; ultimo = ult?.fecha_pago;
       p.es_empresa = cli?.tipo === 'juridica';
+      p.tiene_ruc = !!cli?.ruc;
     } else {
       // Préstamo de otra sede: solo lo necesario para cobrarlo (32_cobro_en_otras_sedes.sql)
       const { data: r } = await supabase.rpc('prestamo_para_cobro', { p_prestamo_id: id });
@@ -307,6 +309,11 @@ export default function Pagos() {
     if (p) p.fecha_minima = [p.fecha_otorgamiento, ultimo].filter(Boolean).sort().pop();
     const pend = (cs || []).find((c) => Number(c.saldo) > 0);
     setPrestamo(p);
+    // factura solo con RUC: la empresa la recibe por defecto; la persona con RUC, si la pide
+    if (p && prestamoDelComp.current !== p.id) {
+      prestamoDelComp.current = p.id;
+      setTipoComp(p.es_empresa ? 'factura' : 'boleta');
+    }
     setCuotas(cs || []);
     // Si llega un cambio en tiempo real de otra caja, no se borra lo que se está escribiendo
     const clave = pend ? `${pend.id}:${pend.saldo}` : null;
@@ -460,7 +467,7 @@ export default function Pagos() {
     // pagar_cuota registra la operación y emite UN comprobante (31_comprobantes.sql)
     let { data, error: eRpc } = await supabase.rpc('pagar_cuota', {
       p_cuota_id: pendiente.id, p_fecha: fechaPago, p_pagos: medios,
-      p_comprobante: prestamo.es_empresa ? tipoComp : null,
+      p_comprobante: prestamo.tiene_ruc ? tipoComp : null,
     });
     let compId = data?.comprobante ?? null;
     if (eRpc?.code === 'PGRST202') {   // aún no se ejecutó el 31: como antes, sin comprobante
@@ -681,7 +688,7 @@ export default function Pagos() {
                   )}
                   {x.metodo === 'transferencia' && (
                     <CobroTransferencia prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota}
-                      comprobante={prestamo.es_empresa ? tipoComp : null} onPagado={alCobrar} />
+                      comprobante={prestamo.tiene_ruc ? tipoComp : null} onPagado={alCobrar} />
                   )}
                   {i > 0 && (
                     <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
@@ -711,7 +718,7 @@ export default function Pagos() {
 
             <section className="bloque">
               <h2>Comprobante</h2>
-              {prestamo.es_empresa ? (
+              {prestamo.tiene_ruc ? (
                 <>
                   <div className="segmentado" role="group" aria-label="Tipo de comprobante">
                     {['factura', 'boleta'].map((t) => (
@@ -721,11 +728,13 @@ export default function Pagos() {
                     ))}
                   </div>
                   <p className="ayuda">
-                    La empresa recibe factura (le sirve para el crédito fiscal del IGV); si la pide, boleta.
+                    {prestamo.es_empresa
+                      ? 'La empresa recibe factura (le sirve para el crédito fiscal del IGV); si la pide, boleta.'
+                      : 'El cliente tiene RUC: si pide factura, se emite con su RUC 10; si no, boleta con su DNI.'}
                   </p>
                 </>
               ) : (
-                <p className="ayuda">Boleta de venta: a un cliente con DNI solo se le emite boleta.</p>
+                <p className="ayuda">Boleta de venta: la factura exige RUC. Si el cliente tiene negocio, registra su RUC en su ficha.</p>
               )}
               <p className="ayuda">
                 El comprobante cubre el interés (con IGV) y la mora (inafecta). Lo que va a capital solo figura en la constancia.

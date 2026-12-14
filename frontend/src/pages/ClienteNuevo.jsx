@@ -6,10 +6,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 import { telefonoValido } from '../lib/fmt';
+import { rucDeDni } from '../lib/ruc';
 
 const VACIO = {
   tipo: 'natural',
-  dni: '', nombres: '', apellidos: '',
+  dni: '', nombres: '', apellidos: '', tiene_ruc: false,
   ruc: '', razon_social: '',
   rep_dni: '', rep_nombres: '', rep_apellidos: '',
   telefono: '', correo: '', direccion: '',
@@ -243,6 +244,8 @@ export default function ClienteNuevo() {
           dni: f.dni,
           nombres: f.nombres.trim(),
           apellidos: f.apellidos.trim(),
+          // persona con negocio: su RUC 10 se forma con el DNI (37_factura_persona_con_ruc.sql)
+          ruc: f.tiene_ruc ? rucDeDni(f.dni) : null,
           ...contacto,
         };
       }
@@ -328,6 +331,16 @@ export default function ClienteNuevo() {
                 <input id="apellidos" value={f.apellidos} onChange={set('apellidos')} />
               </div>
             </div>
+            <label className="check">
+              <input type="checkbox" checked={f.tiene_ruc}
+                onChange={(e) => setF((p) => ({ ...p, tiene_ruc: e.target.checked }))} />
+              {' '}Tiene RUC (persona con negocio): podrá pedir factura
+            </label>
+            {f.tiene_ruc && (
+              <p className="ayuda">
+                {rucDeDni(f.dni) ? <>RUC: <strong>{rucDeDni(f.dni)}</strong> (10 + DNI + dígito verificador).</> : 'Escribe el DNI para ver su RUC.'}
+              </p>
+            )}
           </section>
         ) : (
           <>

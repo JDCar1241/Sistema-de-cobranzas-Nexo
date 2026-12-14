@@ -88,11 +88,18 @@ const formatoEnlace = (e, p) => ({
   telefono: p.cliente?.telefono ?? null,
 });
 
-// POST /api/pagos-en-linea/enlaces  { prestamo_id }
+// POST /api/pagos-en-linea/enlaces  { prestamo_id, importe? }
+// Sin importe, el link cobra la cuota entera más la mora. Con importe, cobra solo ese
+// abono: primero la mora del día y el resto a la cuota (sin pasar su saldo).
 export const crearEnlace = asyncH(async (req, res) => {
   if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos aún no está configurada');
   const prestamoId = req.body?.prestamo_id;
   if (!UUID.test(prestamoId ?? '')) throw new HttpError(400, 'Préstamo inválido');
+  const pedido = req.body?.importe;
+  if (pedido != null && !(typeof pedido === 'number' && Number.isFinite(pedido) && pedido > 0
+    && Math.abs(pedido * 100 - Math.round(pedido * 100)) < 1e-6)) {
+    throw new HttpError(400, 'Importe inválido: usa un monto mayor a cero con hasta 2 decimales');
+  }
 
   const { data: p, error } = await supabase
     .from('prestamos')
@@ -119,7 +126,15 @@ export const crearEnlace = asyncH(async (req, res) => {
   // Si la cuota está vencida, el link cobra también la mora del día (sin 20_mora_y_extrajudicial.sql, sin mora)
   const { data: cobro } = await supabase.rpc('mora_de_cuota', { p_cuota_id: cuota.id });
   const mora = Number(cobro?.mora ?? 0);
-  const importe = Math.round((Number(cuota.saldo) + mora) * 100) / 100;
+  const total = Math.round((Number(cuota.saldo) + mora) * 100) / 100;
+  let importe = total;
+  if (pedido != null) {
+    importe = Math.round(pedido * 100) / 100;
+    if (importe > total) throw new HttpError(400, `El importe pasa lo que falta de la cuota ${cuota.numero} (${soles(total)})`);
+    if (importe <= mora) throw new HttpError(400, `El importe debe ser mayor a la mora del día (${soles(mora)})`);
+  }
+  const aCuota = Math.round((importe - mora) * 100) / 100;
+  const parcial = importe < total;
 
   // La mora sube cada día: un link con mora vence hoy a medianoche (hora de Lima).
   // Sin mora, vence a los 7 días o al terminar el día de vencimiento de la cuota, lo que llegue antes.
@@ -155,10 +170,10 @@ export const crearEnlace = asyncH(async (req, res) => {
     pref = await crearPreferencia({
       enlaceId: enlace.id,
       importe,
-      titulo: `Cuota ${cuota.numero} · Préstamo ${p.codigo}`,
+      titulo: `${parcial ? 'Abono a la cuota' : 'Cuota'} ${cuota.numero} · Préstamo ${p.codigo}`,
       descripcion: mora > 0
-        ? `Pago de ${soles(cuota.saldo)} + ${soles(mora)} de mora de ${p.cliente?.nombre_mostrar ?? 'cliente'}`
-        : `Pago de ${soles(cuota.saldo)} de ${p.cliente?.nombre_mostrar ?? 'cliente'}`,
+        ? `Pago de ${soles(aCuota)} + ${soles(mora)} de mora de ${p.cliente?.nombre_mostrar ?? 'cliente'}`
+        : `Pago de ${soles(aCuota)} de ${p.cliente?.nombre_mostrar ?? 'cliente'}`,
       correo: p.cliente?.correo,
       venceAt,
     });

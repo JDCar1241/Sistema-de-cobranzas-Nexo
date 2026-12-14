@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 import {
-  pasarelaActiva, yapeActivo, tokenYape, crearPagoYape, motivoRechazoYape, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
+  pasarelaActiva, yapeActivo, tokenYape, crearPagoYape, motivoRechazoYape, limitesYape, MotivoMercadoPago, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
 } from '../services/mercadoPago.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -233,6 +233,13 @@ export const cobrarYape = asyncH(async (req, res) => {
     });
   } catch (err) {
     await supabase.from('enlaces_pago').delete().eq('id', enlace.id).eq('estado', 'pendiente');
+    // Monto fuera de lo que Mercado Pago acepta para Yape: se dice cuánto sí acepta
+    if (err instanceof MotivoMercadoPago && /transaction_amount/i.test(err.motivo)) {
+      const lim = await limitesYape();
+      const rango = lim?.min && lim?.max ? ` Para Yape acepta de ${soles(lim.min)} a ${soles(lim.max)}.`
+        : lim?.min ? ` Para Yape el mínimo es ${soles(lim.min)}.` : '';
+      throw new HttpError(400, `Mercado Pago no acepta cobrar ${soles(importe)} con Yape.${rango} (${err.motivo})`);
+    }
     throw err;
   }
 

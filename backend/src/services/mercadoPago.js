@@ -4,9 +4,20 @@ import { env } from '../config/env.js';
 import { HttpError } from '../utils/HttpError.js';
 
 export const pasarelaActiva = () => Boolean(env.mpAccessToken);
+
+// Error 4xx de Mercado Pago con su motivo (mensaje y causas)
+export class MotivoMercadoPago extends HttpError {
+  constructor(json) {
+    const causas = (json?.cause ?? []).map((c) => c?.description || c?.code).filter(Boolean);
+    const motivo = [json?.message, ...causas].filter(Boolean).filter((m, i, a) => a.indexOf(m) === i).join(' · ');
+    super(400, `Mercado Pago rechazó el cobro: ${motivo || 'sin detalle'}`);
+    this.motivo = motivo;
+  }
+}
 export const yapeActivo = () => Boolean(env.mpAccessToken && env.mpPublicKey);
 
-async function llamar(metodo, ruta, cuerpo, extra = {}) {
+// conMotivo: un 4xx se devuelve como error 400 con el motivo de Mercado Pago (para mostrarlo en pantalla)
+async function llamar(metodo, ruta, cuerpo, extra = {}, { conMotivo = false } = {}) {
   if (!pasarelaActiva()) throw new HttpError(503, 'La pasarela de pagos no está configurada');
 
   let resp;
@@ -34,6 +45,7 @@ async function llamar(metodo, ruta, cuerpo, extra = {}) {
   if (resp.status === 404) return null;
   if (!resp.ok) {
     console.error(`[mercadopago] ${metodo} ${ruta} -> ${resp.status}`, json?.message ?? json);
+    if (conMotivo && resp.status >= 400 && resp.status < 500) throw new MotivoMercadoPago(json);
     throw new HttpError(502, 'Mercado Pago no pudo procesar la solicitud. Intenta de nuevo.');
   }
   return json;
@@ -148,7 +160,7 @@ export async function tokenYape({ celular, otp }) {
   if (!resp.ok || !json?.id) {
     console.error(`[mercadopago] token Yape -> ${resp.status}`, json?.message ?? json);
     if (resp.status >= 400 && resp.status < 500) {
-      throw new HttpError(400, 'Mercado Pago no aceptó el celular o el código de aprobación. Pide al cliente un código nuevo.');
+      throw new HttpError(400, `Mercado Pago no aceptó el celular o el código de aprobación${json?.message ? ` (${json.message})` : ''}. Pide al cliente un código nuevo.`);
     }
     throw new HttpError(502, 'Mercado Pago no pudo validar el Yape. Intenta de nuevo.');
   }
@@ -168,5 +180,17 @@ export function crearPagoYape({ token, importe, enlaceId, descripcion, correo })
     statement_descriptor: 'NEXO COBRANZAS',
   };
   if (env.publicApiUrl) cuerpo.notification_url = `${env.publicApiUrl}/api/pagos-en-linea/webhook`;
-  return llamar('POST', '/v1/payments', cuerpo, { 'X-Idempotency-Key': enlaceId });
+  return llamar('POST', '/v1/payments', cuerpo, { 'X-Idempotency-Key': enlaceId }, { conMotivo: true });
+}
+
+// Montos que Mercado Pago acepta para Yape en esta cuenta ({ min, max } o null si no se sabe)
+export async function limitesYape() {
+  try {
+    const metodos = await llamar('GET', '/v1/payment_methods');
+    const y = (metodos ?? []).find((m) => m.id === 'yape');
+    if (!y) return null;
+    return { min: Number(y.min_allowed_amount ?? 0) || null, max: Number(y.max_allowed_amount ?? 0) || null };
+  } catch {
+    return null;
+  }
 }

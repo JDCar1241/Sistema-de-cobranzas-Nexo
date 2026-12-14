@@ -7,6 +7,7 @@ import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
 import { useConfirmar } from '../components/Confirmar.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
+import { problemaRuc } from '../lib/ruc';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
 const cerrarLinksAnulados = (prestamoId) =>
@@ -264,8 +265,12 @@ export default function Pagos() {
   const [fechaPago, setFechaPago] = useState(hoyLima());
   // Uno o varios medios en la misma operación: [{ metodo, importe, referencia }]
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
-  // Empresas: factura (por defecto) o boleta; personas con DNI: siempre boleta (31_comprobantes.sql)
+  // Boleta o factura; la factura pide el RUC del cliente y lo valida antes de emitirla (40_validar_ruc_factura.sql)
   const [tipoComp, setTipoComp] = useState('factura');
+  const [ruc, setRuc] = useState('');             // RUC escrito para la factura
+  const [rucOk, setRucOk] = useState(null);       // RUC ya validado por la base (null = aún no)
+  const [rucError, setRucError] = useState('');
+  const [validandoRuc, setValidandoRuc] = useState(false);
   const prestamoDelComp = useRef(null);   // el tipo de comprobante se reinicia solo al cambiar de préstamo
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
@@ -320,6 +325,7 @@ export default function Pagos() {
       cs = q; ultimo = ult?.fecha_pago;
       p.es_empresa = cli?.tipo === 'juridica';
       p.tiene_ruc = !!cli?.ruc;
+      p.ruc = cli?.ruc ?? '';
     } else {
       // Préstamo de otra sede: solo lo necesario para cobrarlo (32_cobro_en_otras_sedes.sql)
       const { data: r } = await supabase.rpc('prestamo_para_cobro', { p_prestamo_id: id });
@@ -337,6 +343,8 @@ export default function Pagos() {
     if (p && prestamoDelComp.current !== p.id) {
       prestamoDelComp.current = p.id;
       setTipoComp(p.es_empresa ? 'factura' : 'boleta');
+      setRuc(p.ruc || '');
+      setRucOk(null); setRucError('');
     }
     setCuotas(cs || []);
     // Si llega un cambio en tiempo real de otra caja, no se borra lo que se está escribiendo
@@ -396,6 +404,23 @@ export default function Pagos() {
   const minimoAbono = pendiente ? Math.round(Number(pendiente.monto) * abonoMinPct) / 100 : 0;
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
   const conQr = partes.some((x) => EN_SU_RECUADRO.includes(x.metodo));
+  const facturaSinRuc = tipoComp === 'factura' && !(rucOk && rucOk === ruc);
+
+  // Valida el RUC en la base (formato, dígito verificador y que sea del cliente) y lo guarda en su ficha
+  async function validarRuc() {
+    const problema = problemaRuc(ruc);
+    if (problema) { setRucOk(null); return setRucError(problema + '.'); }
+    setValidandoRuc(true); setRucError('');
+    const { data, error: e } = await supabase.rpc('registrar_ruc_para_factura', { p_prestamo_id: prestamo.id, p_ruc: ruc });
+    setValidandoRuc(false);
+    if (e) {
+      setRucOk(null);
+      if (e.code === 'PGRST202') return setRucError('Falta ejecutar 40_validar_ruc_factura.sql en Supabase.');
+      if (e.code === '42501') return setRucError('Tu rol no puede registrar el RUC del cliente.');
+      return setRucError(e.message);
+    }
+    setRucOk(data);
+  }
 
   // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario del monto de la cuota,
   // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 30_mora_sobre_la_cuota.sql)
@@ -455,6 +480,7 @@ export default function Pagos() {
     setError('');
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
+    if (facturaSinRuc) return setError('Para emitir factura, valida primero el RUC del cliente (en Comprobante) o elige boleta.');
     if (conQr) {
       return setError('Yape y transferencia se cobran en su propio recuadro y se registran solos. Luego registra aquí los demás medios.');
     }
@@ -496,7 +522,7 @@ export default function Pagos() {
     // pagar_cuota registra la operación y emite UN comprobante (31_comprobantes.sql)
     let { data, error: eRpc } = await supabase.rpc('pagar_cuota', {
       p_cuota_id: pendiente.id, p_fecha: fechaPago, p_pagos: medios,
-      p_comprobante: prestamo.tiene_ruc ? tipoComp : null,
+      p_comprobante: tipoComp,
     });
     let compId = data?.comprobante ?? null;
     if (eRpc?.code === 'PGRST202') {   // aún no se ejecutó el 31: como antes, sin comprobante
@@ -707,10 +733,14 @@ export default function Pagos() {
                   {x.metodo === 'yape' && (
                     <CobroYape prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota} onPagado={alCobrar} />
                   )}
-                  {x.metodo === 'transferencia' && (
+                  {x.metodo === 'transferencia' && (facturaSinRuc ? (
+                    <div className="alerta alerta-aviso">
+                      Para cobrar con factura, primero valida el RUC del cliente (abajo, en Comprobante) o elige boleta.
+                    </div>
+                  ) : (
                     <CobroTransferencia prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota}
-                      comprobante={prestamo.tiene_ruc ? tipoComp : null} onPagado={alCobrar} />
-                  )}
+                      comprobante={tipoComp} onPagado={alCobrar} />
+                  ))}
                   {i > 0 && (
                     <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
                       Quitar este medio
@@ -739,23 +769,37 @@ export default function Pagos() {
 
             <section className="bloque">
               <h2>Comprobante</h2>
-              {prestamo.tiene_ruc ? (
+              <div className="segmentado" role="group" aria-label="Tipo de comprobante">
+                {['boleta', 'factura'].map((t) => (
+                  <button key={t} type="button" className={tipoComp === t ? 'activo' : ''} onClick={() => setTipoComp(t)}>
+                    {TIPO_COMPROBANTE[t]}
+                  </button>
+                ))}
+              </div>
+              {tipoComp === 'factura' ? (
                 <>
-                  <div className="segmentado" role="group" aria-label="Tipo de comprobante">
-                    {['factura', 'boleta'].map((t) => (
-                      <button key={t} type="button" className={tipoComp === t ? 'activo' : ''} onClick={() => setTipoComp(t)}>
-                        {TIPO_COMPROBANTE[t]}
+                  <div className="campo" style={{ marginTop: '.75rem' }}>
+                    <label htmlFor="ruc-factura">RUC del cliente</label>
+                    <div className="fila-ruc">
+                      <input id="ruc-factura" inputMode="numeric" maxLength={11} placeholder="11 dígitos" value={ruc}
+                        aria-invalid={!!rucError}
+                        onChange={(e) => { setRuc(e.target.value.replace(/\D/g, '')); setRucOk(null); setRucError(''); }} />
+                      <button type="button" className="btn btn-sec btn-auto" disabled={validandoRuc || rucOk === ruc}
+                        onClick={validarRuc}>
+                        {validandoRuc ? 'Validando…' : rucOk === ruc ? '✓ Validado' : 'Validar RUC'}
                       </button>
-                    ))}
+                    </div>
                   </div>
-                  <p className="ayuda">
-                    {prestamo.es_empresa
-                      ? 'La empresa recibe factura (le sirve para el crédito fiscal del IGV); si la pide, boleta.'
-                      : 'El cliente tiene RUC: si pide factura, se emite con su RUC 10; si no, boleta con su DNI.'}
-                  </p>
+                  {rucError && <div className="alerta alerta-error" role="alert">{rucError}</div>}
+                  {rucOk && rucOk === ruc
+                    ? <p className="ayuda txt-ok">RUC válido: la factura se emite a nombre de {prestamo.cliente} con RUC {rucOk}.</p>
+                    : <p className="ayuda">La factura exige RUC: escríbelo y valídalo antes de cobrar. {prestamo.es_empresa ? 'Una empresa tiene RUC 20.' : 'Una persona natural tiene el RUC 10 de su DNI.'}</p>}
+                  {partes.some((x) => x.metodo === 'yape') && !prestamo.es_empresa && (
+                    <p className="ayuda">Con Yape (Mercado Pago) una persona natural recibe boleta: para factura, cobra en efectivo o transferencia.</p>
+                  )}
                 </>
               ) : (
-                <p className="ayuda">Boleta de venta: la factura exige RUC. Si el cliente tiene negocio, registra su RUC en su ficha.</p>
+                <p className="ayuda">Boleta de venta con el {prestamo.es_empresa ? 'RUC de la empresa' : 'DNI del cliente'}.</p>
               )}
               <p className="ayuda">
                 El comprobante lleva todo el pago: la cuota (interés + capital, con IGV) y la mora (inafecta).

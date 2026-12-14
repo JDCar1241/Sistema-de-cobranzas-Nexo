@@ -118,14 +118,14 @@ select t.err('Asesor no registra en otra sede', $$insert into clientes (tipo, dn
 select t.ok('Empresa con representante',
   t.v($$with r as (insert into representantes (dni, nombres, apellidos) values ('40000001','Rep','Legal') returning id)
         insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
-        select 'juridica','20123456789','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
+        select 'juridica','20123456786','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
 select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'cliente_juridica_ok');
 select t.err('Editar teléfono a inválido', $$update clientes set telefono = '12' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 8 dígitos', $$update clientes set telefono = '98765432' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 10 dígitos', $$update clientes set telefono = '9876543210' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono con +51 (11 dígitos)', $$update clientes set telefono = '+51 999 888 777' where dni = '10000001'$$, 'telefono');
 select t.ok('Se guarda solo con dígitos', (select telefono from clientes where dni = '10000001') = '987654321'
-  and (select telefono from clientes where ruc = '20123456789') = '044123456');
+  and (select telefono from clientes where ruc = '20123456786') = '044123456');
 select t.ok('Editar teléfono válido',
   t.v($$update clientes set telefono = '999-888-777' where dni = '10000001' returning telefono$$) = '999888777');
 select t.ok('No cambia el autor del cliente',
@@ -756,7 +756,7 @@ insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
 values ('natural', '10000060', 'Cliente', 'BOLETA', '987656060', 'trujillo') returning id as cb \gset
 insert into representantes (dni, nombres, apellidos) values ('10000061', 'Rep', 'FACTURA') returning id as rf \gset
 insert into clientes (tipo, ruc, razon_social, representante_id, telefono, direccion, sede)
-values ('juridica', '20999999991', 'EMPRESA FACTURA SAC', :'rf', '987656061', 'Av. Siempre Viva 1', 'trujillo') returning id as cf \gset
+values ('juridica', '20999999990', 'EMPRESA FACTURA SAC', :'rf', '987656061', 'Av. Siempre Viva 1', 'trujillo') returning id as cf \gset
 select crear_prestamo(:'cb', 1000, hoy() - 10, 12) as pb \gset
 select crear_prestamo(:'cf', 1000, hoy() - 40, 12) as pf \gset
 reset role;
@@ -803,7 +803,7 @@ reset role;
 select (:'r5'::jsonb ->> 'comprobante')::uuid as cf1 \gset
 select (:'r6'::jsonb ->> 'comprobante')::uuid as cf2 \gset
 select t.ok('Empresa: factura por defecto, con RUC y dirección',
-  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999991' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
+  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999990' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
 select t.ok('La mora va como operación inafecta', (select inafecto = :fmora and interes = 50 and total = :fmora + 50 from comprobantes where id = :'cf1'));
 select t.ok('Si la empresa la pide, boleta', (select tipo = 'boleta' and doc_tipo = 'RUC' from comprobantes where id = :'cf2'));
 
@@ -1034,6 +1034,46 @@ select t.ok('El IGV es el 18 % del valor de venta (±1 céntimo) en todos',
 select t.ok('La mora sigue inafecta: no entra al valor de venta',
   (select gravado = round(50 / 1.18, 2) and inafecto = :fmora from comprobantes where id = :'cf1'));
 reset role;
+
+-- =====================================================================
+set t.grupo = '29 La factura pide RUC y lo valida';
+select t.ok('RUC con dígito verificador correcto', ruc_valido('20000000001') and ruc_valido(ruc_de_dni('12345678')));
+select t.ok('RUC con dígito verificador mal', not ruc_valido('20000000002'));
+select t.ok('RUC que no empieza en 10 ni 20', not ruc_valido('30000000001') and not ruc_valido('2000000001'));
+select t.err('Una empresa nueva no puede tener un RUC con el dígito mal',
+  format($$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
+           values ('juridica', '20000000002', 'EMPRESA DIGITO MAL', %L, '987656080', 'trujillo')$$, :'rf'), 'clientes_ruc_valido');
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, direccion, sede)
+values ('natural', '10000253', 'Persona', 'PIDE FACTURA', '987656081', 'Jr. Factura 81', 'trujillo')
+returning id as cv \gset
+select crear_prestamo(:'cv', 1000, hoy() - 10, 12) as pv \gset
+select t.err('El asesor no registra RUC para facturar',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', ruc_de_dni('10000253')), 'No autorizado');
+set test.uid = :'CT';
+select t.err('RUC con letras o incompleto',
+  format($$select registrar_ruc_para_factura(%L, '1010000253')$$, :'pv'), '11 dígitos');
+select t.err('RUC con el dígito verificador mal',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', left(ruc_de_dni('10000253'), 10) ||
+         ((right(ruc_de_dni('10000253'), 1)::int + 1) % 10)), 'dígito verificador');
+select t.err('RUC válido pero de otra persona',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', ruc_de_dni('12345678')), 'no es del cliente');
+select t.err('Una persona natural no puede facturar con un RUC 20',
+  format($$select registrar_ruc_para_factura(%L, '20000000001')$$, :'pv'), 'no es del cliente');
+select t.err('Una empresa no puede cambiar su RUC al facturar',
+  format($$select registrar_ruc_para_factura(%L, '20000000001')$$, :'pf'), 'tiene registrado');
+select t.ok('El RUC de la empresa se valida', registrar_ruc_para_factura(:'pf', '20999999990') = '20999999990');
+select t.ok('El RUC 10 de su DNI se valida y queda en su ficha',
+  registrar_ruc_para_factura(:'pv', ruc_de_dni('10000253')) = ruc_de_dni('10000253'));
+reset role;
+select t.ok('Queda guardado en el cliente', (select ruc = ruc_de_dni('10000253') from clientes where id = :'cv'));
+select id as vq1 from cuotas where prestamo_id = :'pv' and numero = 1 \gset
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'vq1', hoy(), '[{"metodo":"efectivo","importe":100}]', 'factura') as r9 \gset
+reset role;
+select t.ok('Con el RUC validado, sale factura con ese RUC',
+  (select tipo = 'factura' and doc_tipo = 'RUC' and doc_numero = ruc_de_dni('10000253')
+     from comprobantes where id = (:'r9'::jsonb ->> 'comprobante')::uuid));
 
 -- ---------- Resultado ----------
 \o

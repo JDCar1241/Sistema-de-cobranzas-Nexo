@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase.js';
+import { env } from '../config/env.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 import {
   pasarelaActiva, yapeActivo, tokenYape, crearPagoYape, motivoRechazoYape, limitesYape, MotivoMercadoPago, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
@@ -344,8 +345,30 @@ export const estadoPago = asyncH(async (req, res) => {
   });
 });
 
-// GET /api/pagos-en-linea/config  ¿Está activa la pasarela?
-export const config = (_req, res) => res.json({ activa: pasarelaActiva(), yape: yapeActivo(), voucher: voucherIAActivo() });
+// Bancos por los 3 primeros dígitos del CCI
+const BANCOS_CCI = {
+  '002': 'BCP', '003': 'Interbank', '009': 'Scotiabank', '011': 'BBVA',
+  '018': 'Banco de la Nación', '023': 'BanBif', '035': 'Pichincha', '038': 'BanBif',
+};
+
+// Cuenta de Nexo para transferencias, armada con NEXO_CUENTAS (el CCI tiene 20 dígitos)
+function cuentaNexo() {
+  const numeros = env.nexoCuentas.map((c) => c.replace(/\D/g, '')).filter(Boolean);
+  if (!numeros.length) return null;
+  const cci = numeros.find((n) => n.length === 20) ?? null;
+  const cuenta = numeros.find((n) => n.length !== 20) ?? null;
+  return {
+    titular: env.nexoTitular || env.nexoBeneficiario.join(' '),
+    banco: env.nexoBanco || (cci && BANCOS_CCI[cci.slice(0, 3)]) || null,
+    cuenta,
+    cci,
+  };
+}
+
+// GET /api/pagos-en-linea/config  ¿Está activa la pasarela? + cuenta de Nexo para transferencias
+export const config = (_req, res) => res.json({
+  activa: pasarelaActiva(), yape: yapeActivo(), voucher: voucherIAActivo(), cuenta_nexo: cuentaNexo(),
+});
 
 // ---------- Transferencia con foto del voucher (33_transferencias_con_voucher.sql) ----------
 const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'];

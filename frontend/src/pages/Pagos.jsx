@@ -135,6 +135,13 @@ function CobroTransferencia({ prestamo, importe, mora, total, comprobante, onPag
   const [error, setError] = useState('');
   const [motivos, setMotivos] = useState([]);
   const entrada = useRef(null);
+  const [cuentaNexo, setCuentaNexo] = useState(null);
+
+  useEffect(() => {
+    let vivo = true;
+    api('/pagos-en-linea/config').then((c) => { if (vivo) setCuentaNexo(c.cuenta_nexo ?? null); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
 
   const problema = problemaImporte(importe, mora, total);
   const listo = !problema && referencia.trim().length >= 3 && !!foto;
@@ -180,6 +187,14 @@ function CobroTransferencia({ prestamo, importe, mora, total, comprobante, onPag
   return (
     <div className="cobro-transferencia">
       <span className="transferencia-marca">Cobrar transferencia</span>
+      {cuentaNexo && (
+        <dl className="cuenta-nexo">
+          <div><dt>Titular</dt><dd>{cuentaNexo.titular}</dd></div>
+          {cuentaNexo.banco && <div><dt>Banco</dt><dd>{cuentaNexo.banco}</dd></div>}
+          {cuentaNexo.cuenta && <div><dt>N.º de cuenta</dt><dd>{cuentaNexo.cuenta}</dd></div>}
+          {cuentaNexo.cci && <div><dt>CCI</dt><dd>{cuentaNexo.cci}</dd></div>}
+        </dl>
+      )}
       <ol className="qr-pasos chico">
         <li>Pide al cliente el voucher de su transferencia o depósito (app del banco, agente, Yape o Plin).</li>
         <li>Escribe el N.º de operación y toma una foto del voucher donde se lean el monto, la fecha y el beneficiario.</li>

@@ -84,7 +84,7 @@ export default function Comprobante() {
 
   return (
     <div className="pagina">
-      <div className="acciones no-imprimir" style={{ marginTop: 0, marginBottom: '1rem' }}>
+      <div className="acciones no-imprimir comprobante-acciones" style={{ marginTop: 0, marginBottom: '1rem' }}>
         <button className="btn btn-auto" onClick={() => window.print()}>Imprimir {esFactura ? 'factura' : 'boleta'}</button>
         {pagos[0] && <Link className="btn btn-sec btn-auto" to={`/pagos/${pagos[0].id}/constancia`}>Ver constancia</Link>}
         <Link className="btn btn-sec btn-auto" to="/pagos">Volver</Link>

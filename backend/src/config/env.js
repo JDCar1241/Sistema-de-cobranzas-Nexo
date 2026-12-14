@@ -32,4 +32,7 @@ export const env = {
   // A quién deben ir las transferencias: palabras del nombre y números de cuenta de Nexo
   nexoBeneficiario: lista(process.env.NEXO_BENEFICIARIO),
   nexoCuentas: lista(process.env.NEXO_CUENTAS),
+  // Cómo se muestra la cuenta al cobrar (opcionales): titular y banco
+  nexoTitular: process.env.NEXO_TITULAR?.trim() || null,
+  nexoBanco: process.env.NEXO_BANCO?.trim() || null,
 };

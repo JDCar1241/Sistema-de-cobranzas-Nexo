@@ -160,7 +160,8 @@ npm run dev               # http://localhost:3000
 | `MP_PUBLIC_KEY` | Public Key de la misma cuenta de Mercado Pago: cobrar Yape en caja con el celular y el código de aprobación del cliente |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude (platform.claude.com): lee las fotos de los vouchers de transferencia. Sin ella, la transferencia no se puede cobrar |
 | `NEXO_BENEFICIARIO` | Palabras del nombre del beneficiario de Nexo, separadas por coma (p. ej. `NEXO`) |
-| `NEXO_CUENTAS` | Números de cuenta o CCI de Nexo, separados por coma (se comparan los últimos dígitos visibles del voucher) |
+| `NEXO_CUENTAS` | Números de cuenta o CCI de Nexo, separados por coma (se comparan los últimos dígitos visibles del voucher). Se muestran en el recuadro de transferencia; el de 20 dígitos es el CCI |
+| `NEXO_TITULAR`, `NEXO_BANCO` | Opcionales: titular y banco que se muestran con la cuenta. Sin `NEXO_BANCO`, el banco sale de los 3 primeros dígitos del CCI |
 
 ### 3. Frontend
 

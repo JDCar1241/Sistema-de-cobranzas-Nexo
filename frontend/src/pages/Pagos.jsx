@@ -737,7 +737,7 @@ export default function Pagos() {
                 <p className="ayuda">Boleta de venta: la factura exige RUC. Si el cliente tiene negocio, registra su RUC en su ficha.</p>
               )}
               <p className="ayuda">
-                El comprobante cubre el interés (con IGV) y la mora (inafecta). Lo que va a capital solo figura en la constancia.
+                El comprobante lleva todo el pago: el interés (con IGV), la mora y el capital (inafectos).
               </p>
             </section>
 

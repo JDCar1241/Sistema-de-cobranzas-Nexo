@@ -187,6 +187,7 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px rgba(74, 92, 106, .18);
 }
 input:disabled { background: var(--superficie-2); color: var(--suave); box-shadow: var(--hundido); }
+input[readonly] { background: var(--superficie-2); cursor: default; }
 input[aria-invalid='true'] { border-color: var(--error); background: #fff8f7; }
 input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-shadow: none; }
 
@@ -804,6 +805,18 @@ dialog.confirmar .acciones { margin-top: 1rem; }
   padding: .1rem .6rem; border-radius: 999px; font-size: .85rem; letter-spacing: .02em;
 }
 .yape-qr-monto { font-size: 1.05rem; }
+
+/* ---------- Cobro con Yape (celular + código de aprobación) ---------- */
+.cobro-yape {
+  display: flex; flex-direction: column; gap: .5rem;
+  margin: .25rem 0 .75rem; padding: 1rem; border-radius: 14px;
+  background: #f6eff8; border: 1px solid #e3d0ea;
+}
+.cobro-yape-campos { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; }
+.cobro-yape-campos .campo { margin: 0; flex: 1 1 160px; max-width: 220px; }
+.cobro-yape .ayuda, .cobro-yape .alerta { margin: 0; }
+.btn-yape { background: #742284; border-color: #742284; }
+.btn-yape:hover:not(:disabled) { background: #5c1a69; border-color: #5c1a69; }
 
 /* ---------- QR del link de Mercado Pago ---------- */
 .qr-link { margin: 0 0 .9rem; }

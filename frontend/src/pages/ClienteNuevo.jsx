@@ -88,6 +88,9 @@ export default function ClienteNuevo() {
   const [buscando, setBuscando] = useState('');
   const [aviso, setAviso] = useState({});
   const [reps, setReps] = useState([]);   // representantes legales según SUNAT
+  // Solo se escribe el representante a mano si SUNAT no pudo darlo; si lo dio,
+  // únicamente se elige entre los suyos.
+  const [repManual, setRepManual] = useState(false);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState(null);
@@ -98,6 +101,16 @@ export default function ClienteNuevo() {
   };
 
   const esEmpresa = f.tipo === 'juridica';
+
+  // Otro RUC invalida el representante elegido: hay que volver a buscar
+  const cambiarRuc = (e) => {
+    const ruc = soloDigitos(e.target.value, 11);
+    if (ruc === f.ruc) return;
+    setF((p) => ({ ...p, ruc, rep_dni: '', rep_nombres: '', rep_apellidos: '' }));
+    setReps([]);
+    setRepManual(false);
+    setAviso((a) => ({ ...a, rep_dni: '' }));
+  };
 
   // Llena el representante elegido; nombres y apellidos exactos desde su DNI
   async function usarRepresentante(r) {
@@ -131,9 +144,11 @@ export default function ClienteNuevo() {
         }));
         const validos = (r.representantes || []).filter(conDni);
         setReps(validos);
+        setRepManual(!validos.length);
         if (validos.length) {
           await usarRepresentante(preferido(validos));
         } else {
+          setF((p) => ({ ...p, rep_dni: '', rep_nombres: '', rep_apellidos: '' }));
           setAviso((a) => ({
             ...a,
             rep_dni: r.representantes === null
@@ -143,6 +158,8 @@ export default function ClienteNuevo() {
         }
       }
     } catch (e) {
+      // Si SUNAT no respondió por un RUC válido, no se puede comprobar el representante
+      if (clave === 'ruc' && /^20\d{9}$/.test(f.ruc)) setRepManual(true);
       const sinDatos = e.message === 'Sin resultados';
       setAviso((a) => ({
         ...a,
@@ -157,6 +174,8 @@ export default function ClienteNuevo() {
     if (esEmpresa) {
       if (!/^20\d{9}$/.test(f.ruc)) return 'El RUC debe tener 11 dígitos y empezar con 20.';
       if (!f.razon_social.trim()) return 'Falta la razón social.';
+      if (!repManual && !reps.some((r) => r.documento === f.rep_dni))
+        return 'Busca el RUC y elige uno de los representantes registrados en SUNAT.';
       if (!/^\d{8}$/.test(f.rep_dni)) return 'El DNI del representante debe tener 8 dígitos.';
       if (!f.rep_nombres.trim() || !f.rep_apellidos.trim())
         return 'Faltan los nombres o apellidos del representante.';
@@ -255,6 +274,7 @@ export default function ClienteNuevo() {
     setF(VACIO);
     setAviso({});
     setReps([]);
+    setRepManual(false);
     setError('');
     setCreado(null);
   }
@@ -314,7 +334,7 @@ export default function ClienteNuevo() {
             <section className="bloque">
               <h2>Datos de la empresa</h2>
               <Busqueda clave="ruc" valor={f.ruc} max={11} etiqueta="RUC" placeholder="Empieza con 20"
-                onChange={set('ruc', 11)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+                onChange={cambiarRuc} onBuscar={buscar} buscando={buscando} aviso={aviso} />
               <div className="campo">
                 <label htmlFor="razon_social">Razón social</label>
                 <input id="razon_social" value={f.razon_social} onChange={set('razon_social')} />
@@ -323,29 +343,39 @@ export default function ClienteNuevo() {
 
             <section className="bloque">
               <h2>Representante legal</h2>
-              <p className="suave chico">Persona que firma el contrato en nombre de la empresa. Se llena solo al buscar el RUC.</p>
+              <p className="suave chico">
+                {repManual
+                  ? 'Persona que firma el contrato en nombre de la empresa.'
+                  : 'Persona que firma el contrato en nombre de la empresa. Sale de SUNAT al buscar el RUC y no se puede cambiar por otra.'}
+              </p>
               {reps.length > 1 && (
                 <div className="campo">
                   <label htmlFor="rep_sunat">Representantes registrados en SUNAT ({reps.length})</label>
                   <select id="rep_sunat" value={f.rep_dni}
                     onChange={(e) => { const r = reps.find((x) => x.documento === e.target.value); if (r) usarRepresentante(r); }}>
-                    {!reps.some((x) => x.documento === f.rep_dni) && <option value={f.rep_dni}>Otro (escrito a mano)</option>}
                     {reps.map((r) => (
                       <option key={r.documento} value={r.documento}>{r.nombre} · {r.cargo || 'sin cargo'}</option>
                     ))}
                   </select>
                 </div>
               )}
-              <Busqueda clave="rep_dni" valor={f.rep_dni} max={8} etiqueta="DNI del representante" placeholder="8 dígitos"
-                onChange={set('rep_dni', 8)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+              {repManual ? (
+                <Busqueda clave="rep_dni" valor={f.rep_dni} max={8} etiqueta="DNI del representante" placeholder="8 dígitos"
+                  onChange={set('rep_dni', 8)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+              ) : (
+                <div className="campo">
+                  <label htmlFor="rep_dni">DNI del representante</label>
+                  <input id="rep_dni" readOnly value={f.rep_dni} placeholder="Busca el RUC primero" />
+                </div>
+              )}
               <div className="grid-2">
                 <div className="campo">
                   <label htmlFor="rep_nombres">Nombres</label>
-                  <input id="rep_nombres" value={f.rep_nombres} onChange={set('rep_nombres')} />
+                  <input id="rep_nombres" readOnly={!repManual} value={f.rep_nombres} onChange={set('rep_nombres')} />
                 </div>
                 <div className="campo">
                   <label htmlFor="rep_apellidos">Apellidos</label>
-                  <input id="rep_apellidos" value={f.rep_apellidos} onChange={set('rep_apellidos')} />
+                  <input id="rep_apellidos" readOnly={!repManual} value={f.rep_apellidos} onChange={set('rep_apellidos')} />
                 </div>
               </div>
             </section>

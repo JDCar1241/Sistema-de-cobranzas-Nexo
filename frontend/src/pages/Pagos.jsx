@@ -12,9 +12,91 @@ import { useConfirmar } from '../components/Confirmar.jsx';
 const cerrarLinksAnulados = (prestamoId) =>
   api('/pagos-en-linea/enlaces/cerrar-anulados', { method: 'POST', body: { prestamo_id: prestamoId } }).catch(() => {});
 
-// Yape y transferencia se cobran con el QR y link de Mercado Pago por el importe del medio:
-// el pago se registra solo cuando el cliente paga.
+// Yape (celular + código de aprobación) y transferencia (QR y link) se cobran por Mercado Pago
+// por el importe del medio: el pago se registra solo, no con "Registrar pago".
 const POR_MERCADO_PAGO = ['yape', 'transferencia'];
+
+// Por qué el importe del medio no se puede cobrar por Mercado Pago (null si se puede)
+function problemaImporte(importe, mora, total) {
+  if (!(importe > 0)) return 'Ingresa el importe.';
+  if (importe > total) return `El importe pasa lo que falta de la cuota (${soles(total)}).`;
+  if (importe <= mora) return `El importe debe cubrir más que la mora (${soles(mora)}).`;
+  return null;
+}
+
+// Cobro con Yape: el cliente da su celular y el código de aprobación de su app Yape
+function CobroYape({ prestamo, importe, mora, total, onPagado }) {
+  const [celular, setCelular] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [cobrando, setCobrando] = useState(false);
+  const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
+
+  // Se propone el celular del cliente (se puede cambiar si yapea desde otro número)
+  useEffect(() => {
+    if (!prestamo.cliente_id) return;
+    supabase.from('clientes').select('telefono').eq('id', prestamo.cliente_id).maybeSingle()
+      .then(({ data }) => {
+        const tel = String(data?.telefono ?? '').replace(/\D/g, '').slice(-9);
+        if (/^9\d{8}$/.test(tel)) setCelular((c) => c || tel);
+      });
+  }, [prestamo.cliente_id]);
+
+  const problema = problemaImporte(importe, mora, total);
+  const listo = !problema && /^9\d{8}$/.test(celular) && /^\d{6}$/.test(codigo);
+
+  async function cobrar() {
+    if (!listo || cobrando) return;
+    setCobrando(true); setError(''); setAviso('');
+    try {
+      const r = await api('/pagos-en-linea/yape', {
+        method: 'POST', body: { prestamo_id: prestamo.id, importe, celular, codigo },
+      });
+      if (r.estado === 'pagado') {
+        onPagado({ importe: r.importe, mora: r.mora, pagoId: r.pago_id, codigo: r.codigo, medio: 'Yape' });
+      } else if (r.estado === 'revisar') {
+        setError(`Yape cobró ${soles(r.importe)}, pero el pago quedó para revisar: ${r.nota ?? 'no coincide con la cuota'}`);
+      } else {
+        setAviso(r.mensaje);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCodigo('');   // el código de aprobación sirve una sola vez
+      setCobrando(false);
+    }
+  }
+  const enter = (e) => { if (e.key === 'Enter') { e.preventDefault(); cobrar(); } };
+
+  return (
+    <div className="cobro-yape">
+      <span className="yape-qr-marca">Cobrar con Yape</span>
+      <ol className="qr-pasos chico">
+        <li>Pide al cliente que abra su app Yape y entre a <strong>Código de aprobación</strong>.</li>
+        <li>Escribe su celular y el código de 6 dígitos que le aparece.</li>
+        <li>Pulsa <strong>Cobrar</strong>: el pago se registra al momento, con su constancia.</li>
+      </ol>
+      <div className="cobro-yape-campos">
+        <div className="campo">
+          <label htmlFor="yape-cel">Celular del Yape</label>
+          <input id="yape-cel" inputMode="numeric" maxLength={9} value={celular} placeholder="9XXXXXXXX"
+            autoComplete="off" onKeyDown={enter} onChange={(e) => setCelular(e.target.value.replace(/\D/g, ''))} />
+        </div>
+        <div className="campo">
+          <label htmlFor="yape-cod">Código de aprobación</label>
+          <input id="yape-cod" inputMode="numeric" maxLength={6} value={codigo} placeholder="6 dígitos"
+            autoComplete="one-time-code" onKeyDown={enter} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} />
+        </div>
+        <button type="button" className="btn btn-auto btn-yape" disabled={!listo || cobrando} onClick={cobrar}>
+          {cobrando ? 'Cobrando…' : `Cobrar ${soles(importe || 0)}`}
+        </button>
+      </div>
+      {problema && <p className="ayuda ayuda-aviso">{problema}</p>}
+      {error && <div className="alerta alerta-error" role="alert">{error}</div>}
+      {aviso && <div className="alerta alerta-aviso" role="status">{aviso}</div>}
+    </div>
+  );
+}
 
 // QR del medio: espera a que se termine de escribir el importe para no crear un link por cada tecla
 function QrDelMedio({ prestamo, medio, importe, mora, total, onPagado }) {
@@ -23,9 +105,8 @@ function QrDelMedio({ prestamo, medio, importe, mora, total, onPagado }) {
     const t = setTimeout(() => setListo(importe), 700);
     return () => clearTimeout(t);
   }, [importe]);
-  if (!(importe > 0)) return <p className="ayuda">Ingresa el importe para mostrar el QR.</p>;
-  if (importe > total) return <p className="ayuda ayuda-aviso">El importe pasa lo que falta de la cuota ({soles(total)}).</p>;
-  if (importe <= mora) return <p className="ayuda ayuda-aviso">El importe debe cubrir más que la mora ({soles(mora)}).</p>;
+  const problema = problemaImporte(importe, mora, total);
+  if (problema) return <p className="ayuda ayuda-aviso">{problema}</p>;
   if (listo !== importe) return <p className="suave">Preparando el QR…</p>;
   return (
     <LinkDePago key={importe} prestamoId={prestamo.id} clienteId={prestamo.cliente_id}
@@ -184,13 +265,19 @@ export default function Pagos() {
     cargarPrestamo(p.id);
   }
 
+  // Cobro por Mercado Pago (Yape o QR de transferencia) ya registrado
+  function alCobrar(info) {
+    setQrPagado(info); setHecho(null); setError('');
+    cargarPrestamo(prestamo.id); cargarRecientes();
+  }
+
   async function guardar(e) {
     e.preventDefault();
     setError('');
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
     if (conQr) {
-      return setError('Yape y transferencia se cobran con su QR: cuando el cliente pague, se registra solo. Luego registra aquí los demás medios.');
+      return setError('Yape y transferencia se cobran por Mercado Pago en su propio recuadro y se registran solos. Luego registra aquí los demás medios.');
     }
     for (const i of partes.keys()) {
       const etiqueta = partes.length > 1 ? ` (medio ${i + 1})` : '';
@@ -276,7 +363,7 @@ export default function Pagos() {
           <div>
             <strong>¡Pago recibido!</strong>
             <p>
-              {soles(qrPagado.importe)} por Mercado Pago
+              {soles(qrPagado.importe)} {qrPagado.medio ? `con ${qrPagado.medio}` : 'por Mercado Pago'}
               {qrPagado.mora > 0 && <> (incluye {soles(qrPagado.mora)} de mora)</>}. Ya quedó registrado.
             </p>
             {qrPagado.pagoId && (
@@ -427,12 +514,12 @@ export default function Pagos() {
                         onChange={(e) => cambiarParte(i, 'importe', e.target.value.replace(',', '.'))} />
                     </div>
                   </div>
-                  {POR_MERCADO_PAGO.includes(x.metodo) && (
-                    <QrDelMedio prestamo={prestamo} medio={x.metodo} importe={montos[i]} mora={mora} total={totalCuota}
-                      onPagado={(info) => {
-                        setQrPagado(info); setHecho(null);
-                        cargarPrestamo(prestamo.id); cargarRecientes();
-                      }} />
+                  {x.metodo === 'yape' && (
+                    <CobroYape prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota} onPagado={alCobrar} />
+                  )}
+                  {x.metodo === 'transferencia' && (
+                    <QrDelMedio prestamo={prestamo} medio="transferencia" importe={montos[i]} mora={mora} total={totalCuota}
+                      onPagado={alCobrar} />
                   )}
                   {i > 0 && (
                     <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
@@ -465,8 +552,8 @@ export default function Pagos() {
               {conQr && (
                 <p className="ayuda">
                   {partes.length > 1
-                    ? 'Primero cobra con el QR: al pagarse se registra solo y aquí queda lo que falta para los demás medios.'
-                    : 'Este pago se registra solo cuando el cliente paga con el QR.'}
+                    ? 'Primero cobra el Yape o la transferencia en su recuadro: se registra solo y aquí queda lo que falta para los demás medios.'
+                    : 'Este pago se registra solo al cobrarlo en su recuadro.'}
                 </p>
               )}
               <button className="btn btn-auto" disabled={guardando || conQr || !(saldoCuota > 0)}>

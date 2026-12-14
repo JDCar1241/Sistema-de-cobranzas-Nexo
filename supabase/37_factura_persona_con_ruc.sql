@@ -1,6 +1,6 @@
 -- =====================================================================
--- 36 · FACTURA PARA PERSONAS NATURALES CON RUC
--- Ejecutar DESPUÉS de 01..35. Se puede ejecutar más de una vez.
+-- 37 · FACTURA PARA PERSONAS NATURALES CON RUC
+-- Ejecutar DESPUÉS de 01..36. Se puede ejecutar más de una vez.
 --
 -- La factura exige que el adquirente tenga RUC (Reglamento de Comprobantes
 -- de Pago, art. 4, num. 1.1). Hasta ahora solo las empresas (RUC 20) tenían

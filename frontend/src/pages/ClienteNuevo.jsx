@@ -244,7 +244,7 @@ export default function ClienteNuevo() {
           dni: f.dni,
           nombres: f.nombres.trim(),
           apellidos: f.apellidos.trim(),
-          // persona con negocio: su RUC 10 se forma con el DNI (36_factura_persona_con_ruc.sql)
+          // persona con negocio: su RUC 10 se forma con el DNI (37_factura_persona_con_ruc.sql)
           ruc: f.tiene_ruc ? rucDeDni(f.dni) : null,
           ...contacto,
         };

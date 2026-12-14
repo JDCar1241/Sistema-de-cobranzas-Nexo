@@ -1,5 +1,5 @@
 // RUC 10 de una persona natural: SUNAT lo forma con su DNI.
-// 10 + DNI + dígito verificador (módulo 11). Igual que ruc_de_dni() en 36_factura_persona_con_ruc.sql.
+// 10 + DNI + dígito verificador (módulo 11). Igual que ruc_de_dni() en 37_factura_persona_con_ruc.sql.
 export function rucDeDni(dni) {
   if (!/^\d{8}$/.test(dni || '')) return '';
   const base = `10${dni}`;

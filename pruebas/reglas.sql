@@ -620,8 +620,9 @@ select t.ok('El pago parcial cubre la mora y 100 de la cuota', (select mora = 15
 select t.ok('Sin mora hasta el vencimiento de la siguiente cuota', mora_pendiente(:'zq1', :'zv'::date + 30) = 0);
 select t.ok('Al día siguiente vuelve sobre el monto de la cuota: 313.45 × 1 % = 3.13', mora_pendiente(:'zq1', :'zv'::date + 31) = 3.13);
 select t.ok('10 días después de la pausa: 31.35 (no baja por el pago parcial)', mora_pendiente(:'zq1', :'zv'::date + 40) = 31.35);
-select t.ok('mora_de_cuota cuenta solo los días con mora (5 + 10)',
-  (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'dias_mora')::int = 15
+-- los 5 días antes del abono ya se pagaron: quedan 10 con mora pendiente (36)
+select t.ok('mora_de_cuota cuenta solo los días con mora pendiente (10)',
+  (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'dias_mora')::int = 10
   and (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'base')::numeric = 313.45);
 select registrar_pago(:'zq1', 31.35 + 50, :'zv'::date + 40, 'efectivo') as pz2 \gset
 select t.ok('Otro pago después de la pausa vuelve a pausar hasta el siguiente vencimiento',
@@ -948,7 +949,30 @@ delete from configuracion where clave = 'dias_simulados';
 select t.ok('Al borrarla, vuelve la fecha real', hoy() = :'hoy_real'::date);
 
 -- =====================================================================
-set t.grupo = '25 Factura para personas con RUC';
+set t.grupo = '25 Días con mora pendiente';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000095', 'Cliente', 'DIASMORA', '987659095', 'trujillo') returning id as cdm \gset
+select crear_prestamo(:'cdm', 1000, hoy() - 70, 12) as pdm \gset
+reset role;
+select id as dq1, fecha_vencimiento as dv from cuotas where prestamo_id = :'pdm' and numero = 1 \gset
+select t.ok('Sin abonos: días con mora = días de atraso',
+  (select (d ->> 'dias_mora')::int = 5 and (d ->> 'dias_atraso')::int = 5 from (select mora_de_cuota(:'dq1', :'dv'::date + 5) as d) x));
+-- abono 5 días después del vencimiento (paga esos 5 días de mora); pausa hasta el vencimiento + 30
+set role authenticated; set test.uid = :'A';
+select registrar_pago(:'dq1', mora_pendiente(:'dq1', :'dv'::date + 5) + 100, :'dv'::date + 5, 'efectivo');
+reset role;
+select t.ok('Durante la pausa no hay días con mora', (mora_de_cuota(:'dq1', :'dv'::date + 15) ->> 'dias_mora')::int = 0);
+select t.ok('Tras el abono y la pausa: 40 días de atraso, pero 10 con mora pendiente',
+  (select (d ->> 'dias_mora')::int = 10 and (d ->> 'dias_atraso')::int = 40 from (select mora_de_cuota(:'dq1', :'dv'::date + 40) as d) x));
+select t.ok('La mora pendiente es de esos 10 días (10 × 1 % × 313.45)', mora_pendiente(:'dq1', :'dv'::date + 40) = 31.35);
+set role authenticated; set test.uid = :'CT';
+select t.ok('La vista de cuotas trae los días con mora de hoy',
+  (select dias_mora = dias_mora_pendiente(id, hoy()) and dias_mora > 0 and dias_mora < dias_atraso from v_cuotas where id = :'dq1'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '26 Factura para personas con RUC';
 select t.ok('RUC 10 de un DNI con su dígito verificador', ruc_de_dni('12345678') = '10123456781');
 select t.ok('RUC 10 de otro DNI', ruc_de_dni('10000250') = '10100002502');
 set role authenticated; set test.uid = :'AT';

@@ -271,7 +271,7 @@ export default function ClienteDetalle() {
                     {(cuotas[p.id] || []).map((q) => {
                       const color = colorVencimiento(q.fecha_vencimiento, Number(q.saldo) > 0, hoy);
                       return (
-                        <tr key={q.id} className={`fila-${color}`}>
+                        <tr key={q.id} className={`fila-${color}${Number(q.saldo) > 0 ? '' : ' fila-pagada'}`}>
                           <td>{q.numero}</td>
                           <td>
                             {fecha(q.fecha_vencimiento)}

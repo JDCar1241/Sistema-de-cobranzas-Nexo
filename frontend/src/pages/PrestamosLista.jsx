@@ -183,7 +183,7 @@ export default function PrestamosLista() {
             {!cargando && filas.map((p) => {
               const color = colorVencimiento(p.primer_vencimiento_pendiente, p.estado_actual !== 'cancelado');
               return (
-              <tr key={p.id} className={`fila-${color}`}>
+              <tr key={p.id} className={`fila-${color}${p.estado_actual === 'cancelado' ? ' fila-pagada' : ''}`}>
                 <td><Link className="enlace-cliente" to={`/prestamos/${p.id}`}><strong>{p.codigo}</strong></Link></td>
                 <td><Link className="enlace-cliente" to={`/clientes/${p.cliente_id}`}>{p.cliente}</Link></td>
                 {veTodas && <td>{nombreSede(sedes, p.sede)}</td>}
@@ -229,7 +229,7 @@ export default function PrestamosLista() {
             {!cargando && otras.map((p) => {
               const color = colorVencimiento(p.primer_vencimiento_pendiente, p.estado_actual !== 'cancelado');
               return (
-                <tr key={p.id} className={`fila-${color} fila-otra-sede`}>
+                <tr key={p.id} className={`fila-${color} fila-otra-sede${p.estado_actual === 'cancelado' ? ' fila-pagada' : ''}`}>
                   <td><strong>{p.codigo}</strong></td>
                   <td>
                     {p.cliente}

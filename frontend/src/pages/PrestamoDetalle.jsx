@@ -196,7 +196,7 @@ export default function PrestamoDetalle() {
                 const vencida = saldo > 0 && q.fecha_vencimiento < hoy;
                 const color = colorVencimiento(q.fecha_vencimiento, saldo > 0, hoy);
                 return (
-                  <tr key={q.id} className={`fila-${color}`}>
+                  <tr key={q.id} className={`fila-${color}${saldo > 0 ? '' : ' fila-pagada'}`}>
                     <td>{q.numero}</td>
                     <td>{fecha(q.fecha_vencimiento)}</td>
                     <td>
@@ -349,7 +349,7 @@ export default function PrestamoDetalle() {
                         const c = cp?.comprobantes;
                         return c
                           ? <Link className="enlace-cliente" to={`/comprobantes/${c.id}`}>{TIPO_COMPROBANTE[c.tipo]} {numComprobante(c)}</Link>
-                          : <span className="suave chico" title="Pago solo a capital: no genera comprobante">Sin comprobante</span>;
+                          : <span className="suave chico">Sin comprobante</span>;
                       })()}
                     </td>
                   </tr>

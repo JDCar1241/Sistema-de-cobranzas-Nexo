@@ -18,14 +18,14 @@ const cerrarLinksAnulados = (prestamoId) =>
 const EN_SU_RECUADRO = ['yape', 'transferencia'];
 const PAGOS_POR_PAGINA = 10;
 
-// Comprobante (boleta o factura) de un pago; un pago solo a capital no tiene (31_comprobantes.sql)
+// Comprobante (boleta o factura) de un pago (31_comprobantes.sql; desde 38 todo pago tiene uno)
 const comprobanteDe = (g) => {
   const cp = Array.isArray(g?.comprobante_pagos) ? g.comprobante_pagos[0] : g?.comprobante_pagos;
   return cp?.comprobantes ?? null;
 };
 
 function EnlaceComprobante({ comprobante, boton = false }) {
-  if (!comprobante) return <span className="suave chico" title="Pago solo a capital: no genera comprobante">Sin comprobante</span>;
+  if (!comprobante) return <span className="suave chico" title="Este pago aún no tiene comprobante">Sin comprobante</span>;
   return (
     <Link className={boton ? 'btn btn-auto btn-chico' : 'enlace-cliente'} to={`/comprobantes/${comprobante.id}`}>
       {boton ? 'Ver ' : ''}{TIPO_COMPROBANTE[comprobante.tipo]} {numComprobante(comprobante)}
@@ -556,7 +556,7 @@ export default function Pagos() {
             </p>
             {qrPagado.comprobante
               ? <EnlaceComprobante comprobante={qrPagado.comprobante} boton />
-              : qrPagado.buscado && <p className="suave chico">Pago {qrPagado.codigo}: fue solo a capital, no genera comprobante.</p>}
+              : qrPagado.buscado && <p className="suave chico">Pago {qrPagado.codigo}: su comprobante aún no está disponible.</p>}
           </div>
           <button type="button" className="btn-enlace chico" onClick={() => setQrPagado(null)}>Cerrar</button>
         </div>
@@ -572,7 +572,7 @@ export default function Pagos() {
           <div style={{ marginTop: '.5rem' }}>
             {hecho.comprobante
               ? <EnlaceComprobante comprobante={hecho.comprobante} boton />
-              : <span className="suave chico">Este pago fue solo a capital: no genera comprobante.</span>}
+              : <span className="suave chico">Su comprobante aún no está disponible.</span>}
           </div>
         </div>
       )}
@@ -758,11 +758,7 @@ export default function Pagos() {
                 <p className="ayuda">Boleta de venta: la factura exige RUC. Si el cliente tiene negocio, registra su RUC en su ficha.</p>
               )}
               <p className="ayuda">
-<<<<<<< HEAD
-                El comprobante cubre el interés (con IGV) y la mora (inafecta). Lo que va a capital no es una venta y no lleva comprobante.
-=======
-                El comprobante lleva todo el pago: el interés (con IGV), la mora y el capital (inafectos).
->>>>>>> ae3fedee2d6d8eff42e3cdea6b317978604c39f1
+                El comprobante lleva todo el pago: la cuota (interés + capital, con IGV) y la mora (inafecta).
               </p>
             </section>
 

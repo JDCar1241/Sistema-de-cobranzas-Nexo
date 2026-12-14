@@ -452,6 +452,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .comprobante-totales dt { color: var(--suave); }
 .comprobante-totales dd { margin: 0; font-weight: 600; }
 .comprobante-total { border-top: 1px solid var(--borde); padding-top: .35rem; font-size: 1.1rem; }
+.comprobante-pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: .5rem; }
+.comprobante-pie .comprobante-totales { margin: 0 0 0 auto; flex: 1 1 260px; }
+.comprobante-qr { display: flex; flex-direction: column; gap: .35rem; max-width: 260px; }
+.comprobante-qr img { width: 120px; height: 120px; }
+.comprobante-qr code { overflow-wrap: anywhere; font-size: .75rem; }
 
 /* ---------- contrato de préstamo ---------- */
 .contrato {

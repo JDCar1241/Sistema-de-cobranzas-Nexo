@@ -143,6 +143,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `37_factura_persona_con_ruc.sql` | La factura exige RUC. Una persona natural con negocio puede registrar su RUC 10 (10 + DNI + dígito verificador, `ruc_de_dni()`): recibe boleta con su DNI o, si la pide, factura con su RUC. Sin RUC, siempre boleta |
 | `38_comprobante_pago_completo.sql` | El importe total de la boleta o factura es todo lo pagado: interés gravado con IGV + mora y amortización de capital como operaciones inafectas. Todo pago lleva comprobante. Completa los comprobantes ya emitidos con su capital |
 | `39_igv_toda_la_cuota.sql` | El IGV (18 %) se calcula sobre todo lo cobrado de la cuota (interés + capital), en una sola línea gravada; la mora sigue inafecta. Recalcula los comprobantes ya emitidos (el total no cambia) |
+| `40_validar_ruc_factura.sql` | Al pedir factura, la caja escribe el RUC del cliente y Nexo lo valida antes de emitirla (11 dígitos, 10 o 20, dígito verificador, que sea el RUC 10 de su DNI o el RUC 20 de la empresa) y lo guarda en su ficha. Todo RUC nuevo debe tener el dígito verificador correcto |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

@@ -162,7 +162,7 @@ begin
   insert into representantes (dni, nombres, apellidos)
   values ('00000106', 'Pedro', 'Castro León') returning id into v_rep;
   insert into clientes (tipo, ruc, razon_social, representante_id, telefono, correo, direccion, sede, created_at)
-  values ('juridica', '20000000106', 'INVERSIONES DEMO NORTE S.A.C.', v_rep, '044000106',
+  values ('juridica', '20000000109', 'INVERSIONES DEMO NORTE S.A.C.', v_rep, '044000106',
           'contacto@demo.nexo.test', 'Jr. Ejemplo 450', 'trujillo', now() - interval '12 days')
   returning id into c;
   p := pg_temp.demo_prestamo(c, 8000, 18, 10);

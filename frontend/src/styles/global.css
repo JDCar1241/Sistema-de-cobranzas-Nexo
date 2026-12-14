@@ -923,3 +923,7 @@ dialog.confirmar .acciones { margin-top: 1rem; }
   margin: 0 0 1rem; padding: .6rem .9rem; border-radius: 10px;
   background: #fff4e0; border: 1px solid #f0c27a; color: #7a4b00; font-size: .92rem;
 }
+
+/* RUC para la factura: campo y botón Validar en una fila */
+.fila-ruc { display: flex; gap: .5rem; align-items: stretch; }
+.fila-ruc input { flex: 1; min-width: 0; max-width: 16rem; }

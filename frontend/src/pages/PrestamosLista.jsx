@@ -36,6 +36,7 @@ export default function PrestamosLista() {
     FILTROS.some(([v]) => v === params.get('estado')) ? params.get('estado') : 'mes'
   );
   const [filas, setFilas] = useState([]);
+  const [otras, setOtras] = useState([]);   // al buscar: préstamos de otras sedes (solo para verlos)
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);   // sube cuando llega un cambio en tiempo real
@@ -77,15 +78,23 @@ export default function PrestamosLista() {
         return consulta;
       };
 
-      let { data, error: e } = await armar(CAMPOS + CAMPOS_MORA);
+      // Quien solo ve su sede también encuentra, al buscar, préstamos de otras sedes
+      // (24_mora_pausa_y_otras_sedes.sql); si la función aún no existe, no se muestran
+      const texto = q.replace(/[%*,()]/g, ' ').trim();
+      const otrasSedes = texto.length >= 2 && !veTodas
+        ? supabase.rpc('buscar_prestamos_otras_sedes', { p_texto: texto })
+        : Promise.resolve({ data: [] });
+
+      let [{ data, error: e }, { data: deOtras }] = await Promise.all([armar(CAMPOS + CAMPOS_MORA), otrasSedes]);
       if (e) ({ data, error: e } = await armar(CAMPOS));
       if (cancelado) return;
+      setOtras(deOtras || []);
       if (e) setError('No se pudieron cargar los préstamos.');
       else setFilas(data);
       setCargando(false);
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
-  }, [q, estado, sede, version]);
+  }, [q, estado, sede, version, veTodas]);
 
   const columnas = veTodas ? 9 : 8;
 
@@ -132,7 +141,7 @@ export default function PrestamosLista() {
           </thead>
           <tbody>
             {cargando && <tr><td colSpan={columnas} className="tabla-vacia">Cargando…</td></tr>}
-            {!cargando && filas.length === 0 && (
+            {!cargando && filas.length === 0 && otras.length === 0 && (
               <tr><td colSpan={columnas} className="tabla-vacia">
                 {q ? 'No hay préstamos que coincidan con la búsqueda.'
                   : estado === 'mes' ? 'No hay préstamos que venzan este mes ni morosos.'
@@ -175,6 +184,38 @@ export default function PrestamosLista() {
                   )}
                 </td>
               </tr>
+              );
+            })}
+            {!cargando && otras.length > 0 && (
+              <tr className="fila-separador">
+                <td colSpan={columnas}>
+                  <strong>De otras sedes</strong>{' '}
+                  <span className="suave chico">· coinciden con la búsqueda, pero se atienden en su sede</span>
+                </td>
+              </tr>
+            )}
+            {!cargando && otras.map((p) => {
+              const color = colorVencimiento(p.primer_vencimiento_pendiente, p.estado_actual !== 'cancelado');
+              return (
+                <tr key={p.id} className={`fila-${color} fila-otra-sede`}>
+                  <td><strong>{p.codigo}</strong></td>
+                  <td>
+                    {p.cliente}
+                    <div><span className="badge badge-otra-sede">Sede {nombreSede(sedes, p.sede)}</span></div>
+                  </td>
+                  <td>
+                    {fecha(p.fecha_otorgamiento)}
+                    <div className="suave chico">{p.plazo_meses} cuotas</div>
+                  </td>
+                  <td>{soles(p.monto_capital)}</td>
+                  <td>{soles(p.total_a_pagar)}</td>
+                  <td>
+                    {soles(p.saldo_pendiente)}
+                    {Number(p.mora_pendiente) > 0 && <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>}
+                  </td>
+                  <td>{p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}</td>
+                  <td><span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></td>
+                </tr>
               );
             })}
           </tbody>

@@ -58,3 +58,16 @@ export async function consultarRuc(ruc) {
     direccion: d.direccion_completa ?? d.direccion ?? null,
   };
 }
+
+// Representantes legales registrados en SUNAT (POST /ruc-representantes).
+// El nombre viene como "APELLIDO_P APELLIDO_M NOMBRES".
+export async function consultarRepresentantes(ruc) {
+  const lista = await llamar('ruc-representantes', { ruc });
+  return (Array.isArray(lista) ? lista : []).map((r) => ({
+    tipoDocumento: String(r.tipo_de_documento ?? '').trim().toUpperCase(),
+    documento: String(r.numero_de_documento ?? '').trim(),
+    nombre: String(r.nombre ?? '').trim(),
+    cargo: String(r.cargo ?? '').trim(),
+    desde: r.fecha_desde ?? null,
+  }));
+}

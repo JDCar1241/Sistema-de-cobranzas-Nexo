@@ -174,7 +174,7 @@ export default function PrestamoDetalle() {
         <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(p.saldo_pendiente)}</strong></div>
         {mora > 0 && (
           <div className="resumen-item">
-            <span className="suave chico">Mora a hoy (1 % diario)</span>
+            <span className="suave chico">Mora a hoy (1 % diario de lo que falta)</span>
             <strong className="txt-error">{soles(mora)}</strong>
           </div>
         )}

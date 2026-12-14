@@ -16,7 +16,7 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato (no a clientes con préstamos vencidos o en cobranza judicial) |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
 | Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia |
-| Link de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp para pagar a distancia; el pago se registra solo |
+| Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -124,7 +124,9 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `21_pagos_simples.sql` | Sin pago adelantado; cualquier cantidad de pagos por cuota; Yape en caja con QR y N.º de operación |
 | `22_sin_monto_minimo.sql` | Quita del todo el monto mínimo: la validación del préstamo solo exige monto mayor que cero (límite diario y tope por cliente siguen igual) |
 | `23_referencia_unica.sql` | Un N.º de operación no se repite en transferencias ni en Yape (sin distinguir mayúsculas ni espacios); antes revisa que no haya repetidos |
-| `24_prestamos_con_atraso.sql` | Sin préstamo nuevo (ni solicitud) si el cliente tiene préstamos vencidos o en cobranza judicial; la fecha de otorgamiento sigue libre (pasada o futura); "extrajudicial" pasa a decir "cobranza judicial" |
+| `24_mora_pausa_y_otras_sedes.sql` | Mora de 1 % diario sobre lo que falta de la cuota; si se amortiza con la cuota vencida, la mora se detiene hasta el siguiente vencimiento. Al buscar préstamos también salen los de otras sedes, marcados con su sede |
+| `25_fecha_de_hoy_y_abono_minimo.sql` | Los pagos se registran con la fecha de hoy (solo el administrador pone una fecha pasada). Un abono menor al 10 % de la cuota se acepta, pero no detiene la mora ni cuenta para el año de cobranza judicial |
+| `26_prestamos_con_atraso.sql` | Sin préstamo nuevo (ni solicitud) si el cliente tiene préstamos vencidos o en cobranza judicial; la fecha de otorgamiento sigue libre (pasada o futura); "extrajudicial" pasa a decir "cobranza judicial" |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

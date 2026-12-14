@@ -1,6 +1,6 @@
 -- =====================================================================
--- 24 · SIN PRÉSTAMO NUEVO SI EL CLIENTE TIENE ATRASOS · "COBRANZA JUDICIAL"
--- Ejecutar DESPUÉS de 01..23. Se puede ejecutar más de una vez.
+-- 26 · SIN PRÉSTAMO NUEVO SI EL CLIENTE TIENE ATRASOS · "COBRANZA JUDICIAL"
+-- Ejecutar DESPUÉS de 01..25. Se puede ejecutar más de una vez.
 --
 --  * Un cliente con un préstamo vencido (alguna cuota impaga después de su
 --    vencimiento) o en cobranza judicial no recibe otro préstamo hasta
@@ -71,7 +71,7 @@ revoke all on function solicitudes_validar_nueva() from public, anon, authentica
 
 -- ---------- 4. "Cobranza extrajudicial" → "cobranza judicial" ----------
 -- Los mensajes están dentro de funciones de 20 y 21 (registrar_pago,
--- simular_adelanto, registrar_pago_en_linea, el trigger de cuotas...).
+-- simular_adelanto, registrar_pago_en_linea, el trigger de cuotas...) y 25.
 -- En vez de copiar cada función entera, se reescribe su texto aquí.
 do $$
 declare r record;
@@ -81,6 +81,10 @@ begin
     execute replace(pg_get_functiondef(r.oid), 'cobranza extrajudicial', 'cobranza judicial');
   end loop;
 end $$;
+
+-- Descripción de la configuración del abono mínimo (25)
+update configuracion set descripcion = replace(descripcion, 'para extrajudicial', 'para cobranza judicial')
+ where descripcion like '%para extrajudicial%';
 
 -- Notas ya guardadas en links y pagos por revisar
 update enlaces_pago set nota = replace(nota, 'cobranza extrajudicial', 'cobranza judicial')

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, numeroWhatsapp } from '../lib/fmt';
@@ -10,9 +12,68 @@ const mensaje = (e) =>
   `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}` +
   (e.mora > 0 ? ' a medianoche, porque la mora aumenta cada día.' : '.');
 
+const PASOS_QR = (
+  <>
+    <li>Escanea el QR con la cámara del celular.</li>
+    <li>En Mercado Pago, elige <strong>Yape</strong> e ingresa tu celular.</li>
+    <li>Ingresa el código de aprobación que aparece en tu app Yape.</li>
+  </>
+);
+
+// QR del link: el monto ya va fijado en Mercado Pago, el cliente no lo puede cambiar
+function QrDelLink({ enlace, img, onAmpliar }) {
+  if (!img) return null;
+  return (
+    <div className="yape-qr qr-link">
+      <img src={img} alt={`QR para pagar ${soles(enlace.importe)}`} width="200" height="200" />
+      <div className="yape-qr-txt">
+        <span className="yape-qr-marca">Paga con Yape</span>
+        <span className="yape-qr-monto">Monto: <strong>{soles(enlace.importe)}</strong></span>
+        <ol className="qr-pasos chico">{PASOS_QR}</ol>
+        <span className="chico">El pago se registra solo en Nexo y el cliente recibe su constancia.</span>
+        <div className="qr-acciones">
+          <button type="button" className="btn btn-auto btn-chico" onClick={onAmpliar}>Pantalla completa</button>
+          <a className="btn-enlace chico" href={img}
+            download={`qr-${enlace.prestamo_codigo}-cuota-${enlace.cuota_numero}.png`}>Descargar QR</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// El QR ocupando la pantalla, para que el cliente lo escanee desde el monitor (Esc o clic fuera cierra)
+function QrPantallaCompleta({ enlace, img, onCerrar }) {
+  useEffect(() => {
+    const tecla = (e) => { if (e.key === 'Escape') onCerrar(); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [onCerrar]);
+  return (
+    <div className="qr-pantalla" role="dialog" aria-modal="true" aria-label="QR para pagar con Yape" onClick={onCerrar}>
+      <div className="qr-pantalla-caja" onClick={(e) => e.stopPropagation()}>
+        <span className="yape-qr-marca">Paga con Yape</span>
+        <strong className="qr-pantalla-monto">{soles(enlace.importe)}</strong>
+        <span className="suave">Cuota {enlace.cuota_numero} · Préstamo {enlace.prestamo_codigo}</span>
+        <img src={img} alt={`QR para pagar ${soles(enlace.importe)}`} />
+        <ol className="qr-pasos">{PASOS_QR}</ol>
+        <button type="button" className="btn btn-sec btn-auto" onClick={onCerrar}>Cerrar</button>
+      </div>
+    </div>
+  );
+}
+
 // Genera (o reutiliza) el link de Mercado Pago de la cuota pendiente más antigua
-export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado }) {
+export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial, onCerrar, onEnviado, onPagado }) {
   const [enlace, setEnlace] = useState(null);
+  const [img, setImg] = useState('');
+  const [ampliado, setAmpliado] = useState(false);
+  const [estado, setEstado] = useState('pendiente');   // pendiente | pagado | revisar | anulado
+  const [pagado, setPagado] = useState(null);
+  const [verAyuda, setVerAyuda] = useState(false);     // tras 30 s sin aviso, ofrece verificar a mano
+  const [verificando, setVerificando] = useState(false);
+  const [aviso, setAviso] = useState('');
+  const alPagar = useRef(onPagado);
+  alPagar.current = onPagado;
   const [error, setError] = useState('');
   const [telefono, setTelefono] = useState(telInicial || '');
   const [copiado, setCopiado] = useState(false);
@@ -26,6 +87,57 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
       .then((e) => { setEnlace(e); if (!telInicial && e.telefono) setTelefono(e.telefono); })
       .catch((e) => setError(e.message));
   }, [prestamoId, telInicial]);
+
+  // Dibuja el QR del link
+  useEffect(() => {
+    if (!enlace?.url) return undefined;
+    let vivo = true;
+    QRCode.toDataURL(enlace.url, { width: 720, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#2b0a33' } })
+      .then((d) => { if (vivo) setImg(d); })
+      .catch(() => setImg(''));
+    return () => { vivo = false; };
+  }, [enlace?.url]);
+
+  // Cada 4 s revisa si el link ya se pagó (lo marca el aviso de Mercado Pago al backend)
+  const revisar = useRef(null);
+  useEffect(() => {
+    if (!enlace?.id) return undefined;
+    let vivo = true;
+    revisar.current = async () => {
+      const { data } = await supabase.from('enlaces_pago').select('estado').eq('id', enlace.id).maybeSingle();
+      if (!vivo || !data || data.estado === 'pendiente') return false;
+      if (data.estado === 'pagado') {
+        const { data: mp } = await supabase.from('pagos_mercado_pago')
+          .select('pago_id, pagos(codigo)').eq('enlace_id', enlace.id).eq('estado', 'registrado')
+          .limit(1).maybeSingle();
+        if (!vivo) return true;
+        const info = { importe: enlace.importe, mora: enlace.mora, pagoId: mp?.pago_id ?? null, codigo: mp?.pagos?.codigo ?? '' };
+        setPagado(info);
+        setAmpliado(false);
+        alPagar.current?.(info);
+      }
+      setEstado(data.estado);
+      return true;
+    };
+    const intervalo = setInterval(async () => { if (await revisar.current?.()) clearInterval(intervalo); }, 4000);
+    const ayuda = setTimeout(() => setVerAyuda(true), 30000);
+    return () => { vivo = false; clearInterval(intervalo); clearTimeout(ayuda); };
+  }, [enlace?.id, enlace?.importe, enlace?.mora]);
+
+  // Si el aviso de Mercado Pago no llegó (p. ej. el servidor dormía), se consulta a mano
+  async function verificar() {
+    setVerificando(true);
+    setAviso('');
+    try {
+      const r = await api(`/pagos-en-linea/enlaces/${enlace.id}/verificar`, { method: 'POST' });
+      const listo = await revisar.current?.();
+      if (!listo && !r.pagos_encontrados) setAviso('Mercado Pago todavía no tiene un pago aprobado para este QR.');
+    } catch (e) {
+      setAviso(e.message);
+    } finally {
+      setVerificando(false);
+    }
+  }
 
   async function copiar() {
     try {
@@ -53,7 +165,7 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
     <div className="link-pago">
       <div className="link-pago-cab">
         <div>
-          <strong>Link de pago</strong>
+          <strong>QR y link de pago</strong>
           {enlace && <span className="suave chico"> · Cuota {enlace.cuota_numero} · vence el {fecha(enlace.vence_at)}</span>}
         </div>
         {enlace && (
@@ -68,8 +180,36 @@ export default function LinkDePago({ prestamoId, clienteId, telefono: telInicial
       {!enlace && !error && <p className="suave">Generando el link en Mercado Pago…</p>}
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
-      {enlace && (
+      {enlace && estado === 'pagado' && (
+        <div className="pago-recibido pago-recibido-chico" role="status">
+          <div className="pago-recibido-check" aria-hidden="true">✓</div>
+          <div>
+            <strong>¡Pago recibido!</strong>
+            <p>{soles(enlace.importe)} con Yape por Mercado Pago. Ya quedó registrado.</p>
+            {pagado?.pagoId && <Link className="enlace-cliente" to={`/pagos/${pagado.pagoId}/constancia`}>Ver constancia {pagado.codigo}</Link>}
+          </div>
+        </div>
+      )}
+      {enlace && estado === 'anulado' && (
+        <div className="alerta alerta-aviso">Este QR y su link se anularon porque la cuota cambió. Ciérralo y genera uno nuevo.</div>
+      )}
+      {enlace && estado === 'revisar' && (
+        <div className="alerta alerta-aviso">Llegó un pago que no coincide con la cuota: quedó para revisar en el detalle del préstamo.</div>
+      )}
+
+      {enlace && estado === 'pendiente' && (
         <>
+          {ampliado && img && <QrPantallaCompleta enlace={enlace} img={img} onCerrar={() => setAmpliado(false)} />}
+          <QrDelLink enlace={enlace} img={img} onAmpliar={() => setAmpliado(true)} />
+          {verAyuda && (
+            <p className="chico">
+              ¿El cliente ya pagó y no aparece?{' '}
+              <button type="button" className="btn-enlace chico" disabled={verificando} onClick={verificar}>
+                {verificando ? 'Verificando…' : 'Verificar con Mercado Pago'}
+              </button>
+              {aviso && <span className="suave"> · {aviso}</span>}
+            </p>
+          )}
           <div className="link-pago-url">
             <input readOnly value={enlace.url} aria-label="Link de pago" onFocus={(e) => e.target.select()} />
             <button type="button" className="btn btn-sec btn-auto btn-chico" onClick={copiar}>

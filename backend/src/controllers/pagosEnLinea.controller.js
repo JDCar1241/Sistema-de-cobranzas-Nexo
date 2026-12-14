@@ -233,12 +233,18 @@ export const cobrarYape = asyncH(async (req, res) => {
     });
   } catch (err) {
     await supabase.from('enlaces_pago').delete().eq('id', enlace.id).eq('estado', 'pendiente');
-    // Monto fuera de lo que Mercado Pago acepta para Yape: se dice cuánto sí acepta
+    // "transaction_amount" inválido: si el monto está fuera del rango de Yape, se dice cuánto acepta.
+    // Si está dentro, Mercado Pago da ese mismo error cuando quien paga es el dueño de la cuenta que cobra.
     if (err instanceof MotivoMercadoPago && /transaction_amount/i.test(err.motivo)) {
       const lim = await limitesYape();
-      const rango = lim?.min && lim?.max ? ` Para Yape acepta de ${soles(lim.min)} a ${soles(lim.max)}.`
-        : lim?.min ? ` Para Yape el mínimo es ${soles(lim.min)}.` : '';
-      throw new HttpError(400, `Mercado Pago no acepta cobrar ${soles(importe)} con Yape.${rango} (${err.motivo})`);
+      const fuera = lim && ((lim.min && importe < lim.min) || (lim.max && importe > lim.max));
+      if (fuera) {
+        const rango = lim.min && lim.max ? `de ${soles(lim.min)} a ${soles(lim.max)}` : lim.min ? `desde ${soles(lim.min)}` : `hasta ${soles(lim.max)}`;
+        throw new HttpError(400, `Mercado Pago no acepta cobrar ${soles(importe)} con Yape: acepta ${rango}.`);
+      }
+      throw new HttpError(400, 'Mercado Pago no permite este cobro: suele pasar cuando el Yape (o el correo del cliente) '
+        + 'es de la misma persona dueña de la cuenta de Mercado Pago que cobra. Prueba con el Yape del cliente, '
+        + `no con el de la empresa. (${err.motivo})`);
     }
     throw err;
   }

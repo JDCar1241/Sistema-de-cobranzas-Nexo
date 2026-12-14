@@ -804,20 +804,11 @@ dialog.confirmar .acciones { margin-top: 1rem; }
   padding: .1rem .6rem; border-radius: 999px; font-size: .85rem; letter-spacing: .02em;
 }
 .yape-qr-monto { font-size: 1.05rem; }
-.yape-qr-prueba { color: #742284; font-weight: 600; }
-.cuentas-banco {
-  display: flex; gap: .75rem; flex-wrap: wrap; align-items: stretch;
-  margin: .25rem 0 .75rem; padding: .9rem 1rem; border-radius: 14px;
-  background: var(--superficie-2); border: 1px solid var(--borde);
-}
-.cuenta-banco { display: flex; flex-direction: column; gap: .1rem; min-width: 210px; }
-.cuentas-banco p { flex-basis: 100%; margin: 0; }
 
 /* ---------- QR del link de Mercado Pago ---------- */
 .qr-link { margin: 0 0 .9rem; }
 .qr-link img { border-color: #009ee3; }
 .qr-pasos { margin: .2rem 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: .1rem; }
-.btn-qr { margin-top: .75rem; }
 
 /* ---------- Préstamos de otras sedes en la búsqueda ---------- */
 .fila-separador td { background: var(--superficie-2); padding-top: .6rem; padding-bottom: .6rem; }

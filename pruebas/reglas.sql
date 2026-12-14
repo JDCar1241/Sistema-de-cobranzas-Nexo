@@ -119,7 +119,7 @@ select t.ok('Empresa con representante',
   t.v($$with r as (insert into representantes (dni, nombres, apellidos) values ('40000001','Rep','Legal') returning id)
         insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
         select 'juridica','20123456789','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
-select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'ruc');
+select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'cliente_juridica_ok');
 select t.err('Editar teléfono a inválido', $$update clientes set telefono = '12' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 8 dígitos', $$update clientes set telefono = '98765432' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 10 dígitos', $$update clientes set telefono = '9876543210' where dni = '10000001'$$, 'telefono');
@@ -784,15 +784,16 @@ select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100},{"metodo
 reset role;
 select (:'r2'::jsonb ->> 'comprobante')::uuid as cb2 \gset
 select t.ok('Dos medios en una operación: un solo comprobante', (select count(*) from comprobante_pagos where comprobante_id = :'cb2') = 2);
-select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante solo lleva el interés',
-  (select interes = 200 and total = 200 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
+select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante lleva todo el pago (38)',
+  (select interes = 200 and capital = 13.45 and total = 213.45 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
 select t.ok('Numeración correlativa sin saltos', (select b.numero = a.numero + 1 from comprobantes a, comprobantes b where a.id = :'cb1' and b.id = :'cb2'));
 select id as bq2 from cuotas where prestamo_id = :'pb' and numero = 2 \gset
 set role authenticated; set test.uid = :'CT';
 select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":296}]') as r3 \gset
 select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":17.45}]') as r4 \gset
 reset role;
-select t.ok('Un pago que solo cubre capital no lleva comprobante', (:'r4'::jsonb ->> 'comprobante') is null);
+select t.ok('Un pago que solo cubre capital también lleva comprobante (38)',
+  (select capital = 17.45 and interes = 0 and total = 17.45 from comprobantes where id = (:'r4'::jsonb ->> 'comprobante')::uuid));
 
 select mora_pendiente(:'fq1', hoy()) as fmora \gset
 set role authenticated; set test.uid = :'CT';
@@ -969,6 +970,60 @@ select t.ok('La mora pendiente es de esos 10 días (10 × 1 % × 313.45)', mora_
 set role authenticated; set test.uid = :'CT';
 select t.ok('La vista de cuotas trae los días con mora de hoy',
   (select dias_mora = dias_mora_pendiente(id, hoy()) and dias_mora > 0 and dias_mora < dias_atraso from v_cuotas where id = :'dq1'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '26 Factura para personas con RUC';
+select t.ok('RUC 10 de un DNI con su dígito verificador', ruc_de_dni('12345678') = '10123456781');
+select t.ok('RUC 10 de otro DNI', ruc_de_dni('10000250') = '10100002502');
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, direccion, sede, ruc)
+values ('natural', '10000250', 'Persona', 'CON RUC', '987656070', 'Jr. Negocio 70', 'trujillo', ruc_de_dni('10000250'))
+returning id as cr \gset
+select t.err('Una persona no puede tener un RUC que no es de su DNI',
+  $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede, ruc)
+    values ('natural', '10000251', 'Persona', 'RUC AJENO', '987656071', 'trujillo', '10100002502')$$, 'cliente_natural_ok');
+select t.err('Ni un RUC 10 con el dígito verificador mal',
+  $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede, ruc)
+    values ('natural', '10000252', 'Persona', 'DIGITO MAL', '987656072', 'trujillo', '10100002520')$$, 'cliente_natural_ok');
+select t.err('Una empresa sigue necesitando RUC 20',
+  format($$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
+           values ('juridica', '10100002502', 'EMPRESA MAL', %L, '987656073', 'trujillo')$$, :'rf'), 'cliente_juridica_ok');
+select crear_prestamo(:'cr', 1000, hoy() - 10, 12) as pr \gset
+reset role;
+select id as rq1 from cuotas where prestamo_id = :'pr' and numero = 1 \gset
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'rq1', hoy(), '[{"metodo":"efectivo","importe":100}]') as r7 \gset
+select pagar_cuota(:'rq1', hoy(), '[{"metodo":"efectivo","importe":100}]', 'factura') as r8 \gset
+reset role;
+select (:'r7'::jsonb ->> 'comprobante')::uuid as cr1 \gset
+select (:'r8'::jsonb ->> 'comprobante')::uuid as cr2 \gset
+select t.ok('Persona con RUC: boleta por defecto, con su DNI',
+  (select tipo = 'boleta' and serie = 'B001' and doc_tipo = 'DNI' and doc_numero = '10000250' from comprobantes where id = :'cr1'));
+select t.ok('Persona con RUC: si la pide, factura con su RUC 10',
+  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '10100002502' from comprobantes where id = :'cr2'));
+select t.ok('Cliente sin RUC sigue recibiendo boleta aunque pidan factura',
+  (select tipo = 'boleta' from comprobantes where id = :'cb1'));
+set role authenticated; set test.uid = :'AT';
+update clientes set ruc = ruc_de_dni(dni) where id = :'cb';
+select t.ok('Se le puede registrar el RUC a un cliente que ya existe', (select ruc = '10100000607' from clientes where id = :'cb'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '27 Comprobante con todo el pago';
+select t.ok('Todo pago tiene comprobante',
+  (select count(*) from pagos p where not exists (select 1 from comprobante_pagos cp where cp.pago_id = p.id)) = 0);
+select t.ok('Total = interés + mora + capital en todos',
+  (select bool_and(interes + inafecto + capital = total) from comprobantes));
+select t.ok('El total del comprobante = lo pagado (importe + mora) en todos',
+  (select bool_and(c.total = x.pagado) from comprobantes c
+     join (select cp.comprobante_id, sum(p.importe + p.mora) as pagado
+             from comprobante_pagos cp join pagos p on p.id = cp.pago_id group by 1) x on x.comprobante_id = c.id));
+select t.err('No se acepta un total que no cuadra',
+  format($$insert into comprobantes (tipo, serie, numero, fecha_emision, prestamo_id, cliente_id, doc_tipo, doc_numero,
+           cliente_nombre, interes, gravado, igv, inafecto, capital, total)
+           values ('boleta', 'B001', 999999, hoy(), %L, %L, 'DNI', '10000060', 'X', 100, 84.75, 15.25, 0, 50, 100)$$, :'pb', :'cb'),
+  'comprobantes_montos_ok');
 reset role;
 
 -- ---------- Resultado ----------

@@ -13,7 +13,12 @@ import { SEDES } from '../config/sedes';
 // documento, detalle con unidad de medida, valor y precio unitario, totales por tipo de
 // operación, IGV, importe en letras, valor resumen y código QR.
 // El interés ya incluye el IGV: se muestra su valor de venta y el IGV por separado.
+<<<<<<< HEAD
 // La mora es una operación inafecta. El capital no va: la devolución de capital no es una venta.
+=======
+// La mora y la amortización de capital van como operaciones inafectas (38_comprobante_pago_completo.sql):
+// el importe total es todo lo pagado, igual que en la constancia.
+>>>>>>> ae3fedee2d6d8eff42e3cdea6b317978604c39f1
 const TITULO = { boleta: 'Boleta de venta electrónica', factura: 'Factura electrónica' };
 // Catálogo 01 (tipo de comprobante) y catálogo 06 (tipo de documento de identidad)
 const COD_TIPO = { factura: '01', boleta: '03' };
@@ -143,6 +148,16 @@ export default function Comprobante() {
                   <td className="num">{dos(c.inafecto)}</td>
                 </tr>
               )}
+              {Number(c.capital) > 0 && (
+                <tr>
+                  <td className="num">1.00</td>
+                  <td>ZZ</td>
+                  <td>Amortización de capital del préstamo {c.prestamos?.codigo}{cuota ? `, cuota N.º ${cuota}` : ''} (inafecto)</td>
+                  <td className="num">{dos(c.capital)}</td>
+                  <td className="num">{dos(c.capital)}</td>
+                  <td className="num">{dos(c.capital)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -155,7 +170,7 @@ export default function Comprobante() {
           <dl className="comprobante-totales">
             <div><dt>Op. gravada</dt><dd>{soles(c.gravado)}</dd></div>
             <div><dt>Op. exonerada</dt><dd>{soles(0)}</dd></div>
-            <div><dt>Op. inafecta</dt><dd>{soles(c.inafecto)}</dd></div>
+            <div><dt>Op. inafecta</dt><dd>{soles(Number(c.inafecto) + Number(c.capital || 0))}</dd></div>
             <div><dt>Total descuentos</dt><dd>{soles(0)}</dd></div>
             <div><dt>IGV (18 %)</dt><dd>{soles(c.igv)}</dd></div>
             <div className="comprobante-total"><dt>Importe total</dt><dd>{soles(c.total)}</dd></div>
@@ -166,7 +181,10 @@ export default function Comprobante() {
         <footer className="constancia-pie suave chico">
           Representación impresa de la {titulo.toLowerCase()} {num}.
           {' '}Pago{pagos.length > 1 ? 's' : ''} {pagos.map((g) => g.codigo).join(', ')} · Préstamo {c.prestamos?.codigo}.
+<<<<<<< HEAD
           {' '}La amortización de capital no es una venta y no forma parte de este comprobante.
+=======
+>>>>>>> ae3fedee2d6d8eff42e3cdea6b317978604c39f1
           <br />
           Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.
         </footer>

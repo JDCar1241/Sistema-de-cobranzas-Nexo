@@ -84,7 +84,7 @@ export default function Inicio() {
     ['Clientes nuevos hoy', v(stats?.clientesHoy), 'userPlus', 'ic-azul', ''],
     ['Préstamos de hoy', v(stats?.prestamosHoy), 'plusCircle', 'ic-verde', ''],
     ['Préstamos vigentes', v(stats?.vigentes), 'check', 'ic-ok', ''],
-    ['Préstamos vencidos', v(stats?.vencidos), 'alert',
+    ['Préstamos morosos', v(stats?.vencidos), 'alert',
       stats?.vencidos ? 'ic-rojo' : 'ic-gris', stats?.vencidos ? 'txt-error' : ''],
   ];
 

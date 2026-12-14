@@ -83,13 +83,13 @@ export default function Cobranza() {
       <div className="cabecera-pagina">
         <div>
           <h1>Por cobrar</h1>
-          <p className="suave">Préstamos vencidos. Contacta al cliente y registra aquí el contacto.</p>
+          <p className="suave">Préstamos morosos. Contacta al cliente y registra aquí el contacto.</p>
         </div>
       </div>
 
       <div className="resumen resumen-3">
-        <div className="resumen-item"><span className="suave chico">Préstamos vencidos</span><strong>{deSede.length}</strong></div>
-        <div className="resumen-item"><span className="suave chico">Saldo vencido total</span><strong className="txt-error">{soles(totalVencido)}</strong></div>
+        <div className="resumen-item"><span className="suave chico">Préstamos morosos</span><strong>{deSede.length}</strong></div>
+        <div className="resumen-item"><span className="suave chico">Saldo en mora total</span><strong className="txt-error">{soles(totalVencido)}</strong></div>
         <div className="resumen-item">
           <span className="suave chico">Sin contactar nunca</span>
           <strong>{deSede.filter((f) => !f.ultima_notificacion).length}</strong>
@@ -107,13 +107,13 @@ export default function Cobranza() {
       <div className="tabla-wrap">
         <table className="tabla">
           <thead>
-            <tr><th>Cliente</th><th>Préstamo</th><th>Vencido</th><th>Contacto</th><th>Último contacto</th><th></th></tr>
+            <tr><th>Cliente</th><th>Préstamo</th><th>En mora</th><th>Contacto</th><th>Último contacto</th><th></th></tr>
           </thead>
           <tbody>
             {cargando && <tr><td colSpan="6" className="tabla-vacia">Cargando…</td></tr>}
             {!cargando && visibles.length === 0 && (
               <tr><td colSpan="6" className="tabla-vacia">
-                {deSede.length === 0 ? 'No hay préstamos vencidos. 🎉' : 'Sin coincidencias.'}
+                {deSede.length === 0 ? 'No hay préstamos morosos. 🎉' : 'Sin coincidencias.'}
               </td></tr>
             )}
             {!cargando && visibles.map((f) => {

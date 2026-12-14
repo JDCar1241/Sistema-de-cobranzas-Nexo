@@ -63,7 +63,7 @@ export default function Indicadores() {
 
   const barras = [
     ['Vigentes', ind.prestamos_vigentes, 'barra-ok'],
-    ['Vencidos', ind.prestamos_vencidos, 'barra-error'],
+    ['Morosos', ind.prestamos_vencidos, 'barra-error'],
     ['Cancelados', ind.prestamos_cancelados, 'barra-gris'],
     ...(ind.prestamos_extrajudiciales != null ? [['En cobranza judicial', ind.prestamos_extrajudiciales, 'barra-error']] : []),
   ];
@@ -120,8 +120,8 @@ export default function Indicadores() {
           <table className="tabla">
             <thead>
               <tr>
-                <th>Sede</th><th>Préstamos</th><th>Vigentes</th><th>Vencidos</th><th>Cancelados</th>
-                <th>Capital prestado</th><th>Saldo por cobrar</th><th>Saldo vencido</th><th></th>
+                <th>Sede</th><th>Préstamos</th><th>Vigentes</th><th>Morosos</th><th>Cancelados</th>
+                <th>Capital prestado</th><th>Saldo por cobrar</th><th>Saldo en mora</th><th></th>
               </tr>
             </thead>
             <tbody>
@@ -146,14 +146,14 @@ export default function Indicadores() {
 
       <section className="seccion">
         <div className="seccion-cab">
-          <h2>Mayores saldos vencidos</h2>
-          <Link className="enlace-cliente" to="/prestamos?estado=vencido">Ver todos los vencidos →</Link>
+          <h2>Mayores saldos en mora</h2>
+          <Link className="enlace-cliente" to="/prestamos?estado=vencido">Ver todos los morosos →</Link>
         </div>
         <div className="tabla-wrap">
           <table className="tabla">
-            <thead><tr><th>Cliente</th><th>Préstamo</th><th>Cuotas vencidas</th><th>Saldo vencido</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Préstamo</th><th>Cuotas vencidas</th><th>Saldo en mora</th></tr></thead>
             <tbody>
-              {top.length === 0 && <tr><td colSpan="4" className="tabla-vacia">No hay préstamos vencidos.</td></tr>}
+              {top.length === 0 && <tr><td colSpan="4" className="tabla-vacia">No hay préstamos morosos.</td></tr>}
               {top.map((t) => (
                 <tr key={t.prestamo_id}>
                   <td>{t.cliente}</td>

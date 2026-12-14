@@ -21,7 +21,7 @@ const PERIODOS = [
 const ESTADOS = [
   ['todos', 'Todos'],
   ['vigente', 'Vigentes'],
-  ['vencido', 'Vencidos'],
+  ['vencido', 'Morosos'],
 ];
 const POR_PAGINA = 50;
 
@@ -196,7 +196,7 @@ export default function PrestamosLista() {
                 <td>
                   {soles(p.saldo_pendiente)}
                   {p.estado_actual === 'vencido' && (
-                    <div className="txt-error chico">Vencido {soles(p.saldo_vencido)}</div>
+                    <div className="txt-error chico">En mora {soles(p.saldo_vencido)}</div>
                   )}
                   {Number(p.mora_pendiente) > 0 && (
                     <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>

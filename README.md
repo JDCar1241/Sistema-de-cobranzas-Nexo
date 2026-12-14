@@ -15,9 +15,10 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Clientes | Registrar personas (DNI) y empresas (RUC), con autocompletado de nombres |
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato (no a clientes con préstamos vencidos o en cobranza judicial) |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
-| Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia |
+| Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia. Se cobran también préstamos de otras sedes |
 | Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo. En Pagos, el medio Transferencia muestra este QR y link por el importe de ese medio (también abonos parciales) |
 | Yape en caja | En Pagos, el medio Yape cobra al momento con el celular del cliente y el código de aprobación de su app Yape (Mercado Pago); el pago se registra solo |
+| Transferencia con voucher | En Pagos, el medio Transferencia pide el N.º de operación y una foto del voucher. Una IA (Claude Haiku 5.5) lee la foto y el backend compara N.º, monto, fecha (hasta 3 días antes) y beneficiario (Nexo): si todo coincide, el pago se registra al instante; si no, muestra el motivo. La foto queda en un bucket privado como respaldo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -134,6 +135,9 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `29_sin_abono_minimo.sql` | Quita el abono mínimo del 10 % del `25`: cualquier abono a una cuota vencida detiene la mora hasta el siguiente vencimiento y cuenta para el año de cobranza judicial |
 | `30_mora_sobre_la_cuota.sql` | La mora vuelve a ser el 1 % diario del monto total de la cuota, aunque tenga pagos parciales (la pausa tras un abono se mantiene) |
 | `31_comprobantes.sql` | Boletas (B001) y facturas (F001): cada cuota guarda su interés y capital; cada pago se aplica a mora, interés y capital; por cada operación con interés o mora se emite un comprobante (interés con IGV incluido, mora inafecta). Personas con DNI: boleta; empresas: factura o boleta. También emite los de pagos ya registrados |
+| `32_cobro_en_otras_sedes.sql` | El cliente paga en cualquier sede: cobranzas busca y cobra préstamos de otras sedes en Pagos (efectivo, Yape o QR). Quien cobra un préstamo ve ese préstamo, su constancia y su comprobante; los demás de otras sedes siguen ocultos |
+| `33_transferencias_con_voucher.sql` | Una transferencia solo se registra con su voucher aprobado (tabla `vouchers_transferencia`, con lo leído por la IA y el resultado). La misma foto o el mismo N.º no se aprueban dos veces. `pagar_transferencia_validada()` la llama solo el backend y registra el pago a nombre del cajero |
+| `34_prestamos_otras_sedes.sql` | El asesor presta a clientes de cualquier sede (con límite diario, tope por cliente, cliente al día y solicitud al gerente, como siempre). El préstamo es de la sede del cliente; quien lo otorgó también lo ve, con su contrato y su solicitud |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 
@@ -154,6 +158,9 @@ npm run dev               # http://localhost:3000
 | `FRONTEND_URL` | Direcciones del frontend separadas por coma, por ejemplo `http://localhost:5173` |
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Mercado Pago (opcional: sin ellas la pasarela queda apagada) |
 | `MP_PUBLIC_KEY` | Public Key de la misma cuenta de Mercado Pago: cobrar Yape en caja con el celular y el código de aprobación del cliente |
+| `ANTHROPIC_API_KEY` | Clave de la API de Claude (platform.claude.com): lee las fotos de los vouchers de transferencia. Sin ella, la transferencia no se puede cobrar |
+| `NEXO_BENEFICIARIO` | Palabras del nombre del beneficiario de Nexo, separadas por coma (p. ej. `NEXO`) |
+| `NEXO_CUENTAS` | Números de cuenta o CCI de Nexo, separados por coma (se comparan los últimos dígitos visibles del voucher) |
 
 ### 3. Frontend
 

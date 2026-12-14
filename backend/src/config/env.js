@@ -8,6 +8,7 @@ if (faltantes.length) {
 }
 
 const sinBarra = (s) => s?.trim().replace(/\/+$/, '') || null;
+const lista = (s) => (s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
 export const env = {
   port: Number(process.env.PORT) || 3000,
@@ -25,4 +26,10 @@ export const env = {
   // Dirección pública de este backend para recibir los avisos de Mercado Pago.
   // Render la define sola en RENDER_EXTERNAL_URL.
   publicApiUrl: sinBarra(process.env.PUBLIC_API_URL) || sinBarra(process.env.RENDER_EXTERNAL_URL),
+
+  // Transferencias con foto del voucher leída por IA (opcional: sin clave, apagado)
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
+  // A quién deben ir las transferencias: palabras del nombre y números de cuenta de Nexo
+  nexoBeneficiario: lista(process.env.NEXO_BENEFICIARIO),
+  nexoCuentas: lista(process.env.NEXO_CUENTAS),
 };

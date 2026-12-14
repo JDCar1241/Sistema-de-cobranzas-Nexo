@@ -3,26 +3,17 @@ import { asyncH, HttpError } from '../utils/HttpError.js';
 import {
   pasarelaActiva, yapeActivo, tokenYape, crearPagoYape, motivoRechazoYape, limitesYape, MotivoMercadoPago, crearPreferencia, cerrarPreferencia, obtenerPago, buscarPagosAprobados, firmaValida,
 } from '../services/mercadoPago.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { leerVoucher, compararVoucher, voucherIAActivo, MODELO_VOUCHER } from '../services/voucherIA.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const VEN_TODAS = ['administrador', 'gerente'];
 const DIAS_VIGENCIA = 7;
 const soles = (n) => `S/ ${Number(n).toFixed(2)}`;
 // Fecha de hoy en Lima (UTC−5, sin horario de verano), AAAA-MM-DD
 const hoyLima = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
 
-// req.user no trae la sede: se lee del perfil
-async function sedeDelUsuario(id) {
-  const { data, error } = await supabase.from('perfiles').select('sede').eq('id', id).maybeSingle();
-  if (error) throw new HttpError(500, 'No se pudo verificar la sede del usuario');
-  return data?.sede ?? null;
-}
-
-async function exigirSede(user, sedeCliente) {
-  if (VEN_TODAS.includes(user.rol)) return;
-  const sede = await sedeDelUsuario(user.id);
-  if (!sede || sede !== sedeCliente) throw new HttpError(403, 'El préstamo no pertenece a tu sede');
-}
+// Se cobra en cualquier sede: el cliente puede pagar su cuota donde le quede más cerca
+// (32_cobro_en_otras_sedes.sql). Las rutas ya limitan quién cobra.
 
 // Cierra en Mercado Pago los links que Nexo anuló (cuota pagada por otro medio o
 // cronograma cambiado), para que el cliente ya no pueda pagarlos. Si falla, se
@@ -98,11 +89,10 @@ async function prepararCobro(user, prestamoId, pedido) {
 
   const { data: p, error } = await supabase
     .from('prestamos')
-    .select('id, codigo, estado, saldo_pendiente, cliente:clientes(nombre_mostrar, telefono, correo, sede)')
+    .select('id, codigo, estado, saldo_pendiente, cliente:clientes(nombre_mostrar, telefono, correo)')
     .eq('id', prestamoId).maybeSingle();
   if (error) throw new HttpError(500, 'No se pudo leer el préstamo');
   if (!p) throw new HttpError(404, 'El préstamo no existe');
-  await exigirSede(user, p.cliente?.sede);
   if (p.estado === 'cancelado') throw new HttpError(400, 'El préstamo ya está cancelado');
   await cerrarAnulados(p.id);
 
@@ -278,11 +268,10 @@ export const verificarEnlace = asyncH(async (req, res) => {
   if (!UUID.test(id)) throw new HttpError(400, 'Link inválido');
 
   const { data: e, error } = await supabase
-    .from('enlaces_pago').select('id, prestamo:prestamos(cliente:clientes(sede))')
+    .from('enlaces_pago').select('id')
     .eq('id', id).maybeSingle();
   if (error) throw new HttpError(500, 'No se pudo leer el link de pago');
   if (!e) throw new HttpError(404, 'El link de pago no existe');
-  await exigirSede(req.user, e.prestamo?.cliente?.sede);
 
   const pagos = await buscarPagosAprobados(id);
   const resultados = [];
@@ -325,10 +314,9 @@ export const cerrarEnlacesAnulados = asyncH(async (req, res) => {
   const prestamoId = req.body?.prestamo_id;
   if (!UUID.test(prestamoId ?? '')) throw new HttpError(400, 'Préstamo inválido');
   const { data: p, error } = await supabase
-    .from('prestamos').select('id, cliente:clientes(sede)').eq('id', prestamoId).maybeSingle();
+    .from('prestamos').select('id').eq('id', prestamoId).maybeSingle();
   if (error) throw new HttpError(500, 'No se pudo leer el préstamo');
   if (!p) throw new HttpError(404, 'El préstamo no existe');
-  await exigirSede(req.user, p.cliente?.sede);
   res.json({ cerrados: await cerrarAnulados(p.id) });
 });
 
@@ -357,4 +345,79 @@ export const estadoPago = asyncH(async (req, res) => {
 });
 
 // GET /api/pagos-en-linea/config  ¿Está activa la pasarela?
-export const config = (_req, res) => res.json({ activa: pasarelaActiva(), yape: yapeActivo() });
+export const config = (_req, res) => res.json({ activa: pasarelaActiva(), yape: yapeActivo(), voucher: voucherIAActivo() });
+
+// ---------- Transferencia con foto del voucher (33_transferencias_con_voucher.sql) ----------
+const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGEN = 4 * 1024 * 1024;   // 4 MB (el frontend ya la achica)
+
+// Guarda la foto en el bucket privado "vouchers" (lo crea la primera vez). Si falla, el cobro sigue.
+async function guardarFoto(prestamoId, bytes, mediaType) {
+  const ruta = `${prestamoId}/${randomUUID()}.${mediaType.split('/')[1]}`;
+  let { error } = await supabase.storage.from('vouchers').upload(ruta, bytes, { contentType: mediaType });
+  if (error && /not found/i.test(error.message ?? '')) {
+    await supabase.storage.createBucket('vouchers', { public: false });
+    ({ error } = await supabase.storage.from('vouchers').upload(ruta, bytes, { contentType: mediaType }));
+  }
+  if (error) { console.error('No se pudo guardar la foto del voucher:', error.message); return null; }
+  return ruta;
+}
+
+// POST /api/pagos-en-linea/transferencia  { prestamo_id, importe, referencia, imagen, media_type, comprobante? }
+// La IA lee la foto; si el N.º de operación, el monto, la fecha y el beneficiario coinciden,
+// el pago se registra al instante. Si no, se devuelve el motivo para decírselo al cliente.
+export const cobrarTransferencia = asyncH(async (req, res) => {
+  if (!voucherIAActivo()) throw new HttpError(503, 'La validación de vouchers aún no está configurada (faltan ANTHROPIC_API_KEY o NEXO_BENEFICIARIO)');
+  const referencia = String(req.body?.referencia ?? '').trim();
+  const mediaType = String(req.body?.media_type ?? '');
+  const base64 = String(req.body?.imagen ?? '').replace(/^data:[^,]*,/, '');
+  const comprobante = ['factura', 'boleta'].includes(req.body?.comprobante) ? req.body.comprobante : null;
+  if (referencia.length < 3 || referencia.length > 40) throw new HttpError(400, 'Escribe el N.º de operación del voucher (de 3 a 40 caracteres)');
+  if (!TIPOS_IMAGEN.includes(mediaType)) throw new HttpError(400, 'La foto debe ser JPG, PNG o WEBP');
+  if (!base64) throw new HttpError(400, 'Falta la foto del voucher');
+  const bytes = Buffer.from(base64, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMAGEN) throw new HttpError(400, 'La foto debe pesar menos de 4 MB');
+  if (req.body?.importe == null) throw new HttpError(400, 'Falta el importe');
+
+  const { p, cuota, mora, importe } = await prepararCobro(req.user, req.body?.prestamo_id, req.body?.importe);
+
+  // Antes de gastar en la IA: ¿la foto o el N.º de operación ya se usaron?
+  const fotoHash = createHash('sha256').update(bytes).digest('hex');
+  const { data: usada } = await supabase.from('vouchers_transferencia')
+    .select('id').eq('foto_hash', fotoHash).eq('resultado', 'aprobado').limit(1).maybeSingle();
+  if (usada) throw new HttpError(409, 'Esta foto de voucher ya se usó en otro pago');
+  const { data: refUsada } = await supabase.from('pagos').select('codigo, fecha_pago')
+    .eq('metodo', 'transferencia').ilike('referencia', referencia.replace(/[%_\\]/g, '\\$&')).limit(1).maybeSingle();
+  if (refUsada) throw new HttpError(409, `El N.º de operación ${referencia} ya está registrado (pago ${refUsada.codigo}). Verifícalo con el cliente.`);
+
+  const leido = await leerVoucher({ base64, mediaType });
+  const motivos = compararVoucher(leido, { referencia, importe, hoy: hoyLima() });
+  const fotoPath = await guardarFoto(p.id, bytes, mediaType);
+
+  const { data: voucher, error: eIns } = await supabase.from('vouchers_transferencia').insert({
+    prestamo_id: p.id, cuota_id: cuota.id, importe, referencia, foto_hash: fotoHash, foto_path: fotoPath,
+    leido, resultado: motivos.length ? 'rechazado' : 'aprobado', motivos, modelo: MODELO_VOUCHER,
+    registrado_por: req.user.id,
+  }).select('id').single();
+  if (eIns) {
+    // índice único: otro cajero aprobó a la vez la misma foto o el mismo N.º
+    if (eIns.code === '23505') throw new HttpError(409, 'Esta foto o este N.º de operación ya se aprobó en otro pago');
+    throw new HttpError(500, 'No se pudo guardar la revisión del voucher');
+  }
+  if (motivos.length) return res.json({ estado: 'rechazado', motivos, leido });
+
+  const { data: r, error: ePago } = await supabase.rpc('pagar_transferencia_validada', {
+    p_voucher_id: voucher.id, p_comprobante: comprobante,
+  });
+  if (ePago) throw new HttpError(500, 'El voucher se aprobó, pero no se pudo registrar el pago');
+  if (!r?.ok) return res.json({ estado: 'rechazado', motivos: [r?.mensaje ?? 'No se pudo registrar el pago'], leido });
+
+  const pagoId = r.pagos?.[0] ?? null;
+  const { data: g } = pagoId
+    ? await supabase.from('pagos').select('codigo').eq('id', pagoId).maybeSingle()
+    : { data: null };
+  res.status(201).json({
+    estado: 'pagado', importe, mora: Math.min(importe, mora),
+    pago_id: pagoId, codigo: g?.codigo ?? '', comprobante_id: r.comprobante ?? null,
+  });
+});

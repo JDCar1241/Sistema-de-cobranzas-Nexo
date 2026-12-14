@@ -17,6 +17,14 @@ create temp table demo_p on commit drop as
 alter table pagos     disable trigger pagos_inmutables;
 alter table adelantos disable trigger adelantos_inmutables;
 
+-- Vouchers de transferencia de la demo (33; si aún no existe, no hace nada)
+do $$
+begin
+  if to_regclass('public.vouchers_transferencia') is not null then
+    delete from vouchers_transferencia where prestamo_id in (select id from demo_p);
+  end if;
+end $$;
+
 -- Comprobantes de la demo (31_comprobantes.sql; si aún no existe, no hace nada)
 do $$
 begin

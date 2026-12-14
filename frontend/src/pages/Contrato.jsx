@@ -21,18 +21,20 @@ async function cargarBorrador(params) {
   const plazo = Number(params.get('plazo'));
   const fechaIni = params.get('fecha');
   const [{ data: c }, { data: cs, error: e }, { data: t }] = await Promise.all([
-    supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', clienteId).single(),
+    supabase.from('clientes').select('*, representantes(dni, nombres, apellidos)').eq('id', clienteId).maybeSingle(),
     supabase.rpc('simular_prestamo', { p_monto: monto, p_plazo: plazo, p_fecha: fechaIni }),
     supabase.from('configuracion').select('valor').eq('clave', 'tasa_interes_pct').maybeSingle(),
   ]);
-  if (!c || e || !cs?.length) return null;
+  // Cliente de otra sede: sus datos los da la base (34_prestamos_otras_sedes.sql)
+  const cli = c ?? (await supabase.rpc('cliente_para_prestamo', { p_cliente_id: clienteId })).data;
+  if (!cli || e || !cs?.length) return null;
   const total = redondear(cs.reduce((s, q) => s + Number(q.monto), 0));
   const condiciones = { cuotas: cs, monto_interes: redondear(total - monto), total_a_pagar: total };
   return {
-    cli: c,
+    cli,
     firmado: condiciones,
     p: {
-      id: null, codigo: null, cliente_id: c.id, monto_capital: monto,
+      id: null, codigo: null, cliente_id: cli.id, monto_capital: monto,
       tasa_interes_pct: Number(t?.valor ?? 30), fecha_otorgamiento: fechaIni, ...condiciones,
     },
   };

@@ -34,6 +34,15 @@ begin
   perform t.ok(p_nombre, false, 'NO FALLÓ');
 end $$;
 
+-- Voucher de transferencia aprobado (lo crea el backend tras leerlo con IA: 33)
+create function t.voucher(p_ref text, p_cuota uuid) returns void
+language sql security definer as $$
+  insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por)
+  select q.prestamo_id, q.id, 1, p_ref, md5(p_ref || clock_timestamp()::text), 'aprobado',
+         (select id from perfiles where rol = 'administrador' limit 1)
+    from cuotas q where q.id = p_cuota
+$$;
+
 -- Ejecuta y devuelve el primer valor como texto
 create function t.v(p_sql text) returns text language plpgsql as $$
 declare r text;
@@ -158,7 +167,8 @@ select t.err('Monto con 3 decimales', format($$select crear_prestamo(%L, 1000.55
 select t.err('0 cuotas',            format($$select crear_prestamo(%L, 1000, hoy(), 0)$$, :'c1'), 'entre 1 y 60');
 select t.err('61 cuotas',           format($$select crear_prestamo(%L, 1000, hoy(), 61)$$, :'c1'), 'entre 1 y 60');
 select t.err('Sin fecha',           format($$select crear_prestamo(%L, 1000, null, 12)$$, :'c1'), 'fecha');
-select t.err('Cliente de otra sede', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'cpiura'), 'sede|existe|permiso');
+-- Prestar a un cliente de otra sede se permite (34): ver el grupo 23
+select t.err('Cliente que no existe', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, gen_random_uuid()), 'existe');
 select crear_prestamo(:'c1', 1000, hoy(), 12) as p1 \gset
 select t.ok('Préstamo creado con 12 cuotas', (select count(*) from cuotas where prestamo_id = :'p1') = 12);
 select t.ok('Total 3761.45 e interés 2761.45',
@@ -258,7 +268,8 @@ select t.ok('Usuario no borra pagos', t.v(format($$delete from pagos where id = 
 set test.uid = :'AT';
 select t.err('Asesor no registra pagos', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q3'), 'autorizado|permiso');
 set test.uid = :'CP';
-select t.err('Cobranzas Piura no paga préstamos de Trujillo', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q3'), 'sede');
+-- Cobrar en otra sede se permite (32_cobro_en_otras_sedes.sql); ver el préstamo sin cobrarlo, no
+select t.ok('Cobranzas Piura no ve el préstamo de Trujillo', (select count(*) from v_prestamos where id = :'p2') = 0);
 select t.ok('Cobranzas Piura no lo ve en Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'p2') = 0);
 reset role;
 -- borrar como dueño de la base también está bloqueado
@@ -289,6 +300,7 @@ select t.err('Un pago no cubre varias cuotas',
   format($$select registrar_pago(%L, (select sum(saldo) from cuotas where prestamo_id = %L), hoy(), 'efectivo')$$, :'pq1', :'pa3'), 'supera el saldo');
 select registrar_pago(:'pq1', 100, hoy(), 'efectivo');
 select registrar_pago(:'pq1', 50, hoy(), 'yape', 'YP-1001');
+select t.voucher('OP-2002', :'pq1');
 select registrar_pago(:'pq1', 25.50, hoy(), 'transferencia', 'OP-2002');
 select t.ok('Tres pagos parciales en la misma cuota', (select count(*) from pagos where cuota_id = :'pq1') = 3);
 select t.ok('...uno con Yape y su N.º de operación', (select referencia from pagos where cuota_id = :'pq1' and metodo = 'yape') = 'YP-1001');
@@ -451,6 +463,8 @@ select t.ok('Tras amortizar, la mora se detiene', mora_pendiente(:'m1', hoy() - 
 select t.ok('Un segundo pago parcial también vale',
   t.v(format($$select registrar_pago(%L, 50, hoy() - 1, 'efectivo')$$, :'m1')) is not null
   and (select saldo from cuotas where id = :'m1') > 0);
+select t.voucher('OP-778899', :'m1');
+select t.voucher('OP-123', :'m3');
 select t.ok('Tercer pago por transferencia la completa',
   t.v(format($$select registrar_pago(%L, saldo + mora_pendiente(%L, hoy() - 1), hoy() - 1, 'transferencia', ' OP-778899 ') from cuotas where id = %L$$, :'m1', :'m1', :'m1')) is not null);
 set test.uid = :'CT';
@@ -566,6 +580,8 @@ reset role;
 set t.grupo = '15 N.º de operación único';
 -- Cuota 4 de p4 (grupo 13): tiene saldo y aún no vence
 select id as u4 from cuotas where prestamo_id = :'p4' and numero = 4 \gset
+select t.voucher('OP-5555', :'u4');
+select t.voucher('OP-990011', :'u4');
 set role authenticated; set test.uid = :'CT';
 select t.err('Transferencia con N.º de operación ya usado', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', 'OP-778899')$$, :'u4'), 'ya está registrado');
 select t.err('Ignora mayúsculas y espacios', format($$select registrar_pago(%L, 10, hoy(), 'transferencia', '  op-778899 ')$$, :'u4'), 'ya está registrado');
@@ -761,6 +777,7 @@ select (:'r1'::jsonb ->> 'comprobante')::uuid as cb1 \gset
 select t.ok('Abono de 100: todo va a interés', (select interes = 100 and capital = 0 from pagos where cuota_id = :'bq1'));
 select t.ok('A un cliente con DNI se le emite boleta aunque pidan factura', (select tipo = 'boleta' and serie = 'B001' and doc_tipo = 'DNI' from comprobantes where id = :'cb1'));
 select t.ok('IGV incluido: 100 = 84.75 + 15.25', (select gravado = 84.75 and igv = 15.25 and inafecto = 0 and total = 100 from comprobantes where id = :'cb1'));
+select t.voucher('OP-COMP-1', :'bq1');
 set role authenticated; set test.uid = :'CT';
 select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100},{"metodo":"transferencia","importe":113.45,"referencia":"OP-COMP-1"}]') as r2 \gset
 reset role;
@@ -795,6 +812,126 @@ select t.ok('Cobranzas de la sede sí lo ve', (select count(*) from comprobantes
 select t.err('Nadie emite comprobantes a mano', format($$select emitir_comprobante(array[%L]::uuid[])$$, :'bq1'), 'permission');
 reset role;
 select t.err('Los comprobantes no se borran', format('delete from comprobantes where id = %L', :'cb1'), 'no se pueden');
+
+-- =====================================================================
+set t.grupo = '21 Cobro en otras sedes';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000070', 'Cliente', 'OTRASEDE', '987657070', 'trujillo') returning id as co \gset
+select crear_prestamo(:'co', 1000, hoy() - 5, 12) as po \gset
+set test.uid = :'CP';
+select t.ok('Antes de cobrar, Piura no ve el préstamo de Trujillo', (select count(*) from v_prestamos where id = :'po') = 0);
+select t.ok('Lo encuentra al buscar, con su sede',
+  (select sede = 'trujillo' from buscar_prestamos_otras_sedes('OTRASEDE') where id = :'po'));
+select prestamo_para_cobro(:'po') as dc \gset
+select t.ok('Trae lo necesario para cobrarlo',
+  jsonb_array_length(:'dc'::jsonb -> 'cuotas') = 12 and (:'dc'::jsonb ->> 'sede') = 'trujillo'
+  and (:'dc'::jsonb ->> 'telefono') = '987657070');
+select (:'dc'::jsonb -> 'cuotas' -> 0 ->> 'id')::uuid as oq1 \gset
+select t.ok('Calcula la mora de una cuota de otra sede', (mora_de_cuota(:'oq1') ->> 'saldo')::numeric = 313.45);
+select pagar_cuota(:'oq1', hoy(), '[{"metodo":"efectivo","importe":313.45}]') as ro \gset
+select t.ok('Cobranzas Piura cobra la cuota de Trujillo', (select saldo from cuotas where id = :'oq1') = 0);
+select t.ok('...ve su constancia', (select count(*) from pagos where cuota_id = :'oq1') = 1);
+select t.ok('...ve su boleta', (select count(*) from comprobantes where id = (:'ro'::jsonb ->> 'comprobante')::uuid) = 1);
+select t.ok('...y el préstamo que atendió', (select count(*) from v_prestamos where id = :'po') = 1);
+select t.ok('Los demás préstamos de Trujillo siguen ocultos',
+  (select count(*) from v_prestamos where sede = 'trujillo' and id <> :'po') = 0);
+select t.ok('Registra el envío de un link al cliente que atendió',
+  t.v(format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'whatsapp', 'Link', %L) returning 1$$, :'co', :'po', :'CP')) = '1');
+set test.uid = :'AT';
+select t.err('Asesor no pide datos de cobro', format($$select prestamo_para_cobro(%L)$$, :'po'), 'autorizado|permiso');
+reset role;
+
+-- =====================================================================
+set t.grupo = '22 Transferencia con voucher validado';
+set role authenticated; set test.uid = :'AP';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000080', 'Cliente', 'VOUCHER', '987658080', 'piura') returning id as cv8 \gset
+select crear_prestamo(:'cv8', 1000, hoy() - 5, 12) as pvo \gset
+reset role;
+select id as vqo from cuotas where prestamo_id = :'pvo' and numero = 1 \gset
+set role authenticated; set test.uid = :'CP';
+select t.err('Sin voucher aprobado no se registra una transferencia',
+  format($$select registrar_pago(%L, 100, hoy(), 'transferencia', 'OP-SIN-FOTO')$$, :'vqo'), 'voucher');
+select t.err('El cajero no crea vouchers a mano',
+  format($$insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por) values (%L, %L, 100, 'OP-X1', 'h', 'aprobado', %L)$$, :'pvo', :'vqo', :'CP'), 'permission|row-level');
+select t.err('El cajero no llama a la función del backend',
+  format($$select pagar_transferencia_validada(%L)$$, :'vqo'), 'permission');
+reset role;
+-- el backend (clave de servicio) guarda un voucher rechazado y otro aprobado
+set role service_role;
+insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, motivos, registrado_por)
+values (:'pvo', :'vqo', 100, 'OP-RECH-1', 'foto-r', 'rechazado', '{"El beneficiario no es Nexo"}', :'CP');
+insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por)
+values (:'pvo', :'vqo', 100, 'OP-VOUCH-1', 'foto-a', 'aprobado', :'CP') returning id as va \gset
+select t.err('La misma foto no se aprueba dos veces',
+  format($$insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por) values (%L, %L, 100, 'OP-OTRO', 'foto-a', 'aprobado', %L)$$, :'pvo', :'vqo', :'CP'), 'duplicate|unique');
+select pagar_transferencia_validada(:'va') as rv \gset
+reset role;
+select t.ok('El voucher aprobado registra el pago', (:'rv'::jsonb ->> 'ok')::boolean
+  and (select metodo = 'transferencia' and referencia = 'OP-VOUCH-1' and importe = 100 from pagos where id = (:'rv'::jsonb -> 'pagos' ->> 0)::uuid));
+select t.ok('...a nombre del cajero que tomó la foto',
+  (select registrado_por::text from pagos where id = (:'rv'::jsonb -> 'pagos' ->> 0)::uuid) = :'CP');
+select t.ok('...con su boleta', (:'rv'::jsonb ->> 'comprobante') is not null);
+select t.ok('El voucher queda unido al pago', (select pago_id is not null from vouchers_transferencia where id = :'va'));
+set role service_role;
+select t.err('Un voucher ya usado no paga dos veces', format($$select pagar_transferencia_validada(%L)$$, :'va'), 'ya se usó');
+reset role;
+set role authenticated; set test.uid = :'CP';
+select t.err('Un voucher rechazado no habilita la transferencia',
+  format($$select registrar_pago(%L, 50, hoy(), 'transferencia', 'OP-RECH-1')$$, :'vqo'), 'voucher');
+select t.ok('Cobranzas ve los vouchers de su sede', (select count(*) from vouchers_transferencia where prestamo_id = :'pvo') = 2);
+set test.uid = :'CT';
+select t.ok('Cobranzas de otra sede no los ve', (select count(*) from vouchers_transferencia where prestamo_id = :'pvo') = 0);
+reset role;
+-- si el pago falla (la cuota ya cambió), el voucher queda rechazado con el motivo
+set role service_role;
+insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por)
+values (:'pvo', :'vqo', 99999, 'OP-VOUCH-2', 'foto-b', 'aprobado', :'CP') returning id as vb \gset
+select pagar_transferencia_validada(:'vb') as rb \gset
+reset role;
+select t.ok('Si el pago falla, devuelve el motivo', not (:'rb'::jsonb ->> 'ok')::boolean and (:'rb'::jsonb ->> 'mensaje') ~* 'supera');
+select t.ok('...y el voucher queda rechazado', (select resultado = 'rechazado' and pago_id is null from vouchers_transferencia where id = :'vb'));
+
+-- =====================================================================
+set t.grupo = '23 Préstamos a clientes de otras sedes';
+set role authenticated; set test.uid = :'AP';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000090', 'Cliente', 'PIURANO', '987659090', 'piura') returning id as cx1 \gset
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000091', 'Otro', 'PIURANO', '987659091', 'piura') returning id as cx2 \gset
+set test.uid = :'AT';
+select t.ok('Antes de prestarle, el asesor de Trujillo no ve al cliente de Piura', (select count(*) from clientes where id = :'cx1') = 0);
+select t.ok('Lo encuentra por DNI, con su sede',
+  (select sede = 'piura' and nombre_mostrar ilike '%PIURANO%' from buscar_clientes_otras_sedes('10000090')));
+select t.ok('Su propia sede no sale en la búsqueda de otras sedes',
+  (select count(*) from buscar_clientes_otras_sedes('10000001')) = 0);
+select t.ok('Trae capital activo y atrasos para prestarle',
+  (select (d ->> 'capital_activo')::numeric = 0 and jsonb_array_length(d -> 'atrasos') = 0 and d ->> 'sede' = 'piura'
+     from (select cliente_para_prestamo(:'cx1') as d) x));
+select crear_prestamo(:'cx1', 1000, hoy(), 12) as px \gset
+select t.ok('El asesor de Trujillo le otorga el préstamo', (select count(*) from cuotas where prestamo_id = :'px') = 12);
+select t.ok('El préstamo es de la sede del cliente', sede_de_prestamo(:'px') = 'piura');
+select t.ok('...a nombre del asesor que lo otorgó', (select created_by::text from prestamos where id = :'px') = :'AT');
+select t.ok('Quien lo otorgó ve el préstamo y al cliente',
+  (select count(*) from v_prestamos where id = :'px') = 1 and (select count(*) from clientes where id = :'cx1') = 1);
+select t.ok('...pero no edita al cliente de otra sede',
+  t.v(format($$update clientes set telefono = '987000000' where id = %L returning 1$$, :'cx1')) is null);
+select t.ok('Los demás clientes de Piura siguen ocultos', (select count(*) from clientes where sede = 'piura' and id <> :'cx1') = 0);
+select t.ok('Cuenta para su límite diario', monto_otorgado_hoy(:'AT') >= 1000);
+select solicitar_prestamo(:'cx2', 20000, 12, 'Cliente con negocio estable') as sx \gset
+select t.ok('Envía una solicitud para un cliente de otra sede y la ve',
+  (select count(*) from v_solicitudes where id = :'sx') = 1);
+set test.uid = :'AP';
+select t.ok('El asesor de Piura también ve el préstamo', (select count(*) from v_prestamos where id = :'px') = 1);
+set test.uid = :'CT';
+select t.ok('Cobranzas de Trujillo no lo ve', (select count(*) from v_prestamos where id = :'px') = 0);
+select t.ok('Cobranzas no busca clientes de otras sedes', (select count(*) from buscar_clientes_otras_sedes('10000090')) = 0);
+select t.err('Cobranzas no pide datos para prestar', format($$select cliente_para_prestamo(%L)$$, :'cx1'), 'autorizado|permiso');
+reset role;
+set role anon;
+select t.err('Anónimo no busca clientes', $$select * from buscar_clientes_otras_sedes('10000090')$$, 'permission');
+reset role;
 
 -- ---------- Resultado ----------
 \o

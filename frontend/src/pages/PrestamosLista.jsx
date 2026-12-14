@@ -31,6 +31,7 @@ const CAMPOS_MORA = ', mora_pendiente, fecha_extrajudicial';
 
 export default function PrestamosLista() {
   const rol = useRol();
+  const puedeCobrar = ['administrador', 'cobranzas'].includes(rol);   // también préstamos de otras sedes (32)
   const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
   const [params] = useSearchParams();
   const veTodas = useVeTodas();
@@ -98,7 +99,9 @@ export default function PrestamosLista() {
       let [{ data, error: e, count }, { data: deOtras }] = await Promise.all([armar(CAMPOS + CAMPOS_MORA), otrasSedes]);
       if (e) ({ data, error: e, count } = await armar(CAMPOS));
       if (cancelado) return;
-      setOtras(pagina === 0 ? deOtras || [] : []);
+      // un préstamo de otra sede que el usuario ya cobró sale en su lista: no se repite (32)
+      const propios = new Set((data || []).map((p) => p.id));
+      setOtras(pagina === 0 ? (deOtras || []).filter((p) => !propios.has(p.id)) : []);
       if (e) setError('No se pudieron cargar los préstamos.');
       else {
         setFilas(data);
@@ -219,7 +222,7 @@ export default function PrestamosLista() {
               <tr className="fila-separador">
                 <td colSpan={columnas}>
                   <strong>De otras sedes</strong>{' '}
-                  <span className="suave chico">· coinciden con la búsqueda, pero se atienden en su sede</span>
+                  <span className="suave chico">· coinciden con la búsqueda; el detalle se ve en su sede, pero la cuota se puede cobrar aquí</span>
                 </td>
               </tr>
             )}
@@ -243,7 +246,12 @@ export default function PrestamosLista() {
                     {Number(p.mora_pendiente) > 0 && <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>}
                   </td>
                   <td>{p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}</td>
-                  <td><span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></td>
+                  <td>
+                    <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span>
+                    {puedeCobrar && !['cancelado', 'extrajudicial'].includes(p.estado_actual) && (
+                      <div><Link className="enlace-cliente chico" to="/pagos" state={{ prestamoId: p.id }}>Cobrar cuota</Link></div>
+                    )}
+                  </td>
                 </tr>
               );
             })}

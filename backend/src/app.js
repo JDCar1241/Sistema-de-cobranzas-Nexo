@@ -23,7 +23,10 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
   maxAge: 600,
 }));
-app.use(express.json({ limit: '100kb' }));
+// La foto del voucher viaja en el cuerpo: esa ruta acepta hasta 6 MB, el resto 100 KB
+const jsonChico = express.json({ limit: '100kb' });
+const jsonConFoto = express.json({ limit: '6mb' });
+app.use((req, res, next) => (req.path === '/api/pagos-en-linea/transferencia' ? jsonConFoto : jsonChico)(req, res, next));
 
 app.get('/api/salud', (_req, res) => res.json({ ok: true }));
 // Los avisos de Mercado Pago no pasan por el límite (vienen de pocas IPs y no deben perderse)

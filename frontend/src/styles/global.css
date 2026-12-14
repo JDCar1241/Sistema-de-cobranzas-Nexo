@@ -834,6 +834,26 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .btn-yape { background: #742284; border-color: #742284; }
 .btn-yape:hover:not(:disabled) { background: #5c1a69; border-color: #5c1a69; }
 
+/* ---------- Cobro por transferencia (N.º de operación + foto del voucher) ---------- */
+.cobro-transferencia {
+  display: flex; flex-direction: column; gap: .5rem;
+  margin: .25rem 0 .75rem; padding: 1rem; border-radius: 14px;
+  background: #eef5fb; border: 1px solid #cfe0ef;
+}
+.transferencia-marca {
+  align-self: flex-start; background: #1f5f8b; color: #fff; font-weight: 800;
+  padding: .1rem .6rem; border-radius: 999px; font-size: .85rem; letter-spacing: .02em;
+}
+.cobro-transferencia .ayuda, .cobro-transferencia .alerta { margin: 0; }
+.etiqueta-campo { display: block; font-weight: 600; font-size: .92rem; margin: 0 0 .3rem; color: var(--tinta); }
+.btn-transferencia { background: #1f5f8b; border-color: #1f5f8b; }
+.btn-transferencia:hover:not(:disabled) { background: #174a6c; border-color: #174a6c; }
+.voucher-miniatura {
+  align-self: flex-start; max-width: 220px; max-height: 260px; object-fit: contain;
+  border: 1px solid #cfe0ef; border-radius: 10px; background: #fff;
+}
+.lista-motivos { margin: .35rem 0; padding-left: 1.2rem; }
+
 /* ---------- QR del link de Mercado Pago ---------- */
 .qr-link { margin: 0 0 .9rem; }
 .qr-link img { border-color: #009ee3; }

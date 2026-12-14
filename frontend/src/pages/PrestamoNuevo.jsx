@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, pct, tceaDeMensual, estadoTexto } from '../lib/fmt';
 import { useConfirmar } from '../components/Confirmar.jsx';
+import { useSedes, nombreSede } from '../lib/sedes';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -30,6 +31,7 @@ export default function PrestamoNuevo() {
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [confirmar, dialogo] = useConfirmar();
+  const sedes = useSedes();
   const [creado, setCreado] = useState(null);
   const [solicitado, setSolicitado] = useState(null);
   // true si la base rechazó el préstamo por el límite diario (p. ej. otro préstamo se registró antes)
@@ -66,6 +68,13 @@ export default function PrestamoNuevo() {
     setQ('');
     setError('');
     setAtrasos([]);
+    if (c.otra_sede) {
+      // Cliente de otra sede: capital activo y atrasos los da la base (34_prestamos_otras_sedes.sql)
+      const { data: d } = await supabase.rpc('cliente_para_prestamo', { p_cliente_id: c.id });
+      setActivo(Number(d?.capital_activo ?? 0));
+      setAtrasos(d?.atrasos ?? []);
+      return;
+    }
     const { data } = await supabase
       .from('prestamos').select('monto_capital')
       .eq('cliente_id', c.id).eq('estado', 'activo');
@@ -91,13 +100,21 @@ export default function PrestamoNuevo() {
     let cancelado = false;
     const t = setTimeout(async () => {
       setBuscando(true);
-      const { data } = await supabase
-        .from('clientes')
-        .select('id, tipo, dni, ruc, nombre_mostrar')
-        .or(`dni.ilike.*${texto}*,ruc.ilike.*${texto}*,nombre_mostrar.ilike.*${texto}*`)
-        .order('nombre_mostrar')
-        .limit(8);
-      if (!cancelado) { setResultados(data || []); setBuscando(false); }
+      // También clientes de otras sedes: se les puede prestar desde aquí (34_prestamos_otras_sedes.sql)
+      const [{ data }, { data: otras }] = await Promise.all([
+        supabase.from('clientes')
+          .select('id, tipo, dni, ruc, nombre_mostrar')
+          .or(`dni.ilike.*${texto}*,ruc.ilike.*${texto}*,nombre_mostrar.ilike.*${texto}*`)
+          .order('nombre_mostrar')
+          .limit(8),
+        supabase.rpc('buscar_clientes_otras_sedes', { p_texto: texto }),
+      ]);
+      const deOtras = new Map((otras || []).map((c) => [c.id, c.sede]));
+      const todos = [
+        ...(data || []).filter((c) => !deOtras.has(c.id)),
+        ...(otras || []).map((c) => ({ ...c, otra_sede: c.sede })),
+      ].slice(0, 12);
+      if (!cancelado) { setResultados(todos); setBuscando(false); }
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
   }, [q]);
@@ -353,7 +370,7 @@ export default function PrestamoNuevo() {
               {buscando && <p className="ayuda">Buscando…</p>}
               {!buscando && q.trim().length >= 2 && resultados.length === 0 && (
                 <p className="ayuda ayuda-aviso">
-                  No hay coincidencias en tu sede. <Link to="/clientes/nuevo">Registrar cliente</Link>
+                  No hay coincidencias. <Link to="/clientes/nuevo">Registrar cliente</Link>
                 </p>
               )}
               {resultados.length > 0 && (
@@ -363,6 +380,7 @@ export default function PrestamoNuevo() {
                       <button type="button" onClick={() => elegir(c)}>
                         <strong>{c.nombre_mostrar}</strong>
                         <span className="suave chico">
+                          {c.otra_sede && <><span className="badge badge-otra-sede">Sede {nombreSede(sedes, c.otra_sede)}</span>{' '}</>}
                           {c.tipo === 'juridica' ? `RUC ${c.ruc}` : `DNI ${c.dni}`}
                         </span>
                       </button>
@@ -377,6 +395,7 @@ export default function PrestamoNuevo() {
                 <strong>{cliente.nombre_mostrar}</strong>
                 <div className="suave chico">
                   {cliente.tipo === 'juridica' ? `RUC ${cliente.ruc}` : `DNI ${cliente.dni}`}
+                  {cliente.otra_sede && <>{' '}<span className="badge badge-otra-sede">Cliente de la sede {nombreSede(sedes, cliente.otra_sede)}</span></>}
                 </div>
               </div>
               <div className="cupo">
@@ -394,7 +413,7 @@ export default function PrestamoNuevo() {
               {atrasos.map((p, i) => (
                 <span key={p.id}>
                   {i > 0 && ', '}
-                  <Link to={`/prestamos/${p.id}`}>{p.codigo}</Link> ({estadoTexto(p.estado_actual)})
+                  {cliente.otra_sede ? p.codigo : <Link to={`/prestamos/${p.id}`}>{p.codigo}</Link>} ({estadoTexto(p.estado_actual)})
                 </span>
               ))}
               . Debe ponerse al día primero.

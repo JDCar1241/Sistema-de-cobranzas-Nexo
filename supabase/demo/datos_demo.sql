@@ -61,6 +61,17 @@ begin
 end $$;
 
 -- Paga las próximas p_n cuotas, cada una unos días antes de su vencimiento
+-- Voucher aprobado de una transferencia (33_transferencias_con_voucher.sql): en el
+-- sistema lo crea el backend tras leer la foto con IA. Sin el 33, no hace nada.
+create or replace function pg_temp.demo_voucher(p_cuota uuid, p_ref text, p_importe numeric) returns void
+language plpgsql as $$
+begin
+  if to_regclass('public.vouchers_transferencia') is null then return; end if;
+  execute 'insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por)
+           select prestamo_id, id, $3, $2, md5($2), ''aprobado'', auth.uid() from cuotas where id = $1'
+    using p_cuota, p_ref, p_importe;
+end $$;
+
 create or replace function pg_temp.demo_pagar(p_prestamo uuid, p_n int) returns void
 language plpgsql as $$
 declare r record; v_fecha date; v_min date; i int := 0;
@@ -74,6 +85,7 @@ begin
      where p.id = p_prestamo group by p.fecha_otorgamiento;
     v_fecha := least(greatest(r.fecha_vencimiento - (r.numero % 4), v_min), hoy());
     if r.numero % 3 = 0 then
+      perform pg_temp.demo_voucher(r.id, 'OP-' || upper(right(replace(r.id::text, '-', ''), 10)), r.saldo);
       perform registrar_pago(r.id, r.saldo, v_fecha, 'transferencia'::metodo_pago,
                              'OP-' || upper(right(replace(r.id::text, '-', ''), 10)));   -- único por cuota
     else
@@ -134,6 +146,7 @@ begin
   select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
   perform registrar_pago(q, 300, hoy(), 'efectivo'::metodo_pago);
   perform registrar_pago(q, 150, hoy(), 'yape'::metodo_pago, '04512387');
+  perform pg_temp.demo_voucher(q, 'OP-204518', 120);
   perform registrar_pago(q, 120, hoy(), 'transferencia'::metodo_pago, 'OP-204518');
 
   -- 5. Paga su cuota del mes por Yape antes de que venza

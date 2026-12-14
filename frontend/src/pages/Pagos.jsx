@@ -3,20 +3,21 @@ import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { api } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
-import LinkDePago from '../components/LinkDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
 import { useConfirmar } from '../components/Confirmar.jsx';
+import { useSedes, nombreSede } from '../lib/sedes';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
 const cerrarLinksAnulados = (prestamoId) =>
   api('/pagos-en-linea/enlaces/cerrar-anulados', { method: 'POST', body: { prestamo_id: prestamoId } }).catch(() => {});
 
-// Yape (celular + código de aprobación) y transferencia (QR y link) se cobran por Mercado Pago
-// por el importe del medio: el pago se registra solo, no con "Registrar pago".
-const POR_MERCADO_PAGO = ['yape', 'transferencia'];
+// Yape (celular + código de aprobación, por Mercado Pago) y transferencia (foto del voucher
+// leída con IA) se cobran en su propio recuadro por el importe del medio: el pago se
+// registra solo, no con "Registrar pago".
+const EN_SU_RECUADRO = ['yape', 'transferencia'];
 
-// Por qué el importe del medio no se puede cobrar por Mercado Pago (null si se puede)
+// Por qué el importe del medio no se puede cobrar en su recuadro (null si se puede)
 function problemaImporte(importe, mora, total) {
   if (!(importe > 0)) return 'Ingresa el importe.';
   if (importe > total) return `El importe pasa lo que falta de la cuota (${soles(total)}).`;
@@ -33,15 +34,18 @@ function CobroYape({ prestamo, importe, mora, total, onPagado }) {
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
 
-  // Se propone el celular del cliente (se puede cambiar si yapea desde otro número)
+  // Se propone el celular del cliente (se puede cambiar si yapea desde otro número).
+  // Si el préstamo es de otra sede, el teléfono ya viene con el préstamo.
   useEffect(() => {
     if (!prestamo.cliente_id) return;
+    const proponer = (telefono) => {
+      const tel = String(telefono ?? '').replace(/\D/g, '').slice(-9);
+      if (/^9\d{8}$/.test(tel)) setCelular((c) => c || tel);
+    };
+    if (prestamo.telefono !== undefined) return proponer(prestamo.telefono);
     supabase.from('clientes').select('telefono').eq('id', prestamo.cliente_id).maybeSingle()
-      .then(({ data }) => {
-        const tel = String(data?.telefono ?? '').replace(/\D/g, '').slice(-9);
-        if (/^9\d{8}$/.test(tel)) setCelular((c) => c || tel);
-      });
-  }, [prestamo.cliente_id]);
+      .then(({ data }) => proponer(data?.telefono));
+  }, [prestamo.cliente_id, prestamo.telefono]);
 
   const problema = problemaImporte(importe, mora, total);
   const listo = !problema && /^9\d{8}$/.test(celular) && /^\d{6}$/.test(codigo);
@@ -108,19 +112,109 @@ function CobroYape({ prestamo, importe, mora, total, onPagado }) {
   );
 }
 
-// QR del medio: espera a que se termine de escribir el importe para no crear un link por cada tecla
-function QrDelMedio({ prestamo, medio, importe, mora, total, onPagado }) {
-  const [listo, setListo] = useState(null);
-  useEffect(() => {
-    const t = setTimeout(() => setListo(importe), 700);
-    return () => clearTimeout(t);
-  }, [importe]);
+// Achica la foto (máx. 1600 px, JPG): sube rápido y la lectura con IA cuesta menos
+async function achicarFoto(archivo) {
+  const MAX = 1600;
+  const img = await createImageBitmap(archivo);
+  const k = Math.min(1, MAX / Math.max(img.width, img.height));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.round(img.width * k);
+  lienzo.height = Math.round(img.height * k);
+  lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  return lienzo.toDataURL('image/jpeg', 0.85);
+}
+
+// Cobro por transferencia: N.º de operación + foto del voucher. El backend la lee con IA y,
+// si todo coincide (N.º, monto, fecha y beneficiario Nexo), el pago se registra al instante
+// (33_transferencias_con_voucher.sql).
+function CobroTransferencia({ prestamo, importe, mora, total, comprobante, onPagado }) {
+  const [referencia, setReferencia] = useState('');
+  const [foto, setFoto] = useState(null);   // data URL JPG
+  const [preparando, setPreparando] = useState(false);
+  const [validando, setValidando] = useState(false);
+  const [error, setError] = useState('');
+  const [motivos, setMotivos] = useState([]);
+  const entrada = useRef(null);
+
   const problema = problemaImporte(importe, mora, total);
-  if (problema) return <p className="ayuda ayuda-aviso">{problema}</p>;
-  if (listo !== importe) return <p className="suave">Preparando el QR…</p>;
+  const listo = !problema && referencia.trim().length >= 3 && !!foto;
+
+  async function elegirFoto(e) {
+    const archivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!archivo) return;
+    setError(''); setMotivos([]); setPreparando(true);
+    try {
+      setFoto(await achicarFoto(archivo));
+    } catch {
+      setError('No se pudo abrir la foto. Toma otra en JPG o PNG.');
+    } finally {
+      setPreparando(false);
+    }
+  }
+
+  async function validar() {
+    if (!listo || validando) return;
+    setValidando(true); setError(''); setMotivos([]);
+    try {
+      const r = await api('/pagos-en-linea/transferencia', {
+        method: 'POST',
+        body: {
+          prestamo_id: prestamo.id, importe, referencia: referencia.trim(),
+          imagen: foto, media_type: 'image/jpeg', comprobante,
+        },
+      });
+      if (r.estado === 'pagado') {
+        setReferencia(''); setFoto(null);
+        onPagado({ importe: r.importe, mora: r.mora, pagoId: r.pago_id, codigo: r.codigo, medio: 'transferencia' });
+      } else {
+        setMotivos(r.motivos || ['El voucher no coincide.']);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setValidando(false);
+    }
+  }
+
   return (
-    <LinkDePago key={importe} prestamoId={prestamo.id} clienteId={prestamo.cliente_id}
-      importe={importe} medio={medio} onPagado={onPagado} />
+    <div className="cobro-transferencia">
+      <span className="transferencia-marca">Cobrar transferencia</span>
+      <ol className="qr-pasos chico">
+        <li>Pide al cliente el voucher de su transferencia o depósito (app del banco, agente, Yape o Plin).</li>
+        <li>Escribe el N.º de operación y toma una foto del voucher donde se lean el monto, la fecha y el beneficiario.</li>
+        <li>Pulsa <strong>Validar y cobrar</strong>: si todo coincide, el pago se registra al momento.</li>
+      </ol>
+      <div className="cobro-yape-campos">
+        <div className="campo">
+          <label htmlFor="tr-ref">N.º de operación</label>
+          <input id="tr-ref" value={referencia} maxLength={40} autoComplete="off" placeholder="Ej. 00123456"
+            onChange={(e) => setReferencia(e.target.value)} />
+        </div>
+        <div className="campo">
+          <span className="etiqueta-campo">Foto del voucher</span>
+          <input ref={entrada} type="file" accept="image/*" capture="environment" hidden onChange={elegirFoto} />
+          <button type="button" className="btn btn-sec btn-auto" disabled={preparando || validando}
+            onClick={() => entrada.current?.click()}>
+            {preparando ? 'Preparando…' : foto ? 'Cambiar foto' : 'Tomar o subir foto'}
+          </button>
+        </div>
+        <button type="button" className="btn btn-auto btn-transferencia" disabled={!listo || validando} onClick={validar}>
+          {validando ? 'Leyendo el voucher…' : `Validar y cobrar ${soles(importe || 0)}`}
+        </button>
+      </div>
+      {foto && <img className="voucher-miniatura" src={foto} alt="Foto del voucher" />}
+      {problema && <p className="ayuda ayuda-aviso">{problema}</p>}
+      {motivos.length > 0 && (
+        <div className="alerta alerta-error" role="alert">
+          <strong>El voucher no coincide, el pago no se registró:</strong>
+          <ul className="lista-motivos">{motivos.map((m) => <li key={m}>{m}</li>)}</ul>
+          Díselo al cliente. Si fue un error al escribir, corrige el N.º o toma otra foto.
+        </div>
+      )}
+      {error && <div className="alerta alerta-error" role="alert">{error}</div>}
+      <p className="ayuda">La foto la lee una IA y queda guardada como respaldo. El dinero se confirma después con el extracto del banco.</p>
+    </div>
   );
 }
 
@@ -133,6 +227,7 @@ export default function Pagos() {
   const [buscando, setBuscando] = useState(false);
   const [prestamo, setPrestamo] = useState(null);
   const [confirmar, dialogo] = useConfirmar();
+  const sedes = useSedes();
   const [cuotas, setCuotas] = useState([]);
 
   const [fechaPago, setFechaPago] = useState(hoyLima());
@@ -170,21 +265,31 @@ export default function Pagos() {
   }, []);
 
   const cargarPrestamo = useCallback(async (id) => {
-    const { data: p } = await supabase
+    let { data: p } = await supabase
       .from('v_prestamos')
       .select('id, codigo, cliente, cliente_id, saldo_pendiente, total_a_pagar, estado_actual, fecha_otorgamiento')
-      .eq('id', id).single();
-    const [{ data: cs }, { data: ult }] = await Promise.all([
-      supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'),
-      supabase.from('pagos').select('fecha_pago').eq('prestamo_id', id)
-        .order('fecha_pago', { ascending: false }).limit(1).maybeSingle(),
-    ]);
-    // el pago no puede tener fecha anterior al préstamo ni al último pago
-    if (p) p.fecha_minima = [p.fecha_otorgamiento, ult?.fecha_pago].filter(Boolean).sort().pop();
+      .eq('id', id).maybeSingle();
+    let cs; let ultimo;
     if (p) {
-      const { data: cli } = await supabase.from('clientes').select('tipo').eq('id', p.cliente_id).maybeSingle();
+      const [{ data: q }, { data: ult }, { data: cli }] = await Promise.all([
+        supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'),
+        supabase.from('pagos').select('fecha_pago').eq('prestamo_id', id)
+          .order('fecha_pago', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('clientes').select('tipo').eq('id', p.cliente_id).maybeSingle(),
+      ]);
+      cs = q; ultimo = ult?.fecha_pago;
       p.es_empresa = cli?.tipo === 'juridica';
+    } else {
+      // Préstamo de otra sede: solo lo necesario para cobrarlo (32_cobro_en_otras_sedes.sql)
+      const { data: r } = await supabase.rpc('prestamo_para_cobro', { p_prestamo_id: id });
+      if (r) {
+        const { cuotas: q, ultimo_pago, ...resto } = r;
+        p = { ...resto, otra_sede: r.sede };
+        cs = q; ultimo = ultimo_pago;
+      }
     }
+    // el pago no puede tener fecha anterior al préstamo ni al último pago
+    if (p) p.fecha_minima = [p.fecha_otorgamiento, ultimo].filter(Boolean).sort().pop();
     const pend = (cs || []).find((c) => Number(c.saldo) > 0);
     setPrestamo(p);
     setCuotas(cs || []);
@@ -212,13 +317,20 @@ export default function Pagos() {
     let cancelado = false;
     const t = setTimeout(async () => {
       setBuscando(true);
-      const { data } = await supabase
-        .from('v_prestamos')
-        .select('id, codigo, cliente, saldo_pendiente, estado_actual')
-        .neq('estado_actual', 'cancelado')
-        .or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`)
-        .order('codigo').limit(8);
-      if (!cancelado) { setResultados(data || []); setBuscando(false); }
+      // También préstamos de otras sedes: el cliente puede pagar en cualquier sede (32_cobro_en_otras_sedes.sql)
+      const [{ data }, { data: otras }] = await Promise.all([
+        supabase.from('v_prestamos')
+          .select('id, codigo, cliente, saldo_pendiente, estado_actual')
+          .neq('estado_actual', 'cancelado')
+          .or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`)
+          .order('codigo').limit(8),
+        supabase.rpc('buscar_prestamos_otras_sedes', { p_texto: texto }),
+      ]);
+      const deOtras = (otras || []).filter((p) => p.estado_actual !== 'cancelado');
+      const sedeDe = new Map(deOtras.map((p) => [p.id, p.sede]));
+      const propios = (data || []).filter((p) => !sedeDe.has(p.id));
+      const todos = [...propios, ...deOtras.map((p) => ({ ...p, otra_sede: sedeDe.get(p.id) }))].slice(0, 10);
+      if (!cancelado) { setResultados(todos); setBuscando(false); }
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
   }, [q]);
@@ -237,7 +349,7 @@ export default function Pagos() {
   // Un abono menor al mínimo se acepta, pero no detiene la mora ni cuenta para extrajudicial
   const minimoAbono = pendiente ? Math.round(Number(pendiente.monto) * abonoMinPct) / 100 : 0;
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
-  const conQr = partes.some((x) => POR_MERCADO_PAGO.includes(x.metodo));
+  const conQr = partes.some((x) => EN_SU_RECUADRO.includes(x.metodo));
 
   // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario del monto de la cuota,
   // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 30_mora_sobre_la_cuota.sql)
@@ -281,7 +393,7 @@ export default function Pagos() {
     cargarPrestamo(p.id);
   }
 
-  // Cobro por Mercado Pago (Yape o QR de transferencia) ya registrado
+  // Cobro en su recuadro (Yape o transferencia con voucher) ya registrado
   function alCobrar(info) {
     setQrPagado(info); setHecho(null); setError('');
     cargarPrestamo(prestamo.id); cargarRecientes();
@@ -293,7 +405,7 @@ export default function Pagos() {
     if (!pendiente) return setError('Este préstamo no tiene cuotas pendientes.');
     if (!fechaPago || fechaPago > hoy) return setError('La fecha de pago no puede ser futura.');
     if (conQr) {
-      return setError('Yape y transferencia se cobran por Mercado Pago en su propio recuadro y se registran solos. Luego registra aquí los demás medios.');
+      return setError('Yape y transferencia se cobran en su propio recuadro y se registran solos. Luego registra aquí los demás medios.');
     }
     for (const i of partes.keys()) {
       const etiqueta = partes.length > 1 ? ` (medio ${i + 1})` : '';
@@ -441,6 +553,7 @@ export default function Pagos() {
                       <button type="button" onClick={() => elegir(p)}>
                         <span><strong>{p.codigo}</strong> · {p.cliente}</span>
                         <span className="chico">
+                          {p.otra_sede && <><span className="badge badge-otra-sede">Sede {nombreSede(sedes, p.otra_sede)}</span>{' '}</>}
                           <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span>{' '}
                           Saldo {soles(p.saldo_pendiente)}
                         </span>
@@ -456,7 +569,9 @@ export default function Pagos() {
                 <strong>{prestamo.codigo}</strong> · {prestamo.cliente}
                 <div className="suave chico">
                   <span className={`badge badge-${prestamo.estado_actual}`}>{estadoTexto(prestamo.estado_actual)}</span>{' '}
-                  <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>Ver historial</Link>
+                  {prestamo.otra_sede
+                    ? <span className="badge badge-otra-sede">Préstamo de la sede {nombreSede(sedes, prestamo.otra_sede)}</span>
+                    : <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>Ver historial</Link>}
                 </div>
               </div>
               <div className="cupo">
@@ -550,8 +665,8 @@ export default function Pagos() {
                     <CobroYape prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota} onPagado={alCobrar} />
                   )}
                   {x.metodo === 'transferencia' && (
-                    <QrDelMedio prestamo={prestamo} medio="transferencia" importe={montos[i]} mora={mora} total={totalCuota}
-                      onPagado={alCobrar} />
+                    <CobroTransferencia prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota}
+                      comprobante={prestamo.es_empresa ? tipoComp : null} onPagado={alCobrar} />
                   )}
                   {i > 0 && (
                     <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
@@ -575,7 +690,7 @@ export default function Pagos() {
                   ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong> y se completa con más pagos cuando el cliente pueda.</>
                   : partes.length > 1 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
                   : 'Una cuota se puede pagar en varios pagos, con el mismo medio o con medios distintos.'}
-                {' '}Si el cliente no está en la sede, envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.
+                {!prestamo.otra_sede && <>{' '}Si el cliente no está en la sede, envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.</>}
               </p>
             </section>
 

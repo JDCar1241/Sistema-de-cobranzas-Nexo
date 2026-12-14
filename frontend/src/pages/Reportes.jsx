@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, METODO, METODOS_ACTUALES, cobrado, descargarCsv } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, METODOS_ACTUALES, cobrado, descargarCsv, estadoTexto } from '../lib/fmt';
 import { traerTodo } from '../lib/traerTodo';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
@@ -81,7 +81,7 @@ export default function Reportes() {
     } else {
       descargarCsv(`saldos_pendientes_${sede ? `${sede}_` : ''}${hoy}.csv`,
         ['Préstamo', 'Cliente', 'Estado', 'Próx. vencimiento', 'Total a pagar', 'Saldo pendiente', 'Saldo vencido'],
-        saldos.map((s) => [s.codigo, s.cliente, s.estado_actual, fecha(s.primer_vencimiento_pendiente),
+        saldos.map((s) => [s.codigo, s.cliente, estadoTexto(s.estado_actual), fecha(s.primer_vencimiento_pendiente),
           Number(s.total_a_pagar).toFixed(2), Number(s.saldo_pendiente).toFixed(2), Number(s.saldo_vencido).toFixed(2)]));
     }
   }
@@ -171,7 +171,7 @@ export default function Reportes() {
                 {!cargando && saldos.map((s) => (
                   <tr key={s.codigo}>
                     <td>{s.codigo}</td><td>{s.cliente}</td>
-                    <td><span className={`badge badge-${s.estado_actual}`}>{s.estado_actual}</span></td>
+                    <td><span className={`badge badge-${s.estado_actual}`}>{estadoTexto(s.estado_actual)}</span></td>
                     <td>{fecha(s.primer_vencimiento_pendiente)}</td>
                     <td>{soles(s.total_a_pagar)}</td><td>{soles(s.saldo_pendiente)}</td>
                     <td className={Number(s.saldo_vencido) > 0 ? 'txt-error' : ''}>{soles(s.saldo_vencido)}</td>

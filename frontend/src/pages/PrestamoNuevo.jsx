@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, hoyLima, pct, tceaDeMensual } from '../lib/fmt';
+import { soles, fecha, hoyLima, pct, tceaDeMensual, estadoTexto } from '../lib/fmt';
 import { useConfirmar } from '../components/Confirmar.jsx';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
@@ -16,6 +16,7 @@ export default function PrestamoNuevo() {
   const [buscando, setBuscando] = useState(false);
   const [cliente, setCliente] = useState(null);
   const [activo, setActivo] = useState(0);
+  const [atrasos, setAtrasos] = useState([]);   // préstamos del cliente vencidos o en cobranza judicial
 
   const [monto, setMonto] = useState('');
   const [plazo, setPlazo] = useState('');
@@ -64,10 +65,17 @@ export default function PrestamoNuevo() {
     setResultados([]);
     setQ('');
     setError('');
+    setAtrasos([]);
     const { data } = await supabase
       .from('prestamos').select('monto_capital')
       .eq('cliente_id', c.id).eq('estado', 'activo');
     setActivo((data || []).reduce((s, p) => s + Number(p.monto_capital), 0));
+    // Préstamos vencidos o en cobranza judicial: con alguno no se le presta (la base también lo impide)
+    const { data: conAtraso } = await supabase
+      .from('v_prestamos').select('id, codigo, estado_actual')
+      .eq('cliente_id', c.id).in('estado_actual', ['vencido', 'extrajudicial'])
+      .order('codigo');
+    setAtrasos(conAtraso || []);
   }
 
   useEffect(() => {
@@ -100,7 +108,7 @@ export default function PrestamoNuevo() {
   const condicionesValidas =
     montoNum > 0 && redondear(montoNum) === montoNum
     && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
-  const datosValidos = !!cliente && condicionesValidas;
+  const datosValidos = !!cliente && condicionesValidas && atrasos.length === 0;
   const excede = cliente && montoNum > disponible;
 
   // Límite diario y tope del cliente: si el asesor los supera, el préstamo se
@@ -138,6 +146,7 @@ export default function PrestamoNuevo() {
     if (redondear(montoNum) !== montoNum) return 'El monto admite hasta 2 decimales.';
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
       return 'El número de cuotas debe ser un entero de 1 a 60.';
+    if (atrasos.length > 0) return 'El cliente tiene préstamos con atraso: debe ponerse al día antes de recibir otro.';
     if (!fechaIni) return 'Indica la fecha de otorgamiento.';
     if (excedeDia && !motivo.trim()) return 'Explica al gerente el motivo de la solicitud.';
     return '';
@@ -375,7 +384,20 @@ export default function PrestamoNuevo() {
                 <strong>Cupo del cliente {soles(disponible)}</strong>
               </div>
               <button type="button" className="btn btn-sec btn-auto btn-chico"
-                onClick={() => { setCliente(null); setActivo(0); }}>Cambiar</button>
+                onClick={() => { setCliente(null); setActivo(0); setAtrasos([]); }}>Cambiar</button>
+            </div>
+          )}
+          {cliente && atrasos.length > 0 && (
+            <div className="alerta alerta-error" role="alert">
+              <strong>No se le puede otorgar otro préstamo.</strong> Tiene préstamos con cuotas vencidas
+              o en cobranza judicial:{' '}
+              {atrasos.map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && ', '}
+                  <Link to={`/prestamos/${p.id}`}>{p.codigo}</Link> ({estadoTexto(p.estado_actual)})
+                </span>
+              ))}
+              . Debe ponerse al día primero.
             </div>
           )}
         </section>

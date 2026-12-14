@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useAuth } from '../context/AuthContext.jsx';
 import { RUTAS, ETIQUETA_ROL } from '../config/rutas';
-import { soles, fecha, hoyLima } from '../lib/fmt';
+import { soles, fecha, hoyLima, estadoTexto } from '../lib/fmt';
 import Icono, { ICONO_RUTA } from '../components/Icono.jsx';
 
 function saludo() {
@@ -160,7 +160,7 @@ export default function Inicio() {
                   <td>{p.cliente}</td>
                   <td>{fecha(p.fecha_otorgamiento)}</td>
                   <td>{soles(p.monto_capital)}</td>
-                  <td><span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span></td>
+                  <td><span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></td>
                 </tr>
               ))}
             </tbody>

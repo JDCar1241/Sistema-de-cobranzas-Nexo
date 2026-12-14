@@ -3,7 +3,7 @@ import { useTiempoReal } from '../lib/useTiempoReal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
-import { soles, fecha, hoyLima } from '../lib/fmt';
+import { soles, fecha, hoyLima, estadoTexto } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR, finDeMes } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
@@ -124,7 +124,7 @@ export default function PrestamosLista() {
 
       {estado === 'mes' && !q && (
         <p className="suave chico">
-          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados y los extrajudiciales aparecen solo al buscarlos por cliente o código.
+          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados y los de cobranza judicial aparecen solo al buscarlos por cliente o código.
         </p>
       )}
       <LeyendaColores />
@@ -175,7 +175,7 @@ export default function PrestamosLista() {
                   {TEXTO_COLOR[color] && color !== 'rojo' && <div><span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span></div>}
                 </td>
                 <td>
-                  <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
+                  <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span>
                   {p.estado_actual === 'vencido' && (
                     <div className="suave chico">{p.cuotas_vencidas} cuota(s)</div>
                   )}
@@ -214,7 +214,7 @@ export default function PrestamosLista() {
                     {Number(p.mora_pendiente) > 0 && <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>}
                   </td>
                   <td>{p.estado_actual === 'cancelado' ? '—' : fecha(p.primer_vencimiento_pendiente)}</td>
-                  <td><span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span></td>
+                  <td><span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></td>
                 </tr>
               );
             })}

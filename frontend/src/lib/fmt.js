@@ -35,6 +35,10 @@ export const METODOS_ACTUALES = ['efectivo', 'yape', 'transferencia', 'mercado_p
 // Lo que se recibió en un pago: lo aplicado a la cuota más la mora
 export const cobrado = (p) => Number(p.importe) + Number(p.mora || 0);
 
+// Texto del estado de un préstamo (el valor interno 'extrajudicial' se muestra como judicial)
+const ESTADO_TEXTO = { extrajudicial: 'judicial' };
+export const estadoTexto = (e) => ESTADO_TEXTO[e] || e;
+
 export const METODOS_CAJA = { efectivo: 'Efectivo', yape: 'Yape', transferencia: 'Transferencia' };
 
 // Número para wa.me: los celulares peruanos de 9 dígitos llevan el 51 delante

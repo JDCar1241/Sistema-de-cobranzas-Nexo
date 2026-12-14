@@ -1,6 +1,6 @@
 -- =====================================================================
--- 26 · LINK Y QR DE MERCADO PAGO POR UN ABONO
--- Ejecutar DESPUÉS de 01..25. Se puede ejecutar más de una vez.
+-- 27 · LINK Y QR DE MERCADO PAGO POR UN ABONO
+-- Ejecutar DESPUÉS de 01..26. Se puede ejecutar más de una vez.
 --
 -- Hasta ahora el link de Mercado Pago cobraba siempre la cuota completa más
 -- la mora. Ahora también puede cobrar un abono (por ejemplo, el medio "Yape"
@@ -41,7 +41,7 @@ begin
   elsif v_p.estado = 'cancelado' or v_c.id is null then
     v_nota := format('Pago de S/ %s cuando el préstamo ya no tenía saldo. Revisar y devolver.', p_importe);
   elsif es_extrajudicial(v_p.id) then
-    v_nota := format('Pago de S/ %s de un préstamo en cobranza extrajudicial: no se aplica. Revisar y devolver.', p_importe);
+    v_nota := format('Pago de S/ %s de un préstamo en cobranza judicial: no se aplica. Revisar y devolver.', p_importe);
   -- el link puede ser de la cuota completa o de un abono: lo que va a la cuota no puede pasarse del saldo
   elsif v_c.id <> v_e.cuota_id or p_importe <> v_e.importe
         or v_e.importe - v_e.mora <= 0 or v_e.importe - v_e.mora > v_c.saldo then

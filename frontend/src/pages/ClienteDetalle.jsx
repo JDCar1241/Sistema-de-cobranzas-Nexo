@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
-import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido, estadoTexto } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -244,7 +244,7 @@ export default function ClienteDetalle() {
             <details key={p.id} className={`tarjeta prestamo-det borde-${color}`}>
               <summary>
                 <span className="prestamo-cod">{p.codigo}</span>
-                <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>
+                <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span>
                 {color !== 'negro' && color !== 'rojo' && <span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span>}
                 <span>Capital {soles(p.monto_capital)}</span>
                 <span>Saldo {soles(p.saldo_pendiente)}</span>

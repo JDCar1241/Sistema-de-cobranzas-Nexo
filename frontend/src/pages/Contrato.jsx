@@ -225,13 +225,12 @@ export default function Contrato() {
           el día posterior vuelve a aplicarse sobre el saldo que quede de la cuota.
         </p>
 
-        <h2>Séptima: cobranza extrajudicial</h2>
+        <h2>Séptima: cobranza judicial</h2>
         <p>
           Si pasa un año sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
-          ocurra después, el préstamo pasa a cobranza extrajudicial. Para este plazo solo cuentan los pagos de al menos
+          ocurra después, el préstamo pasa a cobranza judicial. Para este plazo solo cuentan los pagos de al menos
           el 10 % de una cuota o los que la completan. Desde ese momento ya no se reciben pagos por los
-          medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía extrajudicial
-          y, de ser el caso, judicial.
+          medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía judicial.
         </p>
 
         <h2>Octava: domicilios</h2>

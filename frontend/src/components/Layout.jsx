@@ -4,10 +4,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { rutasDeMenu, ETIQUETA_ROL } from '../config/rutas.js';
 import Logo from './Logo.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
+import { hoyLima, fecha } from '../lib/fmt';
 import Icono, { ICONO_RUTA } from './Icono.jsx';
 
 export default function Layout() {
-  const { perfil, logout } = useAuth();
+  const { perfil, logout, diasSimulados } = useAuth();
   const sedes = useSedes();
 
   return (
@@ -44,6 +45,12 @@ export default function Layout() {
       </aside>
 
       <main className="contenido">
+        {diasSimulados > 0 && (
+          <div className="aviso-fecha-simulada" role="status">
+            Fecha simulada para pruebas: hoy es <strong>{fecha(hoyLima())}</strong> ({diasSimulados} día(s) adelantado).
+            Para volver a la fecha real, borra <code>dias_simulados</code> en la configuración y vuelve a iniciar sesión.
+          </div>
+        )}
         <Suspense fallback={<p className="estado-pantalla" role="status">Cargando…</p>}>
           <Outlet />
         </Suspense>

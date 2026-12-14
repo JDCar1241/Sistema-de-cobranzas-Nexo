@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fijarDiasSimulados } from '../lib/fmt';
 
 const AuthContext = createContext(null);
 
@@ -12,6 +13,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = aún cargando
   const [perfil, setPerfil] = useState(null);
   const [aviso, setAviso] = useState('');
+  const [diasSimulados, setDiasSimulados] = useState(0);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -31,20 +33,22 @@ export function AuthProvider({ children }) {
       return;
     }
     let cancelado = false;
-    supabase
-      .from('perfiles')
-      .select('nombre, rol, sede, activo')
-      .eq('id', userId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelado) return;
-        if (error || !data || !data.activo) {
-          setAviso('Tu usuario no tiene acceso al sistema. Pide al administrador que lo active.');
-          supabase.auth.signOut();
-          return;
-        }
-        setPerfil({ id: userId, email, ...data });
-      });
+    Promise.all([
+      supabase.from('perfiles').select('nombre, rol, sede, activo').eq('id', userId).maybeSingle(),
+      // Fecha simulada para pruebas (35_fecha_simulada.sql): antes de mostrar cualquier pantalla
+      supabase.from('configuracion').select('valor').eq('clave', 'dias_simulados').maybeSingle(),
+    ]).then(([{ data, error }, { data: sim }]) => {
+      if (cancelado) return;
+      if (error || !data || !data.activo) {
+        setAviso('Tu usuario no tiene acceso al sistema. Pide al administrador que lo active.');
+        supabase.auth.signOut();
+        return;
+      }
+      const dias = Number(sim?.valor ?? 0);
+      fijarDiasSimulados(dias);
+      setDiasSimulados(dias);
+      setPerfil({ id: userId, email, ...data });
+    });
     return () => { cancelado = true; };
   }, [userId, email, sesionLista]);
 
@@ -84,7 +88,7 @@ export function AuthProvider({ children }) {
   const logout = () => supabase.auth.signOut();
 
   return (
-    <AuthContext.Provider value={{ perfil, cargando, aviso, login, logout }}>
+    <AuthContext.Provider value={{ perfil, cargando, aviso, diasSimulados, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

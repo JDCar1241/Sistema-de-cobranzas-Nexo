@@ -16,7 +16,13 @@ export const fechaLarga = (f) => {
 export const fechaHora = (f) =>
   f ? new Date(f).toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' }) : '—';
 
-export const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+// Días que se adelanta la fecha para probar (configuracion 'dias_simulados', 35_fecha_simulada.sql).
+// Lo fija AuthContext al iniciar sesión; 0 = fecha real.
+let diasSimulados = 0;
+export const fijarDiasSimulados = (n) => { diasSimulados = Number(n) || 0; };
+
+export const hoyLima = () =>
+  new Date(Date.now() + diasSimulados * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 
 // TCEA equivalente a una tasa efectiva mensual (12 periodos de 30 días = año de 360 días), en %
 export const tceaDeMensual = (mensual) => (Math.pow(1 + Number(mensual) / 100, 12) - 1) * 100;

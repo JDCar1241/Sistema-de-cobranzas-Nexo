@@ -17,7 +17,8 @@ function saludo() {
 }
 
 function fechaLarga() {
-  const t = new Date().toLocaleDateString('es-PE', {
+  // con la fecha simulada de pruebas, si la hay (35_fecha_simulada.sql)
+  const t = new Date(`${hoyLima()}T12:00:00-05:00`).toLocaleDateString('es-PE', {
     timeZone: 'America/Lima', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
   return t.charAt(0).toUpperCase() + t.slice(1);

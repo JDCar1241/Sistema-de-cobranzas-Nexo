@@ -933,6 +933,20 @@ set role anon;
 select t.err('Anónimo no busca clientes', $$select * from buscar_clientes_otras_sedes('10000090')$$, 'permission');
 reset role;
 
+-- =====================================================================
+set t.grupo = '24 Fecha simulada para pruebas';
+select (now() at time zone 'America/Lima')::date as hoy_real \gset
+select t.ok('Sin días simulados, hoy() es la fecha real', hoy() = :'hoy_real'::date);
+select mora_pendiente(:'vqo', hoy()) as mora_antes \gset
+insert into configuracion (clave, valor, descripcion) values ('dias_simulados', 40, 'prueba');
+select t.ok('Con 40 días simulados, hoy() se adelanta 40 días', hoy() = :'hoy_real'::date + 40);
+select t.ok('La mora corre con la fecha simulada', mora_pendiente(:'vqo', hoy()) > :mora_antes);
+set role authenticated; set test.uid = :'CP';
+select t.ok('Los usuarios también ven la fecha simulada', hoy() = :'hoy_real'::date + 40);
+reset role;
+delete from configuracion where clave = 'dias_simulados';
+select t.ok('Al borrarla, vuelve la fecha real', hoy() = :'hoy_real'::date);
+
 -- ---------- Resultado ----------
 \o
 \pset format aligned

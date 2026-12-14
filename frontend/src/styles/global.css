@@ -895,3 +895,9 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .pago-recibido-chico strong { font-size: 1.15rem; }
 .pago-recibido-chico .pago-recibido-check { width: 40px; height: 40px; font-size: 1.4rem; }
 @media print { .qr-pantalla { display: none; } }
+
+/* ---------- Fecha simulada para pruebas (35_fecha_simulada.sql) ---------- */
+.aviso-fecha-simulada {
+  margin: 0 0 1rem; padding: .6rem .9rem; border-radius: 10px;
+  background: #fff4e0; border: 1px solid #f0c27a; color: #7a4b00; font-size: .92rem;
+}

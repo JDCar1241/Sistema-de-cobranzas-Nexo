@@ -127,6 +127,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `24_mora_pausa_y_otras_sedes.sql` | Mora de 1 % diario sobre lo que falta de la cuota; si se amortiza con la cuota vencida, la mora se detiene hasta el siguiente vencimiento. Al buscar préstamos también salen los de otras sedes, marcados con su sede |
 | `25_fecha_de_hoy_y_abono_minimo.sql` | Los pagos se registran con la fecha de hoy (solo el administrador pone una fecha pasada). Un abono menor al 10 % de la cuota se acepta, pero no detiene la mora ni cuenta para el año de cobranza judicial |
 | `26_prestamos_con_atraso.sql` | Sin préstamo nuevo (ni solicitud) si el cliente tiene préstamos vencidos o en cobranza judicial; la fecha de otorgamiento sigue libre (pasada o futura); "extrajudicial" pasa a decir "cobranza judicial" |
+| `27_telefono_9_digitos.sql` | El teléfono del cliente (persona o empresa) tiene exactamente 9 dígitos y se guarda solo con números; los clientes antiguos con otro formato se corrigen al editarlos |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

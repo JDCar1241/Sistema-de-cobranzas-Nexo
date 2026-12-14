@@ -164,7 +164,7 @@ export default function ClienteNuevo() {
       if (!/^\d{8}$/.test(f.dni)) return 'El DNI debe tener 8 dígitos.';
       if (!f.nombres.trim() || !f.apellidos.trim()) return 'Faltan los nombres o apellidos.';
     }
-    if (!telefonoValido(f.telefono)) return 'El teléfono es obligatorio (de 7 a 15 dígitos).';
+    if (!telefonoValido(f.telefono)) return 'El teléfono es obligatorio y debe tener 9 dígitos.';
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
     if (eligeSede && !sede) return 'Elige la sede del cliente.';
     if (!eligeSede && !perfil?.sede) return 'Tu usuario no tiene sede asignada. Pide al administrador que te asigne una.';
@@ -367,7 +367,8 @@ export default function ClienteNuevo() {
           <div className="grid-2">
             <div className="campo">
               <label htmlFor="telefono">Teléfono *</label>
-              <input id="telefono" type="tel" inputMode="tel" required value={f.telefono} onChange={set('telefono')} />
+              <input id="telefono" type="tel" inputMode="numeric" maxLength={9} placeholder="9 dígitos, ej. 987654321"
+                required value={f.telefono} onChange={set('telefono', 9)} />
             </div>
             <div className="campo">
               <label htmlFor="correo">Correo</label>

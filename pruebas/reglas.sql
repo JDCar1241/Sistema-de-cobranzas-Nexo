@@ -112,8 +112,13 @@ select t.ok('Empresa con representante',
         select 'juridica','20123456789','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
 select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'ruc');
 select t.err('Editar teléfono a inválido', $$update clientes set telefono = '12' where dni = '10000001'$$, 'telefono');
+select t.err('Teléfono de 8 dígitos', $$update clientes set telefono = '98765432' where dni = '10000001'$$, 'telefono');
+select t.err('Teléfono de 10 dígitos', $$update clientes set telefono = '9876543210' where dni = '10000001'$$, 'telefono');
+select t.err('Teléfono con +51 (11 dígitos)', $$update clientes set telefono = '+51 999 888 777' where dni = '10000001'$$, 'telefono');
+select t.ok('Se guarda solo con dígitos', (select telefono from clientes where dni = '10000001') = '987654321'
+  and (select telefono from clientes where ruc = '20123456789') = '044123456');
 select t.ok('Editar teléfono válido',
-  t.v($$update clientes set telefono = '+51 999 888 777' where dni = '10000001' returning 1$$) = '1');
+  t.v($$update clientes set telefono = '999-888-777' where dni = '10000001' returning telefono$$) = '999888777');
 select t.ok('No cambia el autor del cliente',
   (select created_by from clientes where dni='10000001')::text = :'AT'
   and coalesce(t.v(format($$update clientes set created_by = %L where dni = '10000001' returning created_by::text$$, :'AP')), :'AT') = :'AT');

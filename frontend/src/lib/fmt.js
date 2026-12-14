@@ -60,4 +60,5 @@ export function descargarCsv(nombre, cabecera, filas) {
 }
 
 // Teléfono del cliente: obligatorio, de 7 a 15 dígitos (igual que la base)
-export const telefonoValido = (t) => { const n = String(t || '').replace(/\D/g, '').length; return n >= 7 && n <= 15; };
+// Teléfono peruano: exactamente 9 dígitos (la base guarda solo los dígitos)
+export const telefonoValido = (t) => /^\d{9}$/.test(String(t || '').replace(/\D/g, ''));

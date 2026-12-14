@@ -95,7 +95,7 @@ export default function ClienteDetalle() {
     e.preventDefault();
     setErrorEdicion('');
     if (!telefonoValido(contacto.telefono)) {
-      return setErrorEdicion('El teléfono es obligatorio (de 7 a 15 dígitos).');
+      return setErrorEdicion('El teléfono es obligatorio y debe tener 9 dígitos.');
     }
     if (contacto.correo && !/^\S+@\S+\.\S+$/.test(contacto.correo)) {
       return setErrorEdicion('El correo no es válido.');
@@ -209,8 +209,8 @@ export default function ClienteDetalle() {
             <div className="grid-2">
               <div className="campo">
                 <label htmlFor="e_tel">Teléfono *</label>
-                <input id="e_tel" type="tel" inputMode="tel" required value={contacto.telefono}
-                  onChange={(e) => setContacto({ ...contacto, telefono: e.target.value })} />
+                <input id="e_tel" type="tel" inputMode="numeric" maxLength={9} placeholder="9 dígitos" required value={contacto.telefono}
+                  onChange={(e) => setContacto({ ...contacto, telefono: e.target.value.replace(/\D/g, '').slice(0, 9) })} />
               </div>
               <div className="campo">
                 <label htmlFor="e_cor">Correo</label>

@@ -13,7 +13,7 @@ import { SEDES } from '../config/sedes';
 // documento, detalle con unidad de medida, valor y precio unitario, totales por tipo de
 // operación, IGV, importe en letras, valor resumen y código QR.
 // El interés ya incluye el IGV: se muestra su valor de venta y el IGV por separado.
-// La mora es una operación inafecta. El capital no va: solo figura en la constancia.
+// La mora es una operación inafecta. El capital no va: la devolución de capital no es una venta.
 const TITULO = { boleta: 'Boleta de venta electrónica', factura: 'Factura electrónica' };
 // Catálogo 01 (tipo de comprobante) y catálogo 06 (tipo de documento de identidad)
 const COD_TIPO = { factura: '01', boleta: '03' };
@@ -86,7 +86,6 @@ export default function Comprobante() {
     <div className="pagina">
       <div className="acciones no-imprimir comprobante-acciones" style={{ marginTop: 0, marginBottom: '1rem' }}>
         <button className="btn btn-auto" onClick={() => window.print()}>Imprimir {esFactura ? 'factura' : 'boleta'}</button>
-        {pagos[0] && <Link className="btn btn-sec btn-auto" to={`/pagos/${pagos[0].id}/constancia`}>Ver constancia</Link>}
         <Link className="btn btn-sec btn-auto" to="/pagos">Volver</Link>
       </div>
 
@@ -167,7 +166,7 @@ export default function Comprobante() {
         <footer className="constancia-pie suave chico">
           Representación impresa de la {titulo.toLowerCase()} {num}.
           {' '}Pago{pagos.length > 1 ? 's' : ''} {pagos.map((g) => g.codigo).join(', ')} · Préstamo {c.prestamos?.codigo}.
-          {' '}La amortización de capital no es una venta y no forma parte de este comprobante: figura en la constancia de pago.
+          {' '}La amortización de capital no es una venta y no forma parte de este comprobante.
           <br />
           Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.
         </footer>

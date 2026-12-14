@@ -32,7 +32,7 @@ export default function Indicadores() {
       const metodos = {};
       let total = 0, deHoy = 0;
       (pagos || []).forEach((p) => {
-        const n = cobrado(p);   // incluye la mora, como la constancia
+        const n = cobrado(p);   // incluye la mora, como en el historial de pagos
         total += n;
         if (p.fecha_pago === hoy) deHoy += n;
         metodos[p.metodo] = (metodos[p.metodo] || 0) + n;

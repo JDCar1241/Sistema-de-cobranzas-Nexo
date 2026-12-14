@@ -188,7 +188,7 @@ export const crearEnlace = asyncH(async (req, res) => {
 
 // POST /api/pagos-en-linea/yape  { prestamo_id, importe, celular, codigo }
 // Cobra en el momento con el Yape del cliente: su celular y el código de aprobación
-// de su app Yape. Si Mercado Pago lo aprueba, el pago queda registrado con su constancia.
+// de su app Yape. Si Mercado Pago lo aprueba, el pago queda registrado con su comprobante.
 export const cobrarYape = asyncH(async (req, res) => {
   if (!yapeActivo()) throw new HttpError(503, 'El cobro con Yape aún no está configurado (falta MP_PUBLIC_KEY)');
   const celular = String(req.body?.celular ?? '').replace(/\D/g, '');

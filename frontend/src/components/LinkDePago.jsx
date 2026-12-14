@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { api } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, numeroWhatsapp } from '../lib/fmt';
+import { soles, fecha, numeroWhatsapp, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 
 const mensaje = (e) =>
   `Hola, le saluda Nexo. Le enviamos el link para pagar la cuota ${e.cuota_numero} de su préstamo ` +
@@ -40,7 +40,7 @@ function QrDelLink({ enlace, img, medio, onAmpliar }) {
         <span className="yape-qr-marca">{MARCA[medio]}</span>
         <span className="yape-qr-monto">Monto: <strong>{soles(enlace.importe)}</strong></span>
         <ol className="qr-pasos chico">{PASOS_QR[medio]}</ol>
-        <span className="chico">El pago se registra solo en Nexo y el cliente recibe su constancia.</span>
+        <span className="chico">El pago se registra solo en Nexo y se emite su comprobante.</span>
         <div className="qr-acciones">
           <button type="button" className="btn btn-auto btn-chico" onClick={onAmpliar}>Pantalla completa</button>
           <a className="btn-enlace chico" href={img}
@@ -122,10 +122,12 @@ export default function LinkDePago({
       if (!vivo || !data || data.estado === 'pendiente') return false;
       if (data.estado === 'pagado') {
         const { data: mp } = await supabase.from('pagos_mercado_pago')
-          .select('pago_id, pagos(codigo)').eq('enlace_id', enlace.id).eq('estado', 'registrado')
+          .select('pago_id, pagos(codigo, comprobante_pagos(comprobantes(id, tipo, serie, numero)))').eq('enlace_id', enlace.id).eq('estado', 'registrado')
           .limit(1).maybeSingle();
         if (!vivo) return true;
-        const info = { importe: enlace.importe, mora: enlace.mora, pagoId: mp?.pago_id ?? null, codigo: mp?.pagos?.codigo ?? '' };
+        const cp = mp?.pagos?.comprobante_pagos;
+        const comprobante = (Array.isArray(cp) ? cp[0] : cp)?.comprobantes ?? null;
+        const info = { importe: enlace.importe, mora: enlace.mora, pagoId: mp?.pago_id ?? null, codigo: mp?.pagos?.codigo ?? '', comprobante };
         setPagado(info);
         setAmpliado(false);
         alPagar.current?.(info);
@@ -200,7 +202,11 @@ export default function LinkDePago({
           <div>
             <strong>¡Pago recibido!</strong>
             <p>{soles(enlace.importe)} por Mercado Pago. Ya quedó registrado.</p>
-            {pagado?.pagoId && <Link className="enlace-cliente" to={`/pagos/${pagado.pagoId}/constancia`}>Ver constancia {pagado.codigo}</Link>}
+            {pagado?.comprobante && (
+              <Link className="enlace-cliente" to={`/comprobantes/${pagado.comprobante.id}`}>
+                Ver {TIPO_COMPROBANTE[pagado.comprobante.tipo]} {numComprobante(pagado.comprobante)}
+              </Link>
+            )}
           </div>
         </div>
       )}
@@ -251,7 +257,7 @@ export default function LinkDePago({
             <p className="suave chico">La cuota está vencida: el link cobra la mora de hoy y vence hoy a medianoche.</p>
           )}
           <p className="suave chico">
-            Cuando el cliente pague, Nexo registra el pago solo, con su constancia. Si paga más de lo que debe,
+            Cuando el cliente pague, Nexo registra el pago solo, con su comprobante. Si paga más de lo que debe,
             el pago queda marcado para revisar y no se aplica.
           </p>
         </>

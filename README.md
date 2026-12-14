@@ -138,6 +138,8 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `32_cobro_en_otras_sedes.sql` | El cliente paga en cualquier sede: cobranzas busca y cobra préstamos de otras sedes en Pagos (efectivo, Yape o QR). Quien cobra un préstamo ve ese préstamo, su constancia y su comprobante; los demás de otras sedes siguen ocultos |
 | `33_transferencias_con_voucher.sql` | Una transferencia solo se registra con su voucher aprobado (tabla `vouchers_transferencia`, con lo leído por la IA y el resultado). La misma foto o el mismo N.º no se aprueban dos veces. `pagar_transferencia_validada()` la llama solo el backend y registra el pago a nombre del cajero |
 | `34_prestamos_otras_sedes.sql` | El asesor presta a clientes de cualquier sede (con límite diario, tope por cliente, cliente al día y solicitud al gerente, como siempre). El préstamo es de la sede del cliente; quien lo otorgó también lo ve, con su contrato y su solicitud |
+| `35_fecha_simulada.sql` | Solo para pruebas: con `dias_simulados` en la configuración, `hoy()` (y el frontend) adelantan esa cantidad de días; se ve un aviso mientras está activa. Se quita borrando la clave |
+| `36_dias_con_mora.sql` | Junto a la mora se muestran los días con mora pendiente (desde el último abono y sin la pausa), no los días de atraso desde el vencimiento |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

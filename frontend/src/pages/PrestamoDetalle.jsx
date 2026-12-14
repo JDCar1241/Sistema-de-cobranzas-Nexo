@@ -207,7 +207,10 @@ export default function PrestamoDetalle() {
                     {conMora && (
                       <td>
                         {Number(q.mora) > 0
-                          ? <><strong className="txt-error">{soles(q.mora)}</strong><div className="suave chico">{q.dias_atraso} día(s) de atraso</div></>
+                          ? <><strong className="txt-error">{soles(q.mora)}</strong><div className="suave chico">
+                            {/* días con mora pendiente (36); sin ese archivo, los de atraso */}
+                            {q.dias_mora != null ? `${q.dias_mora} día(s) con mora` : `${q.dias_atraso} día(s) de atraso`}
+                          </div></>
                           : Number(q.mora_cobrada) > 0
                             ? <span className="suave chico">Pagó {soles(q.mora_cobrada)}</span>
                             : '—'}

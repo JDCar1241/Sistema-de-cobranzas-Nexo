@@ -349,7 +349,7 @@ export default function PrestamoDetalle() {
                         const c = cp?.comprobantes;
                         return c
                           ? <Link className="enlace-cliente" to={`/comprobantes/${c.id}`}>{TIPO_COMPROBANTE[c.tipo]} {numComprobante(c)}</Link>
-                          : <span className="suave chico">Sin comprobante</span>;
+                          : <span className="suave chico" title="Este pago aún no tiene comprobante">Sin comprobante</span>;
                       })()}
                     </td>
                   </tr>

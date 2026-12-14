@@ -208,7 +208,7 @@ export default function Contrato() {
           contrato. Los pagos se realizarán en las oficinas de EL MUTUANTE en efectivo, por transferencia bancaria o con Yape
           (QR de EL MUTUANTE), o con el link de pago de Mercado Pago que EL MUTUANTE envíe a EL MUTUATARIO, y por cada pago
           EL MUTUANTE entregará, por los intereses y la mora que comprenda, el comprobante de pago que
-          corresponda (boleta de venta o factura). El interés de cada cuota incluye el IGV; la mora no está gravada. Cada
+          corresponda (boleta de venta o factura). Cada cuota (interés y capital) incluye el IGV; la mora no está gravada. Cada
           pago se aplica primero a la mora, luego al interés y por último al capital de la cuota. Cada cuota puede pagarse
           en uno o varios pagos, empezando por la cuota pendiente más antigua.
         </p>

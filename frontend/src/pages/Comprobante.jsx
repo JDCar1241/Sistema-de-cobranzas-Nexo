@@ -12,9 +12,9 @@ import { SEDES } from '../config/sedes';
 // emisor y RUC, denominación, serie-correlativo, fecha y hora, adquirente con su tipo de
 // documento, detalle con unidad de medida, valor y precio unitario, totales por tipo de
 // operación, IGV, importe en letras, valor resumen y código QR.
-// El interés ya incluye el IGV: se muestra su valor de venta y el IGV por separado.
-// La mora y la amortización de capital van como operaciones inafectas (38_comprobante_pago_completo.sql):
-// el importe total es todo lo pagado.
+// La cuota cobrada (interés + capital) es una sola línea gravada: ya incluye el IGV, y se
+// muestra su valor de venta y el IGV por separado (39_igv_toda_la_cuota.sql).
+// La mora va como operación inafecta. El importe total es todo lo pagado.
 const TITULO = { boleta: 'Boleta de venta electrónica', factura: 'Factura electrónica' };
 // Catálogo 01 (tipo de comprobante) y catálogo 06 (tipo de documento de identidad)
 const COD_TIPO = { factura: '01', boleta: '03' };
@@ -82,6 +82,7 @@ export default function Comprobante() {
   const esFactura = c.tipo === 'factura';
   const num = numComprobante(c);
   const titulo = TITULO[c.tipo];
+  const cobradoCuota = Number(c.interes) + Number(c.capital || 0);   // lo cobrado de la cuota, con IGV
 
   return (
     <div className="pagina">
@@ -124,13 +125,18 @@ export default function Comprobante() {
               </tr>
             </thead>
             <tbody>
-              {Number(c.interes) > 0 && (
+              {cobradoCuota > 0 && (
                 <tr>
                   <td className="num">1.00</td>
                   <td>ZZ</td>
-                  <td>Intereses compensatorios del préstamo {c.prestamos?.codigo}{cuota ? `, cuota N.º ${cuota}` : ''} (gravado)</td>
+                  <td>
+                    Cuota{cuota ? ` N.º ${cuota}` : ''} del préstamo {c.prestamos?.codigo} (gravado)
+                    {Number(c.capital) > 0 && Number(c.interes) > 0 && (
+                      <div className="suave chico">Interés {soles(c.interes)} + amortización de capital {soles(c.capital)}</div>
+                    )}
+                  </td>
                   <td className="num">{dos(c.gravado)}</td>
-                  <td className="num">{dos(c.interes)}</td>
+                  <td className="num">{dos(cobradoCuota)}</td>
                   <td className="num">{dos(c.gravado)}</td>
                 </tr>
               )}
@@ -142,16 +148,6 @@ export default function Comprobante() {
                   <td className="num">{dos(c.inafecto)}</td>
                   <td className="num">{dos(c.inafecto)}</td>
                   <td className="num">{dos(c.inafecto)}</td>
-                </tr>
-              )}
-              {Number(c.capital) > 0 && (
-                <tr>
-                  <td className="num">1.00</td>
-                  <td>ZZ</td>
-                  <td>Amortización de capital del préstamo {c.prestamos?.codigo}{cuota ? `, cuota N.º ${cuota}` : ''} (inafecto)</td>
-                  <td className="num">{dos(c.capital)}</td>
-                  <td className="num">{dos(c.capital)}</td>
-                  <td className="num">{dos(c.capital)}</td>
                 </tr>
               )}
             </tbody>
@@ -166,7 +162,7 @@ export default function Comprobante() {
           <dl className="comprobante-totales">
             <div><dt>Op. gravada</dt><dd>{soles(c.gravado)}</dd></div>
             <div><dt>Op. exonerada</dt><dd>{soles(0)}</dd></div>
-            <div><dt>Op. inafecta</dt><dd>{soles(Number(c.inafecto) + Number(c.capital || 0))}</dd></div>
+            <div><dt>Op. inafecta</dt><dd>{soles(c.inafecto)}</dd></div>
             <div><dt>Total descuentos</dt><dd>{soles(0)}</dd></div>
             <div><dt>IGV (18 %)</dt><dd>{soles(c.igv)}</dd></div>
             <div className="comprobante-total"><dt>Importe total</dt><dd>{soles(c.total)}</dd></div>

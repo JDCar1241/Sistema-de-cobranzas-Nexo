@@ -784,8 +784,8 @@ select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100},{"metodo
 reset role;
 select (:'r2'::jsonb ->> 'comprobante')::uuid as cb2 \gset
 select t.ok('Dos medios en una operación: un solo comprobante', (select count(*) from comprobante_pagos where comprobante_id = :'cb2') = 2);
-select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante lleva todo el pago (38)',
-  (select interes = 200 and capital = 13.45 and total = 213.45 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
+select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante lleva todo el pago (38) y el IGV va sobre toda la cuota (39)',
+  (select interes = 200 and capital = 13.45 and total = 213.45 and gravado = 180.89 and igv = 32.56 from comprobantes where id = :'cb2'));
 select t.ok('Numeración correlativa sin saltos', (select b.numero = a.numero + 1 from comprobantes a, comprobantes b where a.id = :'cb1' and b.id = :'cb2'));
 select id as bq2 from cuotas where prestamo_id = :'pb' and numero = 2 \gset
 set role authenticated; set test.uid = :'CT';
@@ -793,7 +793,7 @@ select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":296}]') as r3
 select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":17.45}]') as r4 \gset
 reset role;
 select t.ok('Un pago que solo cubre capital también lleva comprobante (38)',
-  (select capital = 17.45 and interes = 0 and total = 17.45 from comprobantes where id = (:'r4'::jsonb ->> 'comprobante')::uuid));
+  (select capital = 17.45 and interes = 0 and total = 17.45 and gravado = 14.79 and igv = 2.66 from comprobantes where id = (:'r4'::jsonb ->> 'comprobante')::uuid));
 
 select mora_pendiente(:'fq1', hoy()) as fmora \gset
 set role authenticated; set test.uid = :'CT';
@@ -1024,6 +1024,15 @@ select t.err('No se acepta un total que no cuadra',
            cliente_nombre, interes, gravado, igv, inafecto, capital, total)
            values ('boleta', 'B001', 999999, hoy(), %L, %L, 'DNI', '10000060', 'X', 100, 84.75, 15.25, 0, 50, 100)$$, :'pb', :'cb'),
   'comprobantes_montos_ok');
+
+-- =====================================================================
+set t.grupo = '28 IGV sobre toda la cuota';
+select t.ok('Valor de venta + IGV = interés + capital en todos',
+  (select bool_and(gravado + igv = interes + capital) from comprobantes));
+select t.ok('El IGV es el 18 % del valor de venta (±1 céntimo) en todos',
+  (select bool_and(abs(igv - round(gravado * 0.18, 2)) <= 0.01) from comprobantes));
+select t.ok('La mora sigue inafecta: no entra al valor de venta',
+  (select gravado = round(50 / 1.18, 2) and inafecto = :fmora from comprobantes where id = :'cf1'));
 reset role;
 
 -- ---------- Resultado ----------

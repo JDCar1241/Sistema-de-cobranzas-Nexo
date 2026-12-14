@@ -41,8 +41,8 @@ export const METODOS_ACTUALES = ['efectivo', 'yape', 'transferencia', 'mercado_p
 // Lo que se recibió en un pago: lo aplicado a la cuota más la mora
 export const cobrado = (p) => Number(p.importe) + Number(p.mora || 0);
 
-// Texto del estado de un préstamo (el valor interno 'extrajudicial' se muestra como judicial)
-const ESTADO_TEXTO = { extrajudicial: 'judicial' };
+// Texto del estado de un préstamo (los valores internos 'vencido' y 'extrajudicial' se muestran como moroso y judicial)
+const ESTADO_TEXTO = { vencido: 'moroso', extrajudicial: 'judicial' };
 export const estadoTexto = (e) => ESTADO_TEXTO[e] || e;
 
 export const METODOS_CAJA = { efectivo: 'Efectivo', yape: 'Yape', transferencia: 'Transferencia' };

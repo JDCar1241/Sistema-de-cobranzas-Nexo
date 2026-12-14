@@ -80,7 +80,7 @@ export default function Reportes() {
           Number(p.mora || 0).toFixed(2), cobrado(p).toFixed(2)]));
     } else {
       descargarCsv(`saldos_pendientes_${sede ? `${sede}_` : ''}${hoy}.csv`,
-        ['Préstamo', 'Cliente', 'Estado', 'Próx. vencimiento', 'Total a pagar', 'Saldo pendiente', 'Saldo vencido'],
+        ['Préstamo', 'Cliente', 'Estado', 'Próx. vencimiento', 'Total a pagar', 'Saldo pendiente', 'Saldo en mora'],
         saldos.map((s) => [s.codigo, s.cliente, estadoTexto(s.estado_actual), fecha(s.primer_vencimiento_pendiente),
           Number(s.total_a_pagar).toFixed(2), Number(s.saldo_pendiente).toFixed(2), Number(s.saldo_vencido).toFixed(2)]));
     }
@@ -113,7 +113,7 @@ export default function Reportes() {
           </div>
         ) : (
           <div className="segmentado" role="group" aria-label="Estado">
-            {[['todos', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Vencidos'], ['extrajudicial', 'Judicial']].map(([v, t]) => (
+            {[['todos', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Morosos'], ['extrajudicial', 'Judicial']].map(([v, t]) => (
               <button key={v} type="button" className={estado === v ? 'activo' : ''} onClick={() => setEstado(v)}>{t}</button>
             ))}
           </div>
@@ -160,11 +160,11 @@ export default function Reportes() {
           <div className="resumen resumen-3">
             <div className="resumen-item"><span className="suave chico">Préstamos con saldo</span><strong>{saldos.length}</strong></div>
             <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(totalSaldos)}</strong></div>
-            <div className="resumen-item"><span className="suave chico">De ese saldo, vencido</span><strong className="txt-error">{soles(totalVencido)}</strong></div>
+            <div className="resumen-item"><span className="suave chico">De ese saldo, en mora</span><strong className="txt-error">{soles(totalVencido)}</strong></div>
           </div>
           <div className="tabla-wrap">
             <table className="tabla">
-              <thead><tr><th>Préstamo</th><th>Cliente</th><th>Estado</th><th>Próx. vencimiento</th><th>Total</th><th>Saldo pendiente</th><th>Vencido</th></tr></thead>
+              <thead><tr><th>Préstamo</th><th>Cliente</th><th>Estado</th><th>Próx. vencimiento</th><th>Total</th><th>Saldo pendiente</th><th>En mora</th></tr></thead>
               <tbody>
                 {cargando && <tr><td colSpan="7" className="tabla-vacia">Cargando…</td></tr>}
                 {!cargando && saldos.length === 0 && <tr><td colSpan="7" className="tabla-vacia">No hay saldos pendientes.</td></tr>}

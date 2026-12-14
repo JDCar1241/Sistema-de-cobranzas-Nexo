@@ -9,15 +9,21 @@ import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, useVeTodas, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 
-// "Del mes" es la vista inicial: morosos + vigentes con una cuota que vence este mes.
-// Los cancelados (pagados) y los extrajudiciales no se listan: solo aparecen al
-// buscarlos por nombre del cliente o código (la búsqueda encuentra todos los estados).
-const FILTROS = [
-  ['mes', 'Del mes'],
+// Dos franjas de filtros que se combinan:
+//  - Periodo: "Este mes" (cuota pendiente que vence este mes o ya venció) o "Todos".
+//  - Estado: todos, vigentes o vencidos.
+// Los cancelados (pagados) y los de cobranza judicial nunca se listan con filtros:
+// solo aparecen al buscarlos por cliente o código (la búsqueda encuentra todos los estados).
+const PERIODOS = [
+  ['mes', 'Este mes'],
+  ['todos', 'Todos'],
+];
+const ESTADOS = [
   ['todos', 'Todos'],
   ['vigente', 'Vigentes'],
   ['vencido', 'Vencidos'],
 ];
+const POR_PAGINA = 50;
 
 const CAMPOS = 'id, codigo, cliente_id, cliente, sede, monto_capital, total_a_pagar, saldo_pendiente, plazo_meses, fecha_otorgamiento, estado_actual, cuotas_vencidas, saldo_vencido, primer_vencimiento_pendiente';
 // columnas de 20_mora_y_extrajudicial.sql (si aún no se ejecutó, la lista sale sin ellas)
@@ -32,9 +38,14 @@ export default function PrestamosLista() {
   const [sede, setSede] = useState(params.get('sede') || '');
 
   const [q, setQ] = useState('');
-  const [estado, setEstado] = useState(
-    FILTROS.some(([v]) => v === params.get('estado')) ? params.get('estado') : 'mes'
+  // ?estado=vencido (desde Indicadores) abre todos los vencidos, de cualquier mes
+  const estadoUrl = ESTADOS.some(([v]) => v === params.get('estado')) ? params.get('estado') : '';
+  const [periodo, setPeriodo] = useState(
+    PERIODOS.some(([v]) => v === params.get('periodo')) ? params.get('periodo') : (estadoUrl ? 'todos' : 'mes')
   );
+  const [estado, setEstado] = useState(estadoUrl || 'todos');
+  const [pagina, setPagina] = useState(0);
+  const [total, setTotal] = useState(0);
   const [filas, setFilas] = useState([]);
   const [otras, setOtras] = useState([]);   // al buscar: préstamos de otras sedes (solo para verlos)
   const [cargando, setCargando] = useState(true);
@@ -54,28 +65,27 @@ export default function PrestamosLista() {
       const armar = (campos) => {
         let consulta = supabase
           .from('v_prestamos')
-          .select(campos)
-          .limit(100);
+          .select(campos, { count: 'exact' })
+          .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
 
         const texto = q.replace(/[%*,()]/g, ' ').trim();
         if (texto) {
           // Al buscar se encuentran todos, también los pagados y los extrajudiciales
           consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
-        } else if (estado === 'mes') {
-          consulta = consulta.or(
-            `estado_actual.eq.vencido,and(estado_actual.eq.vigente,primer_vencimiento_pendiente.lte.${finDeMes(hoyLima())})`);
-        } else if (estado === 'todos') {
-          consulta = consulta.in('estado_actual', ['vigente', 'vencido']);
         } else {
-          consulta = consulta.eq('estado_actual', estado);
+          consulta = estado === 'todos'
+            ? consulta.in('estado_actual', ['vigente', 'vencido'])
+            : consulta.eq('estado_actual', estado);
+          // Un vencido siempre tiene una cuota pendiente de antes de fin de mes
+          if (periodo === 'mes') consulta = consulta.lte('primer_vencimiento_pendiente', finDeMes(hoyLima()));
         }
         if (sede) consulta = consulta.eq('sede', sede);
 
         // En la vista del mes, primero lo más urgente; en las demás, lo más reciente
-        consulta = estado === 'mes' && !texto
+        consulta = periodo === 'mes' && !texto
           ? consulta.order('primer_vencimiento_pendiente', { ascending: true })
           : consulta.order('created_at', { ascending: false });
-        return consulta;
+        return consulta.order('id');   // orden estable entre páginas
       };
 
       // Quien solo ve su sede también encuentra, al buscar, préstamos de otras sedes
@@ -85,16 +95,25 @@ export default function PrestamosLista() {
         ? supabase.rpc('buscar_prestamos_otras_sedes', { p_texto: texto })
         : Promise.resolve({ data: [] });
 
-      let [{ data, error: e }, { data: deOtras }] = await Promise.all([armar(CAMPOS + CAMPOS_MORA), otrasSedes]);
-      if (e) ({ data, error: e } = await armar(CAMPOS));
+      let [{ data, error: e, count }, { data: deOtras }] = await Promise.all([armar(CAMPOS + CAMPOS_MORA), otrasSedes]);
+      if (e) ({ data, error: e, count } = await armar(CAMPOS));
       if (cancelado) return;
-      setOtras(deOtras || []);
+      setOtras(pagina === 0 ? deOtras || [] : []);
       if (e) setError('No se pudieron cargar los préstamos.');
-      else setFilas(data);
+      else {
+        setFilas(data);
+        setTotal(count ?? data.length);
+        // Si un pago sacó préstamos de la lista y la página quedó vacía, vuelve a la anterior
+        if (!data.length && pagina > 0) setPagina((n) => n - 1);
+      }
       setCargando(false);
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
-  }, [q, estado, sede, version, veTodas]);
+  }, [q, periodo, estado, sede, pagina, version, veTodas]);
+
+  // Cambiar un filtro vuelve a la primera página
+  const filtrar = (fn) => (v) => { fn(v); setPagina(0); };
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
 
   const columnas = veTodas ? 9 : 8;
 
@@ -110,23 +129,33 @@ export default function PrestamosLista() {
 
       <div className="barra-filtros">
         <input className="buscador" type="search" placeholder="Buscar por código o cliente…"
-          value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar préstamo" />
-        {veTodas && <SelectorSede valor={sede} onChange={setSede} />}
+          value={q} onChange={(e) => filtrar(setQ)(e.target.value)} aria-label="Buscar préstamo" />
+        {veTodas && <SelectorSede valor={sede} onChange={filtrar(setSede)} />}
+      </div>
+      <div className="barra-filtros">
+        <div className="segmentado" role="group" aria-label="Filtrar por periodo">
+          {PERIODOS.map(([valor, texto]) => (
+            <button key={valor} type="button" disabled={Boolean(q)}
+              className={periodo === valor ? 'activo' : ''} onClick={() => filtrar(setPeriodo)(valor)}>
+              {texto}
+            </button>
+          ))}
+        </div>
         <div className="segmentado" role="group" aria-label="Filtrar por estado">
-          {FILTROS.map(([valor, texto]) => (
-            <button key={valor} type="button"
-              className={estado === valor ? 'activo' : ''} onClick={() => setEstado(valor)}>
+          {ESTADOS.map(([valor, texto]) => (
+            <button key={valor} type="button" disabled={Boolean(q)}
+              className={estado === valor ? 'activo' : ''} onClick={() => filtrar(setEstado)(valor)}>
               {texto}
             </button>
           ))}
         </div>
       </div>
 
-      {estado === 'mes' && !q && (
-        <p className="suave chico">
-          Préstamos vigentes de este mes y morosos{veTodas && !sede ? '' : ' de la sede'}. Los pagados y los de cobranza judicial aparecen solo al buscarlos por cliente o código.
-        </p>
-      )}
+      <p className="suave chico">
+        {q
+          ? 'La búsqueda encuentra préstamos en cualquier estado, también los pagados y los de cobranza judicial.'
+          : `${periodo === 'mes' ? 'Préstamos con una cuota que vence este mes o que ya venció' : 'Todos los préstamos activos, de cualquier mes'}${veTodas && !sede ? '' : ' de la sede'}. Los pagados y los de cobranza judicial aparecen solo al buscarlos por cliente o código.`}
+      </p>
       <LeyendaColores />
 
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
@@ -144,8 +173,8 @@ export default function PrestamosLista() {
             {!cargando && filas.length === 0 && otras.length === 0 && (
               <tr><td colSpan={columnas} className="tabla-vacia">
                 {q ? 'No hay préstamos que coincidan con la búsqueda.'
-                  : estado === 'mes' ? 'No hay préstamos que venzan este mes ni morosos.'
-                  : estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'Aún no hay préstamos registrados.'}
+                  : periodo === 'mes' ? 'No hay préstamos con ese filtro este mes.'
+                  : estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'No hay préstamos activos.'}
               </td></tr>
             )}
             {!cargando && filas.map((p) => {
@@ -221,8 +250,16 @@ export default function PrestamosLista() {
           </tbody>
         </table>
       </div>
-      {!cargando && filas.length === 100 && (
-        <p className="suave chico">Se muestran los primeros 100. Afina la búsqueda para ver otros.</p>
+      {!cargando && total > POR_PAGINA && (
+        <div className="paginacion">
+          <button type="button" className="btn btn-sec btn-auto" disabled={pagina === 0}
+            onClick={() => setPagina((n) => n - 1)}>← Anterior</button>
+          <span className="suave chico">
+            Página {pagina + 1} de {paginas} · {pagina * POR_PAGINA + 1}–{pagina * POR_PAGINA + filas.length} de {total} préstamos
+          </span>
+          <button type="button" className="btn btn-sec btn-auto" disabled={pagina + 1 >= paginas}
+            onClick={() => setPagina((n) => n + 1)}>Siguiente →</button>
+        </div>
       )}
     </div>
   );

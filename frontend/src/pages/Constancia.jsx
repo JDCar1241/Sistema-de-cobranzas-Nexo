@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { soles, fecha, fechaHora, METODO } from '../lib/fmt';
+import { soles, fecha, fechaHora, METODO, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
+import { EMPRESA } from '../config/empresa';
+import { SEDES } from '../config/sedes';
 
 export default function Constancia() {
   const { id } = useParams();
@@ -14,10 +16,14 @@ export default function Constancia() {
     (async () => {
       const campos = `codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, registrado_por,
           cuotas(numero, monto, fecha_vencimiento),
-          prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc))`;
+          prestamos(codigo, total_a_pagar, plazo_meses, clientes(nombre_mostrar, tipo, dni, ruc, sede))`;
+      const extra = 'es_adelanto, referencia, mora, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)';
+      // interés, capital y comprobante: 31_comprobantes.sql
       let { data, error: e } = await supabase.from('pagos')
-        .select(`${campos}, es_adelanto, referencia, mora, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
+        .select(`${campos}, ${extra}, interes, capital, comprobante_pagos(comprobantes(id, tipo, serie, numero))`)
         .eq('id', id).single();
+      if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos')
+        .select(`${campos}, ${extra}`).eq('id', id).single());
       // sin 20_mora_y_extrajudicial.sql no existe la columna mora
       if (e && e.code !== 'PGRST116') ({ data, error: e } = await supabase.from('pagos')
         .select(`${campos}, es_adelanto, referencia, adelantos(codigo, modalidad, cuotas_despues, cuota_despues, ahorro_intereses)`)
@@ -49,11 +55,21 @@ export default function Constancia() {
 
   const cli = g.prestamos?.clientes;
   const ad = g.es_adelanto ? g.adelantos?.[0] : null;
+  const sede = SEDES.find((s) => s.slug === cli?.sede);
+  // pago_id es único en comprobante_pagos: PostgREST puede devolver objeto o lista
+  const cp = g.comprobante_pagos;
+  const comp = (Array.isArray(cp) ? cp[0] : cp)?.comprobantes;
+  const desglose = g.interes != null && !g.es_adelanto;
 
   return (
     <div className="pagina">
       <div className="acciones no-imprimir" style={{ marginTop: 0, marginBottom: '1rem' }}>
         <button className="btn btn-auto" onClick={() => window.print()}>Imprimir constancia</button>
+        {comp && (
+          <Link className="btn btn-sec btn-auto" to={`/comprobantes/${comp.id}`}>
+            Ver {TIPO_COMPROBANTE[comp.tipo].toLowerCase()} {numComprobante(comp)}
+          </Link>
+        )}
         <Link className="btn btn-sec btn-auto" to="/pagos">Volver</Link>
       </div>
 
@@ -61,7 +77,9 @@ export default function Constancia() {
         <header className="constancia-cab">
           <div>
             <strong className="constancia-marca">Nexo</strong>
-            <div className="suave chico">Cobranzas y préstamos</div>
+            <div className="suave chico">{EMPRESA.razonSocial} · RUC {EMPRESA.ruc}</div>
+            <div className="suave chico">{EMPRESA.domicilio}</div>
+            {sede && <div className="suave chico">Sede {sede.ciudad}: {sede.direccion}</div>}
           </div>
           <div className="constancia-num">
             <span className="suave chico">{g.es_adelanto ? 'Constancia de pago adelantado' : 'Constancia de pago'}</span>
@@ -91,7 +109,16 @@ export default function Constancia() {
           <span>Importe pagado</span>
           <strong>{soles(Number(g.importe) + Number(g.mora || 0))}</strong>
         </div>
-        {Number(g.mora) > 0 && (
+        {desglose ? (
+          <dl className="constancia-datos">
+            <div><dt>Mora por atraso</dt><dd>{soles(g.mora || 0)}</dd></div>
+            <div><dt>Interés (incluye IGV)</dt><dd>{soles(g.interes)}</dd></div>
+            <div><dt>Amortización de capital</dt><dd>{soles(g.capital)}</dd></div>
+            <div><dt>Comprobante</dt><dd>
+              {comp ? `${TIPO_COMPROBANTE[comp.tipo]} ${numComprobante(comp)}` : 'No corresponde (solo capital)'}
+            </dd></div>
+          </dl>
+        ) : Number(g.mora) > 0 && (
           <dl className="constancia-datos">
             <div><dt>A la cuota</dt><dd>{soles(g.importe)}</dd></div>
             <div><dt>Mora por atraso</dt><dd>{soles(g.mora)}</dd></div>
@@ -114,7 +141,7 @@ export default function Constancia() {
 
         <footer className="constancia-pie suave chico">
           Registrado el {fechaHora(g.created_at)}{registrador ? ` por ${registrador}` : ''}.
-          Documento sin valor tributario.
+          Documento sin valor tributario{comp ? `: el comprobante de pago es la ${TIPO_COMPROBANTE[comp.tipo].toLowerCase()} ${numComprobante(comp)}` : ''}.
         </footer>
       </article>
     </div>

@@ -602,26 +602,26 @@ select t.ok('Antes de amortizar: 5 días × 1 % de la cuota = 15.67', mora_pendi
 select registrar_pago(:'zq1', 115.67, :'zv'::date + 5, 'efectivo') as pz1 \gset
 select t.ok('El pago parcial cubre la mora y 100 de la cuota', (select mora = 15.67 and importe = 100 from pagos where id = :'pz1'));
 select t.ok('Sin mora hasta el vencimiento de la siguiente cuota', mora_pendiente(:'zq1', :'zv'::date + 30) = 0);
-select t.ok('Al día siguiente vuelve sobre lo que falta: 213.45 × 1 % = 2.13', mora_pendiente(:'zq1', :'zv'::date + 31) = 2.13);
-select t.ok('10 días después de la pausa: 21.35', mora_pendiente(:'zq1', :'zv'::date + 40) = 21.35);
+select t.ok('Al día siguiente vuelve sobre el monto de la cuota: 313.45 × 1 % = 3.13', mora_pendiente(:'zq1', :'zv'::date + 31) = 3.13);
+select t.ok('10 días después de la pausa: 31.35 (no baja por el pago parcial)', mora_pendiente(:'zq1', :'zv'::date + 40) = 31.35);
 select t.ok('mora_de_cuota cuenta solo los días con mora (5 + 10)',
   (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'dias_mora')::int = 15
-  and (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'base')::numeric = 213.45);
-select registrar_pago(:'zq1', 21.35 + 50, :'zv'::date + 40, 'efectivo') as pz2 \gset
+  and (mora_de_cuota(:'zq1', :'zv'::date + 40)->>'base')::numeric = 313.45);
+select registrar_pago(:'zq1', 31.35 + 50, :'zv'::date + 40, 'efectivo') as pz2 \gset
 select t.ok('Otro pago después de la pausa vuelve a pausar hasta el siguiente vencimiento',
-  mora_pendiente(:'zq1', :'zv'::date + 60) = 0 and mora_pendiente(:'zq1', :'zv'::date + 61) = 1.63);
+  mora_pendiente(:'zq1', :'zv'::date + 60) = 0 and mora_pendiente(:'zq1', :'zv'::date + 61) = 3.13);
 select t.ok('Completar la cuota con la mora del día', t.v(format(
   $$select registrar_pago(%L, saldo + mora_pendiente(%L, %L::date + 61), %L::date + 61, 'efectivo') from cuotas where id = %L$$,
   :'zq1', :'zq1', :'zv', :'zv', :'zq1')) is not null);
 select t.ok('...y queda pagada', (select saldo from cuotas where id = :'zq1') = 0);
--- Un pago antes de vencer no pausa: solo baja la base
+-- Un pago antes de vencer no pausa ni baja la base
 set test.uid = :'AT';
 select crear_prestamo(id, 1000, hoy() - 50, 12) as py from clientes where dni = '10000052' \gset
 reset role;
 select id as yq1, fecha_vencimiento as yv from cuotas where prestamo_id = :'py' and numero = 1 \gset
 set role authenticated; set test.uid = :'A';
 select registrar_pago(:'yq1', 13.45, :'yv'::date, 'efectivo');
-select t.ok('Pago a tiempo: la mora corre desde el día siguiente sobre 300', mora_pendiente(:'yq1', :'yv'::date + 2) = 6);
+select t.ok('Pago a tiempo: la mora corre desde el día siguiente sobre toda la cuota (2 × 3.1345)', mora_pendiente(:'yq1', :'yv'::date + 2) = 6.27);
 
 -- Requerimiento 1: al buscar se ven préstamos de otras sedes, marcados con su sede
 set test.uid = :'CP';
@@ -641,8 +641,8 @@ select t.err('Anónimo no busca en otras sedes', $$select * from buscar_prestamo
 reset role;
 
 -- =====================================================================
-set t.grupo = '17 Fecha de hoy y abono mínimo';
-select t.ok('Abono mínimo: 10 % de la cuota', (select valor from configuracion where clave = 'abono_minimo_pct') = 10);
+set t.grupo = '17 Fecha de hoy y sin abono mínimo';
+select t.ok('Sin abono mínimo (29): el parámetro está en 0', (select valor from configuracion where clave = 'abono_minimo_pct') = 0);
 set role authenticated; set test.uid = :'AT';
 select crear_prestamo(id, 1000, hoy() - 120, 12) as pw from clientes where dni = '10000053' \gset
 select crear_prestamo(id, 1000, hoy() - 120, 12) as pv from clientes where dni = '10000054' \gset
@@ -654,17 +654,14 @@ select t.err('Cobranzas registra solo con la fecha de hoy', format($$select regi
 set test.uid = :'A';
 select t.ok('El administrador sí registra con fecha pasada',
   t.v(format($$select registrar_pago(%L, 15.67 + 20, %L::date + 5, 'efectivo')$$, :'wq1', :'wv')) is not null);
-select t.ok('Un abono menor al 10 % no detiene la mora (293.45 × 1 %)', mora_pendiente(:'wq1', :'wv'::date + 6) = 2.93);
-select registrar_pago_dividido(:'wq1', :'wv'::date + 6, jsonb_build_array(
-  jsonb_build_object('metodo', 'efectivo', 'importe', 2.93 + 16),
-  jsonb_build_object('metodo', 'efectivo', 'importe', 16)));
-select t.ok('Varios medios del mismo día se suman: 32 ≥ 10 % sí detiene la mora', mora_pendiente(:'wq1', :'wv'::date + 20) = 0);
-select t.ok('...y vuelve tras el siguiente vencimiento sobre lo que falta (261.45 × 1 %)', mora_pendiente(:'wq1', :'wv'::date + 31) = 2.61);
-select t.ok('El abono válido reinicia el año para extrajudicial',
-  fecha_extrajudicial(:'pw') = (:'wv'::date + 6 + interval '1 year')::date);
-select registrar_pago(:'vq1', mora_pendiente(:'vq1', :'vv'::date + 5) + 5, :'vv'::date + 5, 'efectivo');
-select t.ok('Un abono chico no reinicia el año: corre desde la cuota impaga más antigua',
-  fecha_extrajudicial(:'pv') = (:'vv'::date + interval '1 year')::date);
+select t.ok('Un abono chico (S/ 20, menos del 10 % de la cuota) ya detiene la mora', mora_pendiente(:'wq1', :'wv'::date + 20) = 0);
+select t.ok('...y vuelve tras el siguiente vencimiento sobre toda la cuota (313.45 × 1 %)', mora_pendiente(:'wq1', :'wv'::date + 31) = 3.13);
+select t.ok('El abono chico reinicia el año para cobranza judicial',
+  fecha_extrajudicial(:'pw') = (:'wv'::date + 5 + interval '1 year')::date);
+select registrar_pago(:'vq1', mora_pendiente(:'vq1', :'vv'::date + 5) + 0.10, :'vv'::date + 5, 'efectivo');
+select t.ok('Hasta un abono de S/ 0.10 cuenta: reinicia el año',
+  fecha_extrajudicial(:'pv') = (:'vv'::date + 5 + interval '1 year')::date);
+select t.ok('...y detiene la mora', mora_pendiente(:'vq1', :'vv'::date + 20) = 0);
 reset role;
 
 -- =====================================================================
@@ -734,6 +731,70 @@ values (:'pa', :'aq1', 213.45, now() + interval '1 day', :'CT') returning id as 
 select t.ok('El resto de la cuota por QR la completa', registrar_pago_en_linea(:'la3', 'mp-abono-3', 213.45) = 'registrado');
 select t.ok('...y la cuota queda pagada', (select saldo from cuotas where id = :'aq1') = 0);
 reset role;
+
+-- =====================================================================
+set t.grupo = '20 Boletas y facturas';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000060', 'Cliente', 'BOLETA', '987656060', 'trujillo') returning id as cb \gset
+insert into representantes (dni, nombres, apellidos) values ('10000061', 'Rep', 'FACTURA') returning id as rf \gset
+insert into clientes (tipo, ruc, razon_social, representante_id, telefono, direccion, sede)
+values ('juridica', '20999999991', 'EMPRESA FACTURA SAC', :'rf', '987656061', 'Av. Siempre Viva 1', 'trujillo') returning id as cf \gset
+select crear_prestamo(:'cb', 1000, hoy() - 10, 12) as pb \gset
+select crear_prestamo(:'cf', 1000, hoy() - 40, 12) as pf \gset
+reset role;
+select id as bq1 from cuotas where prestamo_id = :'pb' and numero = 1 \gset
+select id as fq1 from cuotas where prestamo_id = :'pf' and numero = 1 \gset
+select t.ok('Cuota 1 de S/ 1 000 al 30 %: 300 de interés y 13.45 de capital',
+  (select interes = 300 and capital = 13.45 from cuotas where id = :'bq1'));
+select t.ok('Los capitales de las cuotas suman el préstamo', (select sum(capital) from cuotas where prestamo_id = :'pb') = 1000);
+select t.ok('Interés + capital = cuota en todas', (select bool_and(interes + capital = monto) from cuotas where prestamo_id = :'pb'));
+select t.ok('Todos los pagos anteriores con interés o mora tienen comprobante',
+  (select count(*) from pagos p where (p.interes > 0 or p.mora > 0)
+     and not exists (select 1 from comprobante_pagos cp where cp.pago_id = p.id)) = 0);
+select t.ok('Pagos anteriores repartidos: interés + capital = importe', (select bool_and(interes + capital = importe) from pagos));
+
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100}]', 'factura') as r1 \gset
+reset role;
+select (:'r1'::jsonb ->> 'comprobante')::uuid as cb1 \gset
+select t.ok('Abono de 100: todo va a interés', (select interes = 100 and capital = 0 from pagos where cuota_id = :'bq1'));
+select t.ok('A un cliente con DNI se le emite boleta aunque pidan factura', (select tipo = 'boleta' and serie = 'B001' and doc_tipo = 'DNI' from comprobantes where id = :'cb1'));
+select t.ok('IGV incluido: 100 = 84.75 + 15.25', (select gravado = 84.75 and igv = 15.25 and inafecto = 0 and total = 100 from comprobantes where id = :'cb1'));
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100},{"metodo":"transferencia","importe":113.45,"referencia":"OP-COMP-1"}]') as r2 \gset
+reset role;
+select (:'r2'::jsonb ->> 'comprobante')::uuid as cb2 \gset
+select t.ok('Dos medios en una operación: un solo comprobante', (select count(*) from comprobante_pagos where comprobante_id = :'cb2') = 2);
+select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante solo lleva el interés',
+  (select interes = 200 and total = 200 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
+select t.ok('Numeración correlativa sin saltos', (select b.numero = a.numero + 1 from comprobantes a, comprobantes b where a.id = :'cb1' and b.id = :'cb2'));
+select id as bq2 from cuotas where prestamo_id = :'pb' and numero = 2 \gset
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":296}]') as r3 \gset
+select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":17.45}]') as r4 \gset
+reset role;
+select t.ok('Un pago que solo cubre capital no lleva comprobante', (:'r4'::jsonb ->> 'comprobante') is null);
+
+select mora_pendiente(:'fq1', hoy()) as fmora \gset
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'fq1', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', :fmora + 50))) as r5 \gset
+select pagar_cuota(:'fq1', hoy(), '[{"metodo":"efectivo","importe":10}]', 'boleta') as r6 \gset
+reset role;
+select (:'r5'::jsonb ->> 'comprobante')::uuid as cf1 \gset
+select (:'r6'::jsonb ->> 'comprobante')::uuid as cf2 \gset
+select t.ok('Empresa: factura por defecto, con RUC y dirección',
+  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999991' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
+select t.ok('La mora va como operación inafecta', (select inafecto = :fmora and interes = 50 and total = :fmora + 50 from comprobantes where id = :'cf1'));
+select t.ok('Si la empresa la pide, boleta', (select tipo = 'boleta' and doc_tipo = 'RUC' from comprobantes where id = :'cf2'));
+
+set role authenticated; set test.uid = :'CP';
+select t.ok('Cobranzas de otra sede no ve el comprobante', (select count(*) from comprobantes where id = :'cb1') = 0);
+set test.uid = :'CT';
+select t.ok('Cobranzas de la sede sí lo ve', (select count(*) from comprobantes where id = :'cb1') = 1);
+select t.err('Nadie emite comprobantes a mano', format($$select emitir_comprobante(array[%L]::uuid[])$$, :'bq1'), 'permission');
+reset role;
+select t.err('Los comprobantes no se borran', format('delete from comprobantes where id = %L', :'cb1'), 'no se pueden');
 
 -- ---------- Resultado ----------
 \o

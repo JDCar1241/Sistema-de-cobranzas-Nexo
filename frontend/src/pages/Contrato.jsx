@@ -205,7 +205,10 @@ export default function Contrato() {
           entrega del dinero, incluyendo dicho día, según el cronograma del Anexo 1, que forma parte del presente
           contrato. Los pagos se realizarán en las oficinas de EL MUTUANTE en efectivo, por transferencia bancaria o con Yape
           (QR de EL MUTUANTE), o con el link de pago de Mercado Pago que EL MUTUANTE envíe a EL MUTUATARIO, y por cada pago
-          EL MUTUANTE entregará una constancia. Cada cuota puede pagarse en uno o varios pagos, empezando por la cuota pendiente más antigua.
+          EL MUTUANTE entregará una constancia y, por los intereses y la mora que comprenda, el comprobante de pago que
+          corresponda (boleta de venta o factura). El interés de cada cuota incluye el IGV; la mora no está gravada. Cada
+          pago se aplica primero a la mora, luego al interés y por último al capital de la cuota. Cada cuota puede pagarse
+          en uno o varios pagos, empezando por la cuota pendiente más antigua.
         </p>
 
         <h2>Quinta: pago antes del vencimiento</h2>
@@ -217,19 +220,18 @@ export default function Contrato() {
         <h2>Sexta: mora por atraso</h2>
         <p>
           Si una cuota no se paga en su fecha de vencimiento, desde el día siguiente se genera una mora de{' '}
-          <strong>{pct(moraPct)} diario</strong> sobre lo que falte pagar de esa cuota, hasta que se pague por completo
-          {cuotaFija > 0 && <> (por ejemplo, si falta toda una cuota de {soles(cuotaFija)}, {soles(Math.round(cuotaFija * moraPct) / 100)} por
+          <strong>{pct(moraPct)} diario</strong> sobre el monto total de esa cuota, aunque tenga pagos parciales, hasta que
+          se pague por completo{cuotaFija > 0 && <> (por ejemplo, en una cuota de {soles(cuotaFija)}, {soles(Math.round(cuotaFija * moraPct) / 100)} por
           cada día de atraso)</>}. La mora se paga junto con la cuota: todo pago se aplica primero a la mora y el resto a la
-          cuota, y la cuota no se da por cancelada mientras tenga mora pendiente. Si EL MUTUATARIO amortiza al menos el
-          10 % de una cuota vencida, la mora se detiene hasta la fecha de vencimiento de la cuota siguiente del cronograma; desde
-          el día posterior vuelve a aplicarse sobre el saldo que quede de la cuota.
+          cuota, y la cuota no se da por cancelada mientras tenga mora pendiente. Si EL MUTUATARIO amortiza una parte de
+          una cuota vencida, la mora se detiene hasta la fecha de vencimiento de la cuota siguiente del cronograma; desde
+          el día posterior vuelve a aplicarse sobre el monto total de la cuota.
         </p>
 
         <h2>Séptima: cobranza judicial</h2>
         <p>
           Si pasa un año sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
-          ocurra después, el préstamo pasa a cobranza judicial. Para este plazo solo cuentan los pagos de al menos
-          el 10 % de una cuota o los que la completan. Desde ese momento ya no se reciben pagos por los
+          ocurra después, el préstamo pasa a cobranza judicial. Desde ese momento ya no se reciben pagos por los
           medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía judicial.
         </p>
 

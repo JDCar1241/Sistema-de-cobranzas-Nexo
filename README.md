@@ -40,6 +40,7 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | Medios de pago | Efectivo, Yape con el QR de la empresa y transferencia en caja (Yape y transferencia con N.º de operación); a distancia, link de Mercado Pago. Tarjeta ya no se acepta. El QR y las cuentas están en `frontend/src/config/empresa.js` (de prueba) |
 | Teléfono del cliente | Obligatorio (7 a 15 dígitos), para cobranza y links de pago |
 | Contrato | Muestra las condiciones firmadas; un adelanto posterior no lo cambia |
+| Comprobantes | Cada pago tiene su constancia. Si cubre interés o mora, además boleta (cliente con DNI) o factura (empresa, o boleta si la pide), serie única B001 / F001. El interés de la cuota incluye el IGV (18 %); la mora es inafecta; el capital no va en el comprobante. Cada pago se aplica a mora → interés → capital. Representación impresa simulada: no se envía a SUNAT |
 
 Los pagos no se pueden editar ni borrar, para que el historial de caja sea confiable.
 
@@ -130,6 +131,9 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `26_prestamos_con_atraso.sql` | Sin préstamo nuevo (ni solicitud) si el cliente tiene préstamos vencidos o en cobranza judicial; la fecha de otorgamiento sigue libre (pasada o futura); "extrajudicial" pasa a decir "cobranza judicial" |
 | `27_link_por_abono.sql` | El link y el QR de Mercado Pago pueden cobrar un abono (no toda la cuota): primero la mora del día y el resto a la cuota |
 | `28_telefono_9_digitos.sql` | El teléfono del cliente (persona o empresa) tiene exactamente 9 dígitos y se guarda solo con números; los clientes antiguos con otro formato se corrigen al editarlos |
+| `29_sin_abono_minimo.sql` | Quita el abono mínimo del 10 % del `25`: cualquier abono a una cuota vencida detiene la mora hasta el siguiente vencimiento y cuenta para el año de cobranza judicial |
+| `30_mora_sobre_la_cuota.sql` | La mora vuelve a ser el 1 % diario del monto total de la cuota, aunque tenga pagos parciales (la pausa tras un abono se mantiene) |
+| `31_comprobantes.sql` | Boletas (B001) y facturas (F001): cada cuota guarda su interés y capital; cada pago se aplica a mora, interés y capital; por cada operación con interés o mora se emite un comprobante (interés con IGV incluido, mora inafecta). Personas con DNI: boleta; empresas: factura o boleta. También emite los de pagos ya registrados |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { api } from '../lib/api';
-import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 import LinkDePago from '../components/LinkDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
@@ -128,13 +128,15 @@ export default function Pagos() {
   const [fechaPago, setFechaPago] = useState(hoyLima());
   // Uno o varios medios en la misma operación: [{ metodo, importe, referencia }]
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
+  // Empresas: factura (por defecto) o boleta; personas con DNI: siempre boleta (31_comprobantes.sql)
+  const [tipoComp, setTipoComp] = useState('factura');
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [hecho, setHecho] = useState(null);
   const [qrPagado, setQrPagado] = useState(null);   // pago recibido por el QR: { importe, mora, pagoId, codigo }
   const esAdmin = useRol() === 'administrador';   // solo el administrador registra pagos con fecha pasada
-  const [abonoMinPct, setAbonoMinPct] = useState(10);
+  const [abonoMinPct, setAbonoMinPct] = useState(0);   // 0 = cualquier abono detiene la mora (29)
   useEffect(() => {
     supabase.from('configuracion').select('valor').eq('clave', 'abono_minimo_pct').maybeSingle()
       .then(({ data }) => { if (data?.valor != null) setAbonoMinPct(Number(data.valor)); });
@@ -169,6 +171,10 @@ export default function Pagos() {
     ]);
     // el pago no puede tener fecha anterior al préstamo ni al último pago
     if (p) p.fecha_minima = [p.fecha_otorgamiento, ult?.fecha_pago].filter(Boolean).sort().pop();
+    if (p) {
+      const { data: cli } = await supabase.from('clientes').select('tipo').eq('id', p.cliente_id).maybeSingle();
+      p.es_empresa = cli?.tipo === 'juridica';
+    }
     const pend = (cs || []).find((c) => Number(c.saldo) > 0);
     setPrestamo(p);
     setCuotas(cs || []);
@@ -223,8 +229,8 @@ export default function Pagos() {
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
   const conQr = partes.some((x) => POR_MERCADO_PAGO.includes(x.metodo));
 
-  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario de lo que falta,
-  // con pausa tras amortizar hasta el siguiente vencimiento; 24_mora_pausa_y_otras_sedes.sql)
+  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario del monto de la cuota,
+  // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 30_mora_sobre_la_cuota.sql)
   const idPendiente = pendiente?.id;
   useEffect(() => {
     if (!idPendiente || !fechaPago) { setCobro({ mora: 0, dias: 0 }); return; }
@@ -313,15 +319,20 @@ export default function Pagos() {
     if (!seguro) return;
 
     setGuardando(true);
-    const { data, error: eRpc } = partes.length === 1
-      ? await supabase.rpc('registrar_pago', {
-        p_cuota_id: pendiente.id, p_importe: montos[0], p_fecha: fechaPago,
-        p_metodo: partes[0].metodo, p_referencia: partes[0].referencia.trim() || null,
-      })
-      : await supabase.rpc('registrar_pago_dividido', {
-        p_cuota_id: pendiente.id, p_fecha: fechaPago,
-        p_pagos: partes.map((x, i) => ({ metodo: x.metodo, importe: montos[i], referencia: x.referencia.trim() || null })),
-      });
+    const medios = partes.map((x, i) => ({ metodo: x.metodo, importe: montos[i], referencia: x.referencia.trim() || null }));
+    // pagar_cuota registra la operación y emite UN comprobante (31_comprobantes.sql)
+    let { data, error: eRpc } = await supabase.rpc('pagar_cuota', {
+      p_cuota_id: pendiente.id, p_fecha: fechaPago, p_pagos: medios,
+      p_comprobante: prestamo.es_empresa ? tipoComp : null,
+    });
+    let compId = data?.comprobante ?? null;
+    if (eRpc?.code === 'PGRST202') {   // aún no se ejecutó el 31: como antes, sin comprobante
+      ({ data, error: eRpc } = await supabase.rpc('registrar_pago_dividido', {
+        p_cuota_id: pendiente.id, p_fecha: fechaPago, p_pagos: medios,
+      }));
+      data = { pagos: data };
+      compId = null;
+    }
     setGuardando(false);
     if (eRpc) {
       if (eRpc.code === '42501') return setError('Tu rol no tiene permiso para registrar pagos.');
@@ -330,10 +341,14 @@ export default function Pagos() {
       return setError(eRpc.message);
     }
 
-    const ids = Array.isArray(data) ? data : [data];
-    const { data: gs } = await supabase
-      .from('pagos').select('id, codigo, importe, saldo_prestamo, saldo_cuota').in('id', ids).order('codigo');
-    setHecho({ pagos: gs || [], importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
+    const ids = data?.pagos || [];
+    const [{ data: gs }, { data: comp }] = await Promise.all([
+      supabase.from('pagos').select('id, codigo, importe, saldo_prestamo, saldo_cuota').in('id', ids).order('codigo'),
+      compId
+        ? supabase.from('comprobantes').select('id, tipo, serie, numero').eq('id', compId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
 
     await cargarPrestamo(prestamo.id);
     cargarRecientes();
@@ -387,6 +402,13 @@ export default function Pagos() {
               {' '}<Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}><strong>Constancia {g.codigo}</strong></Link>
             </span>
           ))}
+          {hecho.comprobante && (
+            <>
+              {' · '}<Link className="enlace-cliente" to={`/comprobantes/${hecho.comprobante.id}`}>
+                <strong>{TIPO_COMPROBANTE[hecho.comprobante.tipo]} {numComprobante(hecho.comprobante)}</strong>
+              </Link>
+            </>
+          )}
         </div>
       )}
 
@@ -474,10 +496,10 @@ export default function Pagos() {
               </div>
               {mora > 0 && (
                 <p className="ayuda">
-                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario de lo que falta de la cuota y
+                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario del monto de la cuota (aunque tenga pagos parciales) y
                   se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
-                  amortiza al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)}), no corre mora hasta el vencimiento de
-                  la siguiente cuota; después vuelve sobre lo que falte.
+                  amortiza {abonoMinPct > 0 ? <>al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)})</> : 'una parte de la cuota'}, no corre
+                  mora hasta el vencimiento de la siguiente cuota; después vuelve a correr.
                 </p>
               )}
             </section>
@@ -544,6 +566,29 @@ export default function Pagos() {
                   : partes.length > 1 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
                   : 'Una cuota se puede pagar en varios pagos, con el mismo medio o con medios distintos.'}
                 {' '}Si el cliente no está en la sede, envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.
+              </p>
+            </section>
+
+            <section className="bloque">
+              <h2>Comprobante</h2>
+              {prestamo.es_empresa ? (
+                <>
+                  <div className="segmentado" role="group" aria-label="Tipo de comprobante">
+                    {['factura', 'boleta'].map((t) => (
+                      <button key={t} type="button" className={tipoComp === t ? 'activo' : ''} onClick={() => setTipoComp(t)}>
+                        {TIPO_COMPROBANTE[t]}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="ayuda">
+                    La empresa recibe factura (le sirve para el crédito fiscal del IGV); si la pide, boleta.
+                  </p>
+                </>
+              ) : (
+                <p className="ayuda">Boleta de venta: a un cliente con DNI solo se le emite boleta.</p>
+              )}
+              <p className="ayuda">
+                El comprobante cubre el interés (con IGV) y la mora (inafecta). Lo que va a capital solo figura en la constancia.
               </p>
             </section>
 

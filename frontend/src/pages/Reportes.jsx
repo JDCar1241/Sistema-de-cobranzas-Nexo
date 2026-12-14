@@ -49,8 +49,8 @@ export default function Reportes() {
             .gt('saldo_pendiente', 0)
             .order('saldo_pendiente', { ascending: false })
             .order('codigo');
-          // pagados y extrajudiciales no se listan (solo se ven al buscarlos en Préstamos)
-          c = estado !== 'todos' ? c.eq('estado_actual', estado) : c.in('estado_actual', ['vigente', 'vencido']);
+          // Es un reporte de deuda: los de cobranza judicial también deben (estado interno 'extrajudicial')
+          c = estado !== 'todos' ? c.eq('estado_actual', estado) : c.in('estado_actual', ['vigente', 'vencido', 'extrajudicial']);
           if (sede) c = c.eq('sede', sede);
           return c;
         });
@@ -113,7 +113,7 @@ export default function Reportes() {
           </div>
         ) : (
           <div className="segmentado" role="group" aria-label="Estado">
-            {[['todos', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Vencidos']].map(([v, t]) => (
+            {[['todos', 'Todos'], ['vigente', 'Vigentes'], ['vencido', 'Vencidos'], ['extrajudicial', 'Judicial']].map(([v, t]) => (
               <button key={v} type="button" className={estado === v ? 'activo' : ''} onClick={() => setEstado(v)}>{t}</button>
             ))}
           </div>

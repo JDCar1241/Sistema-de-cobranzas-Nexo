@@ -220,6 +220,10 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
   background: var(--grad-pri); color: #fff;
   box-shadow: 0 4px 10px rgba(37, 55, 69, .28);
 }
+.segmentado button:disabled { opacity: .45; cursor: default; }
+
+/* paginación de listas */
+.paginacion { display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
 
 /* ---------- alertas ---------- */
 .alerta {
@@ -438,6 +442,16 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 }
 .constancia-importe strong { font-size: 1.6rem; color: var(--acento-osc); }
 .constancia-pie { border-top: 1px solid var(--borde); padding-top: .9rem; margin: 0; }
+/* boleta / factura (representación impresa) */
+.comprobante-recuadro { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .7rem 1rem; border: 2px solid var(--acento); border-radius: var(--radio); text-align: center; min-width: 210px; }
+.comprobante-recuadro strong { text-transform: uppercase; font-size: .95rem; }
+.comprobante-detalle { margin-bottom: 1rem; }
+.comprobante-detalle .num, .comprobante-totales dd { text-align: right; }
+.comprobante-totales { margin: 0 0 1rem auto; max-width: 300px; display: grid; gap: .3rem; }
+.comprobante-totales div { display: flex; justify-content: space-between; gap: 1rem; }
+.comprobante-totales dt { color: var(--suave); }
+.comprobante-totales dd { margin: 0; font-weight: 600; }
+.comprobante-total { border-top: 1px solid var(--borde); padding-top: .35rem; font-size: 1.1rem; }
 
 /* ---------- contrato de préstamo ---------- */
 .contrato {

@@ -62,3 +62,7 @@ export function descargarCsv(nombre, cabecera, filas) {
 // Teléfono del cliente: obligatorio, de 7 a 15 dígitos (igual que la base)
 // Teléfono peruano: exactamente 9 dígitos (la base guarda solo los dígitos)
 export const telefonoValido = (t) => /^\d{9}$/.test(String(t || '').replace(/\D/g, ''));
+
+// Número de boleta o factura: B001-00000012
+export const numComprobante = (c) => (c ? `${c.serie}-${String(c.numero).padStart(8, '0')}` : '');
+export const TIPO_COMPROBANTE = { boleta: 'Boleta', factura: 'Factura' };

@@ -138,6 +138,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `32_cobro_en_otras_sedes.sql` | El cliente paga en cualquier sede: cobranzas busca y cobra préstamos de otras sedes en Pagos (efectivo, Yape o QR). Quien cobra un préstamo ve ese préstamo, su constancia y su comprobante; los demás de otras sedes siguen ocultos |
 | `33_transferencias_con_voucher.sql` | Una transferencia solo se registra con su voucher aprobado (tabla `vouchers_transferencia`, con lo leído por la IA y el resultado). La misma foto o el mismo N.º no se aprueban dos veces. `pagar_transferencia_validada()` la llama solo el backend y registra el pago a nombre del cajero |
 | `34_prestamos_otras_sedes.sql` | El asesor presta a clientes de cualquier sede (con límite diario, tope por cliente, cliente al día y solicitud al gerente, como siempre). El préstamo es de la sede del cliente; quien lo otorgó también lo ve, con su contrato y su solicitud |
+| `36_factura_persona_con_ruc.sql` | La factura exige RUC. Una persona natural con negocio puede registrar su RUC 10 (10 + DNI + dígito verificador, `ruc_de_dni()`): recibe boleta con su DNI o, si la pide, factura con su RUC. Sin RUC, siempre boleta |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

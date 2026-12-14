@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido, estadoTexto } from '../lib/fmt';
+import { rucDeDni } from '../lib/ruc';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -25,7 +26,7 @@ export default function ClienteDetalle() {
   const [error, setError] = useState('');
 
   const [editando, setEditando] = useState(false);
-  const [contacto, setContacto] = useState({ telefono: '', correo: '', direccion: '' });
+  const [contacto, setContacto] = useState({ telefono: '', correo: '', direccion: '', tiene_ruc: false });
   const [guardando, setGuardando] = useState(false);
   const [errorEdicion, setErrorEdicion] = useState('');
 
@@ -86,6 +87,7 @@ export default function ClienteDetalle() {
       telefono: cliente.telefono || '',
       correo: cliente.correo || '',
       direccion: cliente.direccion || '',
+      tiene_ruc: !!cliente.ruc,
     });
     setErrorEdicion('');
     setEditando(true);
@@ -107,6 +109,8 @@ export default function ClienteDetalle() {
         telefono: contacto.telefono.trim() || null,
         correo: contacto.correo.trim() || null,
         direccion: contacto.direccion.trim() || null,
+        // persona natural: su RUC 10 (para factura) se forma con su DNI
+        ...(cliente.tipo === 'natural' ? { ruc: contacto.tiene_ruc ? rucDeDni(cliente.dni) : null } : {}),
       })
       .eq('id', id);
     setGuardando(false);
@@ -146,7 +150,7 @@ export default function ClienteDetalle() {
             <span className={`badge ${esEmpresa ? 'badge-empresa' : 'badge-natural'}`}>
               {esEmpresa ? 'Empresa' : 'Persona natural'}
             </span>{' '}
-            {esEmpresa ? `RUC ${cliente.ruc}` : `DNI ${cliente.dni}`}
+            {esEmpresa ? `RUC ${cliente.ruc}` : `DNI ${cliente.dni}${cliente.ruc ? ` · RUC ${cliente.ruc}` : ''}`}
             {' · '}Sede {nombreSede(sedes, cliente.sede)}
           </p>
         </div>
@@ -180,7 +184,7 @@ export default function ClienteDetalle() {
         <div className="seccion-cab">
           <h2>Datos del cliente</h2>
           {puedeEditar && !editando && (
-            <button className="btn btn-sec btn-auto btn-chico" onClick={abrirEdicion}>Editar contacto</button>
+            <button className="btn btn-sec btn-auto btn-chico" onClick={abrirEdicion}>Editar datos</button>
           )}
         </div>
 
@@ -223,6 +227,13 @@ export default function ClienteDetalle() {
               <input id="e_dir" value={contacto.direccion}
                 onChange={(e) => setContacto({ ...contacto, direccion: e.target.value })} />
             </div>
+            {!esEmpresa && (
+              <label className="check">
+                <input type="checkbox" checked={contacto.tiene_ruc}
+                  onChange={(e) => setContacto({ ...contacto, tiene_ruc: e.target.checked })} />
+                {' '}Tiene RUC {rucDeDni(cliente.dni)} (persona con negocio): podrá pedir factura
+              </label>
+            )}
             {errorEdicion && <div className="alerta alerta-error" role="alert">{errorEdicion}</div>}
             <div className="acciones">
               <button className="btn btn-auto" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>

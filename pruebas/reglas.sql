@@ -784,15 +784,16 @@ select pagar_cuota(:'bq1', hoy(), '[{"metodo":"efectivo","importe":100},{"metodo
 reset role;
 select (:'r2'::jsonb ->> 'comprobante')::uuid as cb2 \gset
 select t.ok('Dos medios en una operación: un solo comprobante', (select count(*) from comprobante_pagos where comprobante_id = :'cb2') = 2);
-select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante solo lleva el interés',
-  (select interes = 200 and total = 200 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
+select t.ok('El resto: 200 de interés y 13.45 de capital; el comprobante lleva todo el pago (38)',
+  (select interes = 200 and capital = 13.45 and total = 213.45 and gravado = 169.49 and igv = 30.51 from comprobantes where id = :'cb2'));
 select t.ok('Numeración correlativa sin saltos', (select b.numero = a.numero + 1 from comprobantes a, comprobantes b where a.id = :'cb1' and b.id = :'cb2'));
 select id as bq2 from cuotas where prestamo_id = :'pb' and numero = 2 \gset
 set role authenticated; set test.uid = :'CT';
 select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":296}]') as r3 \gset
 select pagar_cuota(:'bq2', hoy(), '[{"metodo":"efectivo","importe":17.45}]') as r4 \gset
 reset role;
-select t.ok('Un pago que solo cubre capital no lleva comprobante', (:'r4'::jsonb ->> 'comprobante') is null);
+select t.ok('Un pago que solo cubre capital también lleva comprobante (38)',
+  (select capital = 17.45 and interes = 0 and total = 17.45 from comprobantes where id = (:'r4'::jsonb ->> 'comprobante')::uuid));
 
 select mora_pendiente(:'fq1', hoy()) as fmora \gset
 set role authenticated; set test.uid = :'CT';
@@ -1006,6 +1007,23 @@ select t.ok('Cliente sin RUC sigue recibiendo boleta aunque pidan factura',
 set role authenticated; set test.uid = :'AT';
 update clientes set ruc = ruc_de_dni(dni) where id = :'cb';
 select t.ok('Se le puede registrar el RUC a un cliente que ya existe', (select ruc = '10100000607' from clientes where id = :'cb'));
+reset role;
+
+-- =====================================================================
+set t.grupo = '27 Comprobante con todo el pago';
+select t.ok('Todo pago tiene comprobante',
+  (select count(*) from pagos p where not exists (select 1 from comprobante_pagos cp where cp.pago_id = p.id)) = 0);
+select t.ok('Total = interés + mora + capital en todos',
+  (select bool_and(interes + inafecto + capital = total) from comprobantes));
+select t.ok('El total del comprobante = lo pagado (importe + mora) en todos',
+  (select bool_and(c.total = x.pagado) from comprobantes c
+     join (select cp.comprobante_id, sum(p.importe + p.mora) as pagado
+             from comprobante_pagos cp join pagos p on p.id = cp.pago_id group by 1) x on x.comprobante_id = c.id));
+select t.err('No se acepta un total que no cuadra',
+  format($$insert into comprobantes (tipo, serie, numero, fecha_emision, prestamo_id, cliente_id, doc_tipo, doc_numero,
+           cliente_nombre, interes, gravado, igv, inafecto, capital, total)
+           values ('boleta', 'B001', 999999, hoy(), %L, %L, 'DNI', '10000060', 'X', 100, 84.75, 15.25, 0, 50, 100)$$, :'pb', :'cb'),
+  'comprobantes_montos_ok');
 reset role;
 
 -- ---------- Resultado ----------

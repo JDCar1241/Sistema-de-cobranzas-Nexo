@@ -16,7 +16,6 @@ const PrestamosLista = lazy(() => import('./pages/PrestamosLista.jsx'));
 const PrestamoNuevo = lazy(() => import('./pages/PrestamoNuevo.jsx'));
 const PrestamoDetalle = lazy(() => import('./pages/PrestamoDetalle.jsx'));
 const Pagos = lazy(() => import('./pages/Pagos.jsx'));
-const Constancia = lazy(() => import('./pages/Constancia.jsx'));
 const Comprobante = lazy(() => import('./pages/Comprobante.jsx'));
 const Cobranza = lazy(() => import('./pages/Cobranza.jsx'));
 const Indicadores = lazy(() => import('./pages/Indicadores.jsx'));
@@ -83,7 +82,6 @@ export default function App() {
         <Route path="prestamos/:id" element={<PrivateRoute roles={TODOS}><PrestamoDetalle /></PrivateRoute>} />
         <Route path="prestamos/:id/contrato" element={<PrivateRoute roles={TODOS}><Contrato /></PrivateRoute>} />
         <Route path="prestamos/contrato-previo" element={<PrivateRoute roles={['administrador', 'asesor']}><Contrato /></PrivateRoute>} />
-        <Route path="pagos/:id/constancia" element={<PrivateRoute roles={VEN_PAGOS}><Constancia /></PrivateRoute>} />
         <Route path="comprobantes/:id" element={<PrivateRoute roles={VEN_PAGOS}><Comprobante /></PrivateRoute>} />
       </Route>
 

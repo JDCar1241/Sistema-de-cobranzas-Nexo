@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
-import { soles, fecha, fechaHora, hoyLima, pct, METODO, estadoTexto } from '../lib/fmt';
+import { soles, fecha, fechaHora, hoyLima, pct, METODO, estadoTexto, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
@@ -67,7 +67,8 @@ export default function PrestamoDetalle() {
     const camposPago = 'id, codigo, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, created_at, cuotas(numero)';
     (async () => {
       // sin 20_mora_y_extrajudicial.sql no existe la columna mora; sin 08_pago_adelantado.sql, es_adelanto
-      for (const extra of [', es_adelanto, mora', ', es_adelanto', '']) {
+      // con su comprobante (31_comprobantes.sql); sin él, los pagos solos
+      for (const extra of [', es_adelanto, mora, comprobante_pagos(comprobantes(id, tipo, serie, numero))', ', es_adelanto, mora', ', es_adelanto', '']) {
         const { data } = await supabase.from('pagos').select(camposPago + extra)
           .eq('prestamo_id', id).order('created_at', { ascending: false });
         if (data) return setPagos(data);
@@ -258,11 +259,7 @@ export default function PrestamoDetalle() {
                     <td>{a.cuotas_antes} → {a.cuotas_despues}</td>
                     <td>{a.cuota_despues != null ? `${soles(a.cuota_antes)} → ${soles(a.cuota_despues)}` : '—'}</td>
                     <td className="txt-ok">{soles(a.ahorro_intereses)}</td>
-                    <td>
-                      {verPagos && a.pago_id && (
-                        <Link className="enlace-cliente" to={`/pagos/${a.pago_id}/constancia`}>Constancia</Link>
-                      )}
-                    </td>
+                    <td />
                   </tr>
                 ))}
               </tbody>
@@ -328,7 +325,7 @@ export default function PrestamoDetalle() {
             <table className="tabla">
               <thead>
                 <tr><th>Código</th><th>Registrado</th><th>Fecha de pago</th><th>Cuota</th><th>Método</th>
-                  <th>Importe</th><th>Saldo cuota</th><th>Saldo préstamo</th><th></th></tr>
+                  <th>Importe</th><th>Saldo cuota</th><th>Saldo préstamo</th><th>Comprobante</th></tr>
               </thead>
               <tbody>
                 {pagos.length === 0 && <tr><td colSpan="9" className="tabla-vacia">Aún no hay pagos registrados.</td></tr>}
@@ -346,7 +343,15 @@ export default function PrestamoDetalle() {
                     </td>
                     <td>{soles(g.saldo_cuota)}</td>
                     <td>{soles(g.saldo_prestamo)}</td>
-                    <td><Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}>Constancia</Link></td>
+                    <td>
+                      {(() => {
+                        const cp = Array.isArray(g.comprobante_pagos) ? g.comprobante_pagos[0] : g.comprobante_pagos;
+                        const c = cp?.comprobantes;
+                        return c
+                          ? <Link className="enlace-cliente" to={`/comprobantes/${c.id}`}>{TIPO_COMPROBANTE[c.tipo]} {numComprobante(c)}</Link>
+                          : <span className="suave chico" title="Este pago aún no tiene comprobante">Sin comprobante</span>;
+                      })()}
+                    </td>
                   </tr>
                 ))}
               </tbody>

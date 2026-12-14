@@ -16,6 +16,22 @@ const cerrarLinksAnulados = (prestamoId) =>
 // leída con IA) se cobran en su propio recuadro por el importe del medio: el pago se
 // registra solo, no con "Registrar pago".
 const EN_SU_RECUADRO = ['yape', 'transferencia'];
+const PAGOS_POR_PAGINA = 10;
+
+// Comprobante (boleta o factura) de un pago (31_comprobantes.sql; desde 38 todo pago tiene uno)
+const comprobanteDe = (g) => {
+  const cp = Array.isArray(g?.comprobante_pagos) ? g.comprobante_pagos[0] : g?.comprobante_pagos;
+  return cp?.comprobantes ?? null;
+};
+
+function EnlaceComprobante({ comprobante, boton = false }) {
+  if (!comprobante) return <span className="suave chico" title="Este pago aún no tiene comprobante">Sin comprobante</span>;
+  return (
+    <Link className={boton ? 'btn btn-auto btn-chico' : 'enlace-cliente'} to={`/comprobantes/${comprobante.id}`}>
+      {boton ? 'Ver ' : ''}{TIPO_COMPROBANTE[comprobante.tipo]} {numComprobante(comprobante)}
+    </Link>
+  );
+}
 
 // Por qué el importe del medio no se puede cobrar en su recuadro (null si se puede)
 function problemaImporte(importe, mora, total) {
@@ -80,7 +96,7 @@ function CobroYape({ prestamo, importe, mora, total, onPagado }) {
       <ol className="qr-pasos chico">
         <li>Pide al cliente que abra su app Yape y entre a <strong>Código de aprobación</strong>.</li>
         <li>Escribe su celular y el código de 6 dígitos que le aparece.</li>
-        <li>Pulsa <strong>Cobrar</strong>: el pago se registra al momento, con su constancia.</li>
+        <li>Pulsa <strong>Cobrar</strong>: el pago se registra al momento, con su comprobante.</li>
       </ol>
       <div className="cobro-yape-campos">
         <div className="campo">
@@ -263,22 +279,30 @@ export default function Pagos() {
       .then(({ data }) => { if (data?.valor != null) setAbonoMinPct(Number(data.valor)); });
   }, []);
   const [recientes, setRecientes] = useState([]);
+  const [paginaPagos, setPaginaPagos] = useState(0);
+  const [totalPagos, setTotalPagos] = useState(0);
 
   const [cobro, setCobro] = useState({ mora: 0, dias: 0 });   // mora de la cuota a la fecha de pago
   const importeAuto = useRef('');   // último importe que se llenó solo (si el usuario no lo cambió, se actualiza)
 
+  // Últimos pagos, de 10 en 10, con su comprobante (31_comprobantes.sql)
   const cargarRecientes = useCallback(async () => {
-    // sin 20_mora_y_extrajudicial.sql no existe la columna mora; sin 08_pago_adelantado.sql, es_adelanto
-    for (const extra of ['es_adelanto, mora, ', 'es_adelanto, ', '']) {
-      const { data } = await supabase
+    const desde = paginaPagos * PAGOS_POR_PAGINA;
+    for (const extra of [', comprobante_pagos(comprobantes(id, tipo, serie, numero))', '']) {
+      const { data, count } = await supabase
         .from('pagos')
-        .select(`id, codigo, importe, fecha_pago, metodo, ${extra}prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)`)
+        .select(`id, codigo, importe, fecha_pago, metodo, es_adelanto, mora, prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)${extra}`,
+          { count: 'exact' })
         .order('created_at', { ascending: false })
-        .limit(15);
-      if (data) return setRecientes(data);
+        .range(desde, desde + PAGOS_POR_PAGINA - 1);
+      if (data) {
+        setRecientes(data);
+        setTotalPagos(count ?? data.length);
+        return;
+      }
     }
     setRecientes([]);
-  }, []);
+  }, [paginaPagos]);
 
   const cargarPrestamo = useCallback(async (id) => {
     let { data: p } = await supabase
@@ -416,8 +440,13 @@ export default function Pagos() {
   }
 
   // Cobro en su recuadro (Yape o transferencia con voucher) ya registrado
-  function alCobrar(info) {
+  async function alCobrar(info) {
     setQrPagado(info); setHecho(null); setError('');
+    // su boleta o factura, para mostrar el botón de verla
+    if (info.pagoId) {
+      supabase.from('comprobante_pagos').select('comprobantes(id, tipo, serie, numero)').eq('pago_id', info.pagoId).maybeSingle()
+        .then(({ data }) => setQrPagado((q) => (q && q.pagoId === info.pagoId ? { ...q, comprobante: data?.comprobantes ?? null, buscado: true } : q)));
+    }
     cargarPrestamo(prestamo.id); cargarRecientes();
   }
 
@@ -525,11 +554,9 @@ export default function Pagos() {
               {soles(qrPagado.importe)} {qrPagado.medio ? `con ${qrPagado.medio}` : 'por Mercado Pago'}
               {qrPagado.mora > 0 && <> (incluye {soles(qrPagado.mora)} de mora)</>}. Ya quedó registrado.
             </p>
-            {qrPagado.pagoId && (
-              <Link className="btn btn-auto btn-chico" to={`/pagos/${qrPagado.pagoId}/constancia`}>
-                Ver constancia {qrPagado.codigo}
-              </Link>
-            )}
+            {qrPagado.comprobante
+              ? <EnlaceComprobante comprobante={qrPagado.comprobante} boton />
+              : qrPagado.buscado && <p className="suave chico">Pago {qrPagado.codigo}: su comprobante aún no está disponible.</p>}
           </div>
           <button type="button" className="btn-enlace chico" onClick={() => setQrPagado(null)}>Cerrar</button>
         </div>
@@ -540,19 +567,13 @@ export default function Pagos() {
           {hecho.pagos.length > 1 ? 'Pagos' : 'Pago'} de {soles(hecho.importe)} registrado
           {hecho.mora > 0 ? <> ({soles(hecho.mora)} de mora).</> : '.'}
           {hecho.saldoCuota > 0 && <> La cuota queda con {soles(hecho.saldoCuota)}.</>}
-          {' '}Saldo del préstamo: {soles(hecho.saldoPrestamo)}.{' '}
-          {hecho.pagos.map((g) => (
-            <span key={g.id}>
-              {' '}<Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}><strong>Constancia {g.codigo}</strong></Link>
-            </span>
-          ))}
-          {hecho.comprobante && (
-            <>
-              {' · '}<Link className="enlace-cliente" to={`/comprobantes/${hecho.comprobante.id}`}>
-                <strong>{TIPO_COMPROBANTE[hecho.comprobante.tipo]} {numComprobante(hecho.comprobante)}</strong>
-              </Link>
-            </>
-          )}
+          {' '}Saldo del préstamo: {soles(hecho.saldoPrestamo)}.
+          {' '}Pago{hecho.pagos.length > 1 ? 's' : ''} {hecho.pagos.map((g) => g.codigo).join(', ')}.
+          <div style={{ marginTop: '.5rem' }}>
+            {hecho.comprobante
+              ? <EnlaceComprobante comprobante={hecho.comprobante} boton />
+              : <span className="suave chico">Su comprobante aún no está disponible.</span>}
+          </div>
         </div>
       )}
 
@@ -763,7 +784,7 @@ export default function Pagos() {
         <div className="tabla-wrap">
           <table className="tabla">
             <thead>
-              <tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Préstamo</th><th>Cuota</th><th>Método</th><th>Importe</th><th></th></tr>
+              <tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Préstamo</th><th>Cuota</th><th>Método</th><th>Importe</th><th>Comprobante</th></tr>
             </thead>
             <tbody>
               {recientes.length === 0 && <tr><td colSpan="8" className="tabla-vacia">Aún no hay pagos.</td></tr>}
@@ -780,12 +801,23 @@ export default function Pagos() {
                     {g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}
                     {Number(g.mora) > 0 && <div className="suave chico">incluye {soles(g.mora)} de mora</div>}
                   </td>
-                  <td><Link className="enlace-cliente" to={`/pagos/${g.id}/constancia`}>Constancia</Link></td>
+                  <td><EnlaceComprobante comprobante={comprobanteDe(g)} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {totalPagos > PAGOS_POR_PAGINA && (
+          <div className="paginacion">
+            <button type="button" className="btn btn-sec btn-auto" disabled={paginaPagos === 0}
+              onClick={() => setPaginaPagos((n) => n - 1)}>← Anterior</button>
+            <span className="suave chico">
+              Página {paginaPagos + 1} de {Math.ceil(totalPagos / PAGOS_POR_PAGINA)} · {totalPagos} pagos
+            </span>
+            <button type="button" className="btn btn-sec btn-auto" disabled={(paginaPagos + 1) * PAGOS_POR_PAGINA >= totalPagos}
+              onClick={() => setPaginaPagos((n) => n + 1)}>Siguiente →</button>
+          </div>
+        )}
       </section>
     </div>
   );

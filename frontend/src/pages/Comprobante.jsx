@@ -14,7 +14,7 @@ import { SEDES } from '../config/sedes';
 // operación, IGV, importe en letras, valor resumen y código QR.
 // La cuota cobrada (interés + capital) es una sola línea gravada: ya incluye el IGV, y se
 // muestra su valor de venta y el IGV por separado (39_igv_toda_la_cuota.sql).
-// La mora va como operación inafecta. El importe total es todo lo pagado, igual que la constancia.
+// La mora va como operación inafecta. El importe total es todo lo pagado.
 const TITULO = { boleta: 'Boleta de venta electrónica', factura: 'Factura electrónica' };
 // Catálogo 01 (tipo de comprobante) y catálogo 06 (tipo de documento de identidad)
 const COD_TIPO = { factura: '01', boleta: '03' };
@@ -88,7 +88,6 @@ export default function Comprobante() {
     <div className="pagina">
       <div className="acciones no-imprimir comprobante-acciones" style={{ marginTop: 0, marginBottom: '1rem' }}>
         <button className="btn btn-auto" onClick={() => window.print()}>Imprimir {esFactura ? 'factura' : 'boleta'}</button>
-        {pagos[0] && <Link className="btn btn-sec btn-auto" to={`/pagos/${pagos[0].id}/constancia`}>Ver constancia</Link>}
         <Link className="btn btn-sec btn-auto" to="/pagos">Volver</Link>
       </div>
 

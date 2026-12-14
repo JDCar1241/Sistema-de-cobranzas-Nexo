@@ -62,7 +62,7 @@ export default function Reportes() {
     return () => { cancelado = true; };
   }, [tipo, desde, hasta, estado, sede]);
 
-  // Lo cobrado incluye la mora, igual que la constancia que recibe el cliente
+  // Lo cobrado incluye la mora, igual que el historial de pagos
   const totalPagos = pagos.reduce((s, p) => s + cobrado(p), 0);
   const totalMora = pagos.reduce((s, p) => s + Number(p.mora || 0), 0);
   const porMetodo = pagos.reduce((a, p) => ({ ...a, [p.metodo]: (a[p.metodo] || 0) + cobrado(p) }), {});

@@ -456,6 +456,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .comprobante-total { border-top: 1px solid var(--borde); padding-top: .35rem; font-size: 1.1rem; }
 .comprobante-pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: .5rem; }
 .comprobante-pie .comprobante-totales { margin: 0 0 0 auto; flex: 1 1 260px; }
+.comprobante-info { border: 1px dashed var(--borde-fuerte); border-radius: var(--radio); padding: .75rem 1rem; margin: 0 0 1rem; display: grid; gap: .45rem; }
+.comprobante-info dl { margin: 0; display: grid; gap: .25rem; max-width: 420px; }
+.comprobante-info dl div { display: flex; justify-content: space-between; gap: 1rem; }
+.comprobante-info dt { color: var(--suave); }
+.comprobante-info dd { margin: 0; font-weight: 600; text-align: right; }
+.comprobante-info-total { border-top: 1px solid var(--borde); padding-top: .25rem; }
 .comprobante-qr { display: flex; flex-direction: column; gap: .35rem; max-width: 260px; }
 .comprobante-qr img { width: 120px; height: 120px; }
 .comprobante-qr code { overflow-wrap: anywhere; font-size: .75rem; }

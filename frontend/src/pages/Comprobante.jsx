@@ -40,7 +40,7 @@ export default function Comprobante() {
     let cancelado = false;
     (async () => {
       const { data, error: e } = await supabase.from('comprobantes')
-        .select('*, prestamos(codigo), comprobante_pagos(pagos(id, codigo, interes, mora, fecha_pago, cuotas(numero)))')
+        .select('*, prestamos(codigo), comprobante_pagos(pagos(id, codigo, importe, interes, capital, mora, fecha_pago, cuotas(numero)))')
         .eq('id', id).single();
       if (cancelado) return;
       if (e) return setError('No se encontró el comprobante.');
@@ -81,6 +81,10 @@ export default function Comprobante() {
   const esFactura = c.tipo === 'factura';
   const num = numComprobante(c);
   const titulo = TITULO[c.tipo];
+  // Lo que el cliente pagó en total (igual a la constancia): interés + mora + capital
+  const suma = (k) => pagos.reduce((s, g) => s + Number(g[k] || 0), 0);
+  const capital = suma('capital');
+  const pagado = suma('importe') + suma('mora');
 
   return (
     <div className="pagina">
@@ -164,10 +168,25 @@ export default function Comprobante() {
         </div>
         <p className="chico"><strong>SON:</strong> {montoEnLetras(c.total).toUpperCase()}</p>
 
+        {capital > 0 && (
+          <div className="comprobante-info">
+            <strong>Información adicional: pago recibido</strong>
+            <dl>
+              <div><dt>Interés (con IGV)</dt><dd>{soles(c.interes)}</dd></div>
+              {Number(c.inafecto) > 0 && <div><dt>Mora</dt><dd>{soles(c.inafecto)}</dd></div>}
+              <div><dt>Amortización de capital (no es venta)</dt><dd>{soles(capital)}</dd></div>
+              <div className="comprobante-info-total"><dt>Total pagado</dt><dd>{soles(pagado)}</dd></div>
+            </dl>
+            <span className="suave chico">
+              La amortización de capital es la devolución del dinero prestado: no está gravada con IGV y no forma parte
+              del importe total de este comprobante. El detalle está en la constancia de pago.
+            </span>
+          </div>
+        )}
+
         <footer className="constancia-pie suave chico">
           Representación impresa de la {titulo.toLowerCase()} {num}.
           {' '}Pago{pagos.length > 1 ? 's' : ''} {pagos.map((g) => g.codigo).join(', ')} · Préstamo {c.prestamos?.codigo}.
-          {' '}La amortización de capital no es una venta y no forma parte de este comprobante: figura en la constancia de pago.
           <br />
           Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.
         </footer>

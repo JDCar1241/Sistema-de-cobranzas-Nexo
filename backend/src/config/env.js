@@ -19,6 +19,8 @@ export const env = {
   // Pagos en línea (opcionales: sin MP_ACCESS_TOKEN la pasarela queda apagada)
   mpAccessToken: process.env.MP_ACCESS_TOKEN?.trim() || null,
   mpWebhookSecret: process.env.MP_WEBHOOK_SECRET?.trim() || null,
+  // Public Key de la misma cuenta: para cobrar Yape con celular y código de aprobación
+  mpPublicKey: process.env.MP_PUBLIC_KEY?.trim() || null,
   mpApiUrl: sinBarra(process.env.MP_API_URL) || 'https://api.mercadopago.com',
   // Dirección pública de este backend para recibir los avisos de Mercado Pago.
   // Render la define sola en RENDER_EXTERNAL_URL.

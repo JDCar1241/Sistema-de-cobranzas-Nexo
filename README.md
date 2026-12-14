@@ -16,7 +16,8 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Préstamos | Crear el préstamo con su cronograma de cuotas y generar el contrato (no a clientes con préstamos vencidos o en cobranza judicial) |
 | Solicitudes | Pedir al gerente que apruebe un préstamo que supera el límite diario o el tope del cliente |
 | Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir la constancia |
-| Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo. En Pagos, los medios Yape y Transferencia muestran este QR y link por el importe de ese medio (también abonos parciales) |
+| Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo. En Pagos, el medio Transferencia muestra este QR y link por el importe de ese medio (también abonos parciales) |
+| Yape en caja | En Pagos, el medio Yape cobra al momento con el celular del cliente y el código de aprobación de su app Yape (Mercado Pago); el pago se registra solo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -147,6 +148,7 @@ npm run dev               # http://localhost:3000
 | `APIPERU_TOKEN` | https://apiperu.dev, para consultar DNI y RUC |
 | `FRONTEND_URL` | Direcciones del frontend separadas por coma, por ejemplo `http://localhost:5173` |
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Mercado Pago (opcional: sin ellas la pasarela queda apagada) |
+| `MP_PUBLIC_KEY` | Public Key de la misma cuenta de Mercado Pago: cobrar Yape en caja con el celular y el código de aprobación del cliente |
 
 ### 3. Frontend
 

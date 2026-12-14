@@ -114,7 +114,7 @@ export const crearEnlace = asyncH(async (req, res) => {
   // Préstamo extrajudicial (1 año sin pagos): ya no se cobra
   const { data: extrajudicial, error: eExt } = await supabase.rpc('es_extrajudicial', { p_prestamo_id: p.id });
   if (eExt && !/es_extrajudicial/.test(eExt.message ?? '')) throw new HttpError(500, 'No se pudo verificar el préstamo');
-  if (extrajudicial) throw new HttpError(400, 'El préstamo está en cobranza extrajudicial: ya no se pueden registrar pagos');
+  if (extrajudicial) throw new HttpError(400, 'El préstamo está en cobranza judicial: ya no se pueden registrar pagos');
 
   // Si la cuota está vencida, el link cobra también la mora del día (sin 20_mora_y_extrajudicial.sql, sin mora)
   const { data: cobro } = await supabase.rpc('mora_de_cuota', { p_cuota_id: cuota.id });

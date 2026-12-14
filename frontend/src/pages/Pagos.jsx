@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { api } from '../lib/api';
-import { soles, fecha, hoyLima, METODO, METODOS_CAJA } from '../lib/fmt';
+import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto } from '../lib/fmt';
 import { YapeQR, CuentasTransferencia } from '../components/DatosDePago.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useConfirmar } from '../components/Confirmar.jsx';
@@ -268,7 +268,7 @@ export default function Pagos() {
                       <button type="button" onClick={() => elegir(p)}>
                         <span><strong>{p.codigo}</strong> · {p.cliente}</span>
                         <span className="chico">
-                          <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span>{' '}
+                          <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span>{' '}
                           Saldo {soles(p.saldo_pendiente)}
                         </span>
                       </button>
@@ -282,7 +282,7 @@ export default function Pagos() {
               <div>
                 <strong>{prestamo.codigo}</strong> · {prestamo.cliente}
                 <div className="suave chico">
-                  <span className={`badge badge-${prestamo.estado_actual}`}>{prestamo.estado_actual}</span>{' '}
+                  <span className={`badge badge-${prestamo.estado_actual}`}>{estadoTexto(prestamo.estado_actual)}</span>{' '}
                   <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>Ver historial</Link>
                 </div>
               </div>
@@ -301,7 +301,7 @@ export default function Pagos() {
         )}
         {extrajudicial && (
           <div className="alerta alerta-error" role="status">
-            Este préstamo está en <strong>cobranza extrajudicial</strong> (pasó 1 año sin pagos): ya no puede recibir pagos.
+            Este préstamo está en <strong>cobranza judicial</strong> (pasó 1 año sin pagos): ya no puede recibir pagos.
           </div>
         )}
 

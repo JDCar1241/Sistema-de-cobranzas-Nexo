@@ -482,10 +482,14 @@ set t.grupo = '14 Mora y extrajudicial';
 select t.ok('Mora diaria 1 %', (select valor from configuracion where clave = 'mora_diaria_pct') = 1);
 set role authenticated; set test.uid = :'AT';
 -- pm1: la cuota 1 venció hace 10 días · pm2: hace 5 · pe1: nunca pagó · pe2: paga tarde
-select crear_prestamo(:'c2', 1000, hoy() - 39, 12) as pm1 \gset
-select crear_prestamo(:'c3', 1000, hoy() - 34, 12) as pm2 \gset
-select crear_prestamo(:'c2', 1000, hoy() - 500, 12) as pe1 \gset
-select crear_prestamo(:'c2', 1000, hoy() - 360, 12) as pe2 \gset
+-- Cada uno a un cliente distinto: un cliente con atraso no recibe otro préstamo (24)
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+select 'natural', (10000040 + g)::text, 'Cliente', 'MORA ' || g, '987655' || lpad(g::text, 3, '0'), 'trujillo'
+  from generate_series(1, 4) g;
+select crear_prestamo(id, 1000, hoy() - 39, 12) as pm1 from clientes where dni = '10000041' \gset
+select crear_prestamo(id, 1000, hoy() - 34, 12) as pm2 from clientes where dni = '10000042' \gset
+select crear_prestamo(id, 1000, hoy() - 500, 12) as pe1 from clientes where dni = '10000043' \gset
+select crear_prestamo(id, 1000, hoy() - 360, 12) as pe2 from clientes where dni = '10000044' \gset
 reset role;
 select id as mq1 from cuotas where prestamo_id = :'pm1' and numero = 1 \gset
 select id as mq2 from cuotas where prestamo_id = :'pm1' and numero = 2 \gset
@@ -529,7 +533,7 @@ select t.ok('Sin pagos, el año corre desde la cuota impaga más antigua',
   (select fecha_extrajudicial = (hoy() - 471 + interval '1 year')::date from v_prestamos where id = :'pe1'));
 select t.ok('Sale de Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'pe1') = 0);
 select t.err('No recibe pagos en caja',
-  format($$select registrar_pago(%L, 313.45 + mora_pendiente(%L, hoy()), hoy(), 'efectivo')$$, :'peq1', :'peq1'), 'extrajudicial');
+  format($$select registrar_pago(%L, 313.45 + mora_pendiente(%L, hoy()), hoy(), 'efectivo')$$, :'peq1', :'peq1'), 'cobranza judicial');
 reset role;
 set role service_role;
 insert into enlaces_pago (prestamo_id, cuota_id, importe, vence_at, creado_por)
@@ -570,6 +574,47 @@ select t.err('El índice lo impide aunque se salte el trigger',
     select cuota_id, prestamo_id, importe, fecha_pago, metodo, saldo_cuota, saldo_prestamo, 'op-990011'
       from pagos where referencia = 'OP-990011'$$, 'pagos_referencia_unica_idx');
 alter table pagos enable trigger pagos_referencia_unica;
+
+-- =====================================================================
+set t.grupo = '16 Préstamo nuevo con atrasos';
+-- Del grupo 14: 10000044 (pe2) sigue vencido, 10000043 (pe1) está en cobranza judicial
+-- y 10000041 (pm1) ya se puso al día
+select id as cv from clientes where dni = '10000044' \gset
+select id as cj from clientes where dni = '10000043' \gset
+select id as cd from clientes where dni = '10000041' \gset
+select codigo as pe2_cod from prestamos where id = :'pe2' \gset
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+select 'natural', (10000044 + g)::text, 'Cliente', 'NUEVO ' || g, '987656' || lpad(g::text, 3, '0'), 'trujillo'
+  from generate_series(1, 2) g;
+select id as cn1 from clientes where dni = '10000045' \gset
+select id as cn2 from clientes where dni = '10000046' \gset
+select t.err('Cliente con préstamo vencido no recibe otro', format('select crear_prestamo(%L, 100, hoy(), 6)', :'cv'), 'CLIENTE_CON_ATRASO');
+select t.err('...y el mensaje dice cuál préstamo', format('select crear_prestamo(%L, 100, hoy(), 6)', :'cv'), :'pe2_cod');
+select t.err('Cliente en cobranza judicial no recibe otro', format('select crear_prestamo(%L, 100, hoy(), 6)', :'cj'), 'cobranza judicial');
+select t.err('Tampoco con fecha pasada', format('select crear_prestamo(%L, 100, hoy() - 400, 6)', :'cv'), 'CLIENTE_CON_ATRASO');
+select t.err('Ni enviando una solicitud al gerente', format($$select solicitar_prestamo(%L, 100, 6, 'Lo necesita')$$, :'cv'), 'CLIENTE_CON_ATRASO');
+select t.ok('Cliente que ya se puso al día sí recibe otro', t.v(format('select crear_prestamo(%L, 100, hoy(), 6)', :'cd')) is not null);
+-- Sin restricción de fecha (para pruebas): futura, o anterior al registro del cliente (cn1 se creó hoy).
+-- Como administrador, para no chocar con el límite diario del asesor.
+set test.uid = :'A';
+select t.ok('Fecha de otorgamiento futura permitida', t.v(format('select crear_prestamo(%L, 100, hoy() + 30, 6)', :'cn1')) is not null);
+select t.ok('Fecha anterior al registro del cliente permitida', t.v(format('select crear_prestamo(%L, 100, hoy() - 20, 6)', :'cn1')) is not null);
+select t.ok('...y queda con esa fecha', (select min(fecha_otorgamiento) from prestamos where cliente_id = :'cn1')
+  < (select (created_at at time zone 'America/Lima')::date from clientes where id = :'cn1'));
+-- Solicitud enviada con el cliente al día; antes de aprobarla el cliente se atrasa
+set test.uid = :'AT';
+select solicitar_prestamo(:'cn2', 100, 6, 'Campaña') as sx \gset
+set test.uid = :'A';
+select crear_prestamo(:'cn2', 100, hoy() - 40, 6);
+set test.uid = :'G';
+select t.err('El gerente no aprueba si el cliente se atrasó', format($$select resolver_solicitud(%L, true, 'ok')$$, :'sx'), 'CLIENTE_CON_ATRASO');
+select t.ok('...y la solicitud sigue pendiente', (select estado from solicitudes_prestamo where id = :'sx') = 'pendiente');
+reset role;
+select t.ok('Ningún mensaje dice "cobranza extrajudicial"',
+  (select count(*) from pg_proc where prosrc like '%cobranza extrajudicial%') = 0);
+select t.err('El asesor no consulta atrasos directamente', format('set role authenticated; select prestamos_con_atraso(%L)', :'cv'), 'permission');
+reset role;
 
 -- ---------- Resultado ----------
 \o

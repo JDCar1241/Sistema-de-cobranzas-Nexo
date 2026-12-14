@@ -134,7 +134,7 @@ export default function Cobranza() {
                       {Number(f.mora_pendiente) > 0 && <div className="txt-error chico">+ {soles(f.mora_pendiente)} de mora</div>}
                       <div className="suave chico">{f.cuotas_vencidas} cuota(s) · saldo total {soles(f.saldo_pendiente)}</div>
                       {f.fecha_extrajudicial && (
-                        <div className="suave chico">Extrajudicial el {fecha(f.fecha_extrajudicial)} si no paga</div>
+                        <div className="suave chico">Pasa a cobranza judicial el {fecha(f.fecha_extrajudicial)} si no paga</div>
                       )}
                     </td>
                     <td>

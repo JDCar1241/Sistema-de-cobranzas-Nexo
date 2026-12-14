@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
-import { soles, fecha, fechaHora, hoyLima, pct, METODO } from '../lib/fmt';
+import { soles, fecha, fechaHora, hoyLima, pct, METODO, estadoTexto } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
@@ -128,7 +128,7 @@ export default function PrestamoDetalle() {
 
       <div className="cabecera-pagina">
         <div>
-          <h1>{p.codigo} <span className={`badge badge-${p.estado_actual}`}>{p.estado_actual}</span></h1>
+          <h1>{p.codigo} <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></h1>
           <p className="suave">
             <Link className="enlace-cliente" to={`/clientes/${p.cliente_id}`}>{p.cliente}</Link>
             {' · '}Otorgado el {fecha(p.fecha_otorgamiento)} · {p.plazo_meses} cuotas cada 30 días
@@ -155,14 +155,14 @@ export default function PrestamoDetalle() {
 
       {extrajudicial && (
         <div className="alerta alerta-error" role="status">
-          <strong>Cobranza extrajudicial.</strong> Pasó más de 1 año sin pagos
+          <strong>Cobranza judicial.</strong> Pasó más de 1 año sin pagos
           {p.ultimo_pago ? <> (último pago: {fecha(p.ultimo_pago)})</> : <> (nunca pagó)</>}, desde el {fecha(p.fecha_extrajudicial)}.
           Este préstamo ya no puede recibir pagos en Nexo.
         </div>
       )}
       {p.estado_actual === 'vencido' && p.fecha_extrajudicial && (
         <div className="alerta alerta-aviso" role="status">
-          Si no registra ningún pago, pasará a cobranza extrajudicial el <strong>{fecha(p.fecha_extrajudicial)}</strong> y
+          Si no registra ningún pago, pasará a cobranza judicial el <strong>{fecha(p.fecha_extrajudicial)}</strong> y
           ya no se podrá pagar.
         </div>
       )}

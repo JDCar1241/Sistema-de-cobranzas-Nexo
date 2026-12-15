@@ -3,9 +3,8 @@
 // solo se cambia este archivo. Manual: "MANUAL para Facturas, Boletas de Venta y Notas
 // para archivo JSON" (nubefact.com/integracion).
 //
-// El resultado se guarda en comprobantes_sunat (41_comprobantes_sunat.sql).
+// El resultado lo guarda services/facturacion.js en comprobantes_sunat (41_comprobantes_sunat.sql).
 import { env } from '../config/env.js';
-import { supabase } from '../config/supabase.js';
 
 export const nubefactActivo = () => !!(env.nubefactRuta && env.nubefactToken);
 
@@ -132,43 +131,17 @@ const consultar = (c) => llamar({
   operacion: 'consultar_comprobante', tipo_de_comprobante: TIPO[c.tipo], serie: serieDe(c.tipo), numero: c.numero,
 });
 
-// Envía (o vuelve a consultar) un comprobante. No lanza errores: deja el resultado en
-// comprobantes_sunat y lo devuelve. Si ya fue aceptado, no hace nada.
-export async function enviarComprobante(id) {
-  if (!nubefactActivo()) return { estado: 'pendiente', mensaje: 'La facturación electrónica no está configurada.' };
-
-  const { data: c, error } = await supabase.from('comprobantes')
-    .select('*, prestamos(codigo), comprobante_pagos(pagos(codigo, cuotas(numero)))')
-    .eq('id', id).maybeSingle();
-  if (error || !c) return null;
-
-  const { data: previo } = await supabase.from('comprobantes_sunat').select('*').eq('comprobante_id', id).maybeSingle();
-  if (previo?.estado === 'aceptado') return previo;
-
+// Envía (o vuelve a consultar) un comprobante en Nubefact. Devuelve la fila para
+// comprobantes_sunat (sin comprobante_id); la guarda services/facturacion.js.
+export async function emitirNubefact(c, previo) {
   // Ya está en Nubefact: solo se consulta su estado. Si no, se genera.
   let r = previo?.estado === 'enviado' || previo?.estado === 'rechazado' ? await consultar(c) : await llamar(armarComprobante(c));
   if (!r.ok && Number(r.codigo) === 23) r = await consultar(c);   // "Este documento ya existe en NubeFacT"
-
-  const fila = {
-    comprobante_id: id,
+  return {
+    proveedor: 'nubefact',
     modo: env.nubefactModo,
-    intentos: (previo?.intentos ?? 0) + 1,
-    actualizado_at: new Date().toISOString(),
     ...(r.ok
       ? resultado(r.data)
       : { estado: r.codigo === 'red' ? 'pendiente' : 'error', mensaje: `${r.mensaje}${r.codigo && r.codigo !== 'red' ? ` (código ${r.codigo})` : ''}` }),
   };
-  const { data: guardado, error: eG } = await supabase.from('comprobantes_sunat')
-    .upsert(fila, { onConflict: 'comprobante_id' }).select('*').single();
-  if (eG) {
-    console.error('[nubefact] No se pudo guardar el resultado', id, eG.message);
-    return fila;
-  }
-  return guardado;
-}
-
-// Para no frenar un cobro: envía en segundo plano y solo registra si falla
-export function enviarEnSegundoPlano(id) {
-  if (!id || !nubefactActivo()) return;
-  enviarComprobante(id).catch((e) => console.error('[nubefact]', id, e.message));
 }

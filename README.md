@@ -146,6 +146,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `40_validar_ruc_factura.sql` | Al pedir factura, la caja escribe el RUC del cliente y Nexo lo valida antes de emitirla (11 dígitos, 10 o 20, dígito verificador, que sea el RUC 10 de su DNI o el RUC 20 de la empresa) y lo guarda en su ficha. Todo RUC nuevo debe tener el dígito verificador correcto |
 | `41_comprobantes_sunat.sql` | Envío de boletas y facturas a SUNAT por medio de Nubefact: guarda el estado (pendiente, enviado, aceptado, rechazado, error), los enlaces al PDF, XML y CDR, el hash y el QR. El backend envía con `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` |
 | `42_restaurar_emision_comprobantes.sql` | Vuelve a crear el disparador que emite el comprobante de cada pago y la versión de `pagar_cuota` que emite una boleta o factura por operación (en producción faltaban), y emite los comprobantes que faltaban |
+| `43_sunat_directo.sql` | Emisión directa a SUNAT, gratis y sin proveedor (`SUNAT_MODO=beta` o `produccion`): guarda el proveedor, el XML firmado y la constancia de recepción (CDR) de cada comprobante |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

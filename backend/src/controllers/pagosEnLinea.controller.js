@@ -6,7 +6,7 @@ import {
 } from '../services/mercadoPago.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { leerVoucher, compararVoucher, voucherIAActivo, MODELO_VOUCHER } from '../services/voucherIA.js';
-import { enviarEnSegundoPlano } from '../services/nubefact.js';
+import { enviarEnSegundoPlano } from '../services/facturacion.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DIAS_VIGENCIA = 7;
@@ -437,7 +437,7 @@ export const cobrarTransferencia = asyncH(async (req, res) => {
   if (!r?.ok) return res.json({ estado: 'rechazado', motivos: [r?.mensaje ?? 'No se pudo registrar el pago'], leido });
 
   const pagoId = r.pagos?.[0] ?? null;
-  enviarEnSegundoPlano(r.comprobante);   // boleta o factura a SUNAT (Nubefact)
+  enviarEnSegundoPlano(r.comprobante);   // boleta o factura a SUNAT
   const { data: g } = pagoId
     ? await supabase.from('pagos').select('codigo').eq('id', pagoId).maybeSingle()
     : { data: null };

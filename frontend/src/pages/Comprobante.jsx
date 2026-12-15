@@ -25,7 +25,7 @@ const hora = (ts) => new Date(ts).toLocaleTimeString('es-PE', {
 });
 const dos = (n) => Number(n).toFixed(2);
 
-// Estado del envío a SUNAT por Nubefact (41_comprobantes_sunat.sql)
+// Estado del envío a SUNAT, directo o por Nubefact (41_comprobantes_sunat.sql, 43_sunat_directo.sql)
 const ESTADO_SUNAT = {
   pendiente: ['badge-pendiente', 'Pendiente de envío'],
   enviado: ['badge-pendiente', 'Enviado: esperando a SUNAT'],
@@ -33,6 +33,15 @@ const ESTADO_SUNAT = {
   rechazado: ['badge-vencido', 'Rechazado por SUNAT'],
   error: ['badge-vencido', 'No se pudo emitir'],
 };
+
+// Descarga un archivo generado en el navegador (XML firmado o CDR de SUNAT)
+function descargar(nombre, contenido, tipo, base64 = false) {
+  const datos = base64 ? Uint8Array.from(atob(contenido), (ch) => ch.charCodeAt(0)) : contenido;
+  const url = URL.createObjectURL(new Blob([datos], { type: tipo }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: nombre });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // Valor resumen: SHA-256 en base64 de los datos del comprobante (como el DigestValue del XML)
 async function valorResumen(texto) {
@@ -47,7 +56,7 @@ export default function Comprobante() {
   const [hash, setHash] = useState('');
   const [qr, setQr] = useState('');
   const [sunat, setSunat] = useState(null);        // fila de comprobantes_sunat (null = aún no se envía)
-  const [apagado, setApagado] = useState(false);   // el backend no tiene Nubefact configurado
+  const [apagado, setApagado] = useState(false);   // el backend no tiene facturación electrónica configurada
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState('');
   const autoEnviado = useRef(false);
@@ -101,7 +110,7 @@ export default function Comprobante() {
     if (!c) return;
     let cancelado = false;
     (async () => {
-      // Emitido por Nubefact: QR y valor resumen reales
+      // Emitido electrónicamente: QR y valor resumen reales
       if (sunat?.cadena_qr) {
         const url = await QRCode.toDataURL(sunat.cadena_qr, { width: 360, margin: 1, errorCorrectionLevel: 'Q' });
         if (!cancelado) { setHash(sunat.codigo_hash || ''); setQr(url); }
@@ -148,15 +157,31 @@ export default function Comprobante() {
             <strong>SUNAT</strong>
             {sunat && <span className={`badge ${ESTADO_SUNAT[sunat.estado][0]}`}>{ESTADO_SUNAT[sunat.estado][1]}</span>}
             {enviando && <span className="suave chico">Enviando…</span>}
-            {sunat?.modo === 'demo' && <span className="suave chico">Cuenta de pruebas de Nubefact: sin efecto tributario</span>}
+            {sunat?.modo === 'demo' && (
+              <span className="suave chico">
+                {sunat.proveedor === 'sunat' ? 'Entorno de pruebas (beta) de SUNAT' : 'Cuenta de pruebas de Nubefact'}: sin efecto tributario
+              </span>
+            )}
           </div>
-          {sunat?.serie && <p className="chico">Emitido en Nubefact como <strong>{sunat.serie}-{sunat.numero}</strong>.</p>}
+          {sunat?.serie && sunat.proveedor !== 'sunat' && <p className="chico">Emitido en Nubefact como <strong>{sunat.serie}-{sunat.numero}</strong>.</p>}
           {sunat?.mensaje && <p className="chico suave">{sunat.mensaje}</p>}
           {errorEnvio && <p className="chico txt-error">{errorEnvio}</p>}
           <div className="acciones" style={{ marginTop: '.5rem' }}>
             {sunat?.enlace_pdf && <a className="btn btn-auto btn-chico" href={sunat.enlace_pdf} target="_blank" rel="noreferrer">PDF oficial</a>}
             {sunat?.enlace_xml && <a className="btn btn-sec btn-auto btn-chico" href={sunat.enlace_xml} target="_blank" rel="noreferrer">XML</a>}
             {sunat?.enlace_cdr && <a className="btn btn-sec btn-auto btn-chico" href={sunat.enlace_cdr} target="_blank" rel="noreferrer">CDR (constancia SUNAT)</a>}
+            {sunat?.xml_firmado && (
+              <button type="button" className="btn btn-sec btn-auto btn-chico"
+                onClick={() => descargar(`${EMPRESA.ruc}-${COD_TIPO[c.tipo]}-${c.serie}-${c.numero}.xml`, sunat.xml_firmado, 'application/xml')}>
+                XML firmado
+              </button>
+            )}
+            {sunat?.cdr_base64 && (
+              <button type="button" className="btn btn-sec btn-auto btn-chico"
+                onClick={() => descargar(`R-${EMPRESA.ruc}-${COD_TIPO[c.tipo]}-${c.serie}-${c.numero}.zip`, sunat.cdr_base64, 'application/zip', true)}>
+                CDR (constancia SUNAT)
+              </button>
+            )}
             {sunat?.estado !== 'aceptado' && (
               <button type="button" className="btn btn-sec btn-auto btn-chico" disabled={enviando} onClick={enviar}>
                 {sunat?.estado === 'enviado' || sunat?.estado === 'rechazado' ? 'Consultar a SUNAT' : 'Enviar a SUNAT'}
@@ -249,7 +274,9 @@ export default function Comprobante() {
           Representación impresa de la {titulo.toLowerCase()} {num}.
           {' '}Pago{pagos.length > 1 ? 's' : ''} {pagos.map((g) => g.codigo).join(', ')} · Préstamo {c.prestamos?.codigo}.
           <br />
-          {sunat?.serie
+          {sunat?.proveedor === 'sunat' && sunat.estado === 'aceptado'
+            ? <>Representación impresa del comprobante electrónico aceptado por SUNAT{sunat.modo === 'demo' ? ' en su entorno de pruebas (beta), sin efecto tributario' : ''}.</>
+            : sunat?.serie && sunat.proveedor !== 'sunat'
             ? <>Emitido electrónicamente por Nubefact como {sunat.serie}-{sunat.numero}{sunat.modo === 'demo' ? ' (cuenta de pruebas, sin efecto tributario)' : ''}: el documento oficial es su PDF.</>
             : 'Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.'}
         </footer>

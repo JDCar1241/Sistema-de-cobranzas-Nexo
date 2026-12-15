@@ -44,4 +44,25 @@ export const env = {
   nubefactSerieBoleta: process.env.NUBEFACT_SERIE_BOLETA?.trim() || 'BBB1',
   // 'demo' (cuenta de pruebas, sin efecto tributario) o 'produccion'
   nubefactModo: process.env.NUBEFACT_MODO?.trim() === 'produccion' ? 'produccion' : 'demo',
+
+  // Emisión DIRECTA a SUNAT, gratis (services/sunatDirecto.js). SUNAT_MODO=beta (pruebas,
+  // sin efecto tributario) o produccion. Si está puesto, se usa en vez de Nubefact.
+  sunat: (() => {
+    const modo = ['beta', 'produccion'].includes(process.env.SUNAT_MODO?.trim()) ? process.env.SUNAT_MODO.trim() : null;
+    const beta = modo === 'beta';
+    return {
+      modo,
+      // En beta SUNAT acepta cualquier RUC con el usuario MODDATOS
+      ruc: process.env.SUNAT_RUC?.trim() || '20000000001',
+      razonSocial: process.env.SUNAT_RAZON_SOCIAL?.trim() || 'Nexo Préstamos S.A.C.',
+      direccion: process.env.SUNAT_DIRECCION?.trim() || 'Av. España 1234, Trujillo, La Libertad',
+      ubigeo: process.env.SUNAT_UBIGEO?.trim() || '130101',
+      // Usuario SOL secundario (sin el RUC delante) y su clave
+      usuario: process.env.SUNAT_USUARIO_SOL?.trim() || (beta ? 'MODDATOS' : ''),
+      clave: process.env.SUNAT_CLAVE_SOL?.trim() || (beta ? 'moddatos' : ''),
+      // Certificado digital: archivo .pfx en base64 y su contraseña (en beta, si falta, se genera uno de prueba)
+      certPfx: process.env.SUNAT_CERT_PFX?.replace(/\s+/g, '') || null,
+      certClave: process.env.SUNAT_CERT_CLAVE ?? '',
+    };
+  })(),
 };

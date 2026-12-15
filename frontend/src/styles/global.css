@@ -927,3 +927,7 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 /* RUC para la factura: campo y botón Validar en una fila */
 .fila-ruc { display: flex; gap: .5rem; align-items: stretch; }
 .fila-ruc input { flex: 1; min-width: 0; max-width: 16rem; }
+
+/* Estado del comprobante en SUNAT (Nubefact) */
+.comprobante-sunat { max-width: 860px; margin: 0 auto 1rem; }
+.comprobante-sunat-cab { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }

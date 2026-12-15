@@ -107,3 +107,6 @@ export function leerDni(resp) {
   return { nombres, apellidos };
 }
 export const consultarRuc = (ruc) => api(`/documentos/ruc/${ruc}`);
+// Envía una boleta o factura a SUNAT por medio de Nubefact (41_comprobantes_sunat.sql).
+// Devuelve { estado, mensaje }; 'apagado' si el backend no tiene Nubefact configurado.
+export const enviarASunat = (comprobanteId) => api(`/comprobantes/${comprobanteId}/sunat`, { method: 'POST' });

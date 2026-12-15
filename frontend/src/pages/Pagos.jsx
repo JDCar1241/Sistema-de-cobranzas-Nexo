@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { api } from '../lib/api';
+import { api, enviarASunat } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
@@ -470,7 +470,10 @@ export default function Pagos() {
     // su boleta o factura, para mostrar el botón de verla
     if (info.pagoId) {
       supabase.from('comprobante_pagos').select('comprobantes(id, tipo, serie, numero)').eq('pago_id', info.pagoId).maybeSingle()
-        .then(({ data }) => setQrPagado((q) => (q && q.pagoId === info.pagoId ? { ...q, comprobante: data?.comprobantes ?? null, buscado: true } : q)));
+        .then(({ data }) => {
+          if (data?.comprobantes?.id) enviarASunat(data.comprobantes.id).catch(() => {});   // a SUNAT (Nubefact)
+          setQrPagado((q) => (q && q.pagoId === info.pagoId ? { ...q, comprobante: data?.comprobantes ?? null, buscado: true } : q));
+        });
     }
     cargarPrestamo(prestamo.id); cargarRecientes();
   }
@@ -547,6 +550,7 @@ export default function Pagos() {
         ? supabase.from('comprobantes').select('id, tipo, serie, numero').eq('id', compId).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
+    if (compId) enviarASunat(compId).catch(() => {});   // boleta o factura a SUNAT (Nubefact), sin esperar
     setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
 
     await cargarPrestamo(prestamo.id);

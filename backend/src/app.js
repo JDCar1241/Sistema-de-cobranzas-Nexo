@@ -6,6 +6,7 @@ import documentos from './routes/documentos.routes.js';
 import usuarios from './routes/usuarios.routes.js';
 import pagosEnLinea from './routes/pagosEnLinea.routes.js';
 import reclamos from './routes/reclamos.routes.js';
+import comprobantes from './routes/comprobantes.routes.js';
 
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/documentos', limitar({ max: 20, mensaje: 'Demasiadas consultas de 
 app.use('/api/usuarios', usuarios);
 app.use('/api/pagos-en-linea', pagosEnLinea);
 app.use('/api/reclamos', reclamos);
+app.use('/api/comprobantes', comprobantes);
 
 app.use((_req, res) => res.status(404).json({ error: 'Ruta no encontrada' }));
 

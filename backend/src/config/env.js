@@ -35,4 +35,13 @@ export const env = {
   // Cómo se muestra la cuenta al cobrar (opcionales): titular y banco
   nexoTitular: process.env.NEXO_TITULAR?.trim() || null,
   nexoBanco: process.env.NEXO_BANCO?.trim() || null,
+
+  // Facturación electrónica con Nubefact (opcional: sin RUTA y TOKEN no se envía nada a SUNAT)
+  nubefactRuta: process.env.NUBEFACT_RUTA?.trim() || null,
+  nubefactToken: process.env.NUBEFACT_TOKEN?.trim() || null,
+  // Series de la cuenta de Nubefact (4 caracteres: F... facturas, B... boletas)
+  nubefactSerieFactura: process.env.NUBEFACT_SERIE_FACTURA?.trim() || 'FFF1',
+  nubefactSerieBoleta: process.env.NUBEFACT_SERIE_BOLETA?.trim() || 'BBB1',
+  // 'demo' (cuenta de pruebas, sin efecto tributario) o 'produccion'
+  nubefactModo: process.env.NUBEFACT_MODO?.trim() === 'produccion' ? 'produccion' : 'demo',
 };

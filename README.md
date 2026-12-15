@@ -144,6 +144,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `38_comprobante_pago_completo.sql` | El importe total de la boleta o factura es todo lo pagado: interés gravado con IGV + mora y amortización de capital como operaciones inafectas. Todo pago lleva comprobante. Completa los comprobantes ya emitidos con su capital |
 | `39_igv_toda_la_cuota.sql` | El IGV (18 %) se calcula sobre todo lo cobrado de la cuota (interés + capital), en una sola línea gravada; la mora sigue inafecta. Recalcula los comprobantes ya emitidos (el total no cambia) |
 | `40_validar_ruc_factura.sql` | Al pedir factura, la caja escribe el RUC del cliente y Nexo lo valida antes de emitirla (11 dígitos, 10 o 20, dígito verificador, que sea el RUC 10 de su DNI o el RUC 20 de la empresa) y lo guarda en su ficha. Todo RUC nuevo debe tener el dígito verificador correcto |
+| `41_comprobantes_sunat.sql` | Envío de boletas y facturas a SUNAT por medio de Nubefact: guarda el estado (pendiente, enviado, aceptado, rechazado, error), los enlaces al PDF, XML y CDR, el hash y el QR. El backend envía con `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

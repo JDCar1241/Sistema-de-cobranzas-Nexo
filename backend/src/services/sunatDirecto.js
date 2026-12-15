@@ -314,6 +314,8 @@ export async function emitirDirecto(c) {
 
   const base = {
     proveedor: 'sunat', serie: c.serie, numero: c.numero, codigo_hash: hash, cadena_qr: qr, xml_firmado: firmado,
+    // SUNAT no da enlaces: se borran los de un envío anterior por Nubefact
+    enlace: null, enlace_pdf: null, enlace_xml: null, enlace_cdr: null, cdr_base64: null,
   };
   if (r.red) return { ...base, estado: 'pendiente', mensaje: r.mensaje };
   if (r.falla) {

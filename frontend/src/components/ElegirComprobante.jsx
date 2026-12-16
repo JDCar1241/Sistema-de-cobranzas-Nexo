@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { enviarASunat } from '../lib/api';
+import { problemaRuc } from '../lib/ruc';
 import { numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 
-// Después de pagar, el cliente pide boleta o factura (40_comprobante_despues_del_pago.sql).
+// Después de pagar, el cliente pide boleta o factura (44_comprobante_despues_del_pago.sql).
 //  * Empresa: la factura lleva el RUC de la empresa.
-//  * Persona natural: para factura da su RUC 10 en ese momento (solo para esa factura).
+//  * Persona natural: para factura da su RUC 10; se valida y queda en su ficha (40_validar_ruc_factura.sql).
+// Emitido el comprobante, se envía a SUNAT (41 y 43), sin esperar la respuesta.
 // compacto: en una tabla empieza como un botón "Emitir comprobante".
 export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '', compacto = false, onEmitido }) {
   const [abierto, setAbierto] = useState(!compacto);
@@ -16,7 +19,8 @@ export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '',
   const [emitido, setEmitido] = useState(null);
 
   const pideRuc = tipo === 'factura' && !esEmpresa;
-  const rucOk = /^10\d{9}$/.test(ruc);
+  const errorRuc = ruc.length === 11 ? problemaRuc(ruc) || (ruc.startsWith('10') ? '' : 'Una persona natural tiene RUC 10') : '';
+  const rucOk = ruc.length === 11 && !errorRuc;
 
   async function emitir() {
     if (emitiendo || (pideRuc && !rucOk)) return;
@@ -28,6 +32,7 @@ export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '',
       setEmitiendo(false);
       return setError(e.code === '42501' ? 'Tu rol no puede emitir comprobantes de este pago.' : e.message);
     }
+    if (id) enviarASunat(id).catch(() => {});   // boleta o factura a SUNAT, sin esperar
     const { data: c } = await supabase.from('comprobantes').select('id, tipo, serie, numero').eq('id', id).maybeSingle();
     setEmitiendo(false);
     setEmitido(c);
@@ -62,8 +67,9 @@ export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '',
           <label htmlFor={`ruc-${pagoId}`}>RUC del cliente (10 + su DNI)</label>
           <input id={`ruc-${pagoId}`} inputMode="numeric" maxLength={11} placeholder="10XXXXXXXXX" value={ruc}
             autoComplete="off" onChange={(e) => setRuc(e.target.value.replace(/\D/g, ''))} />
-          {ruc.length > 0 && !rucOk && <p className="ayuda ayuda-aviso">Empieza con 10 y tiene 11 dígitos.</p>}
-          <p className="ayuda">Solo se usa en esta factura: no se guarda en la ficha del cliente.</p>
+          {ruc.length > 0 && ruc.length < 11 && <p className="ayuda ayuda-aviso">El RUC tiene 11 dígitos.</p>}
+          {errorRuc && <p className="ayuda ayuda-aviso">{errorRuc}.</p>}
+          <p className="ayuda">Se valida y queda guardado en la ficha del cliente para sus próximas facturas.</p>
         </div>
       )}
       {tipo === 'factura' && esEmpresa && <p className="ayuda">Con el RUC de la empresa.</p>}

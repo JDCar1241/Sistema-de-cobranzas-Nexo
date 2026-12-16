@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 import { telefonoValido } from '../lib/fmt';
-import { rucDeDni } from '../lib/ruc';
+import { rucDeDni, problemaRuc } from '../lib/ruc';
 
 const VACIO = {
   tipo: 'natural',
@@ -136,6 +136,7 @@ export default function ClienteNuevo() {
         setF((p) => ({ ...p, [`${pre}nombres`]: r.nombres, [`${pre}apellidos`]: r.apellidos }));
       } else {
         if (!/^20\d{9}$/.test(f.ruc)) throw new Error('El RUC debe tener 11 dígitos y empezar con 20');
+        if (problemaRuc(f.ruc)) throw new Error(problemaRuc(f.ruc));
         setReps([]);
         const r = leerRuc(await consultarRuc(f.ruc));
         setF((p) => ({
@@ -174,6 +175,7 @@ export default function ClienteNuevo() {
   function validar() {
     if (esEmpresa) {
       if (!/^20\d{9}$/.test(f.ruc)) return 'El RUC debe tener 11 dígitos y empezar con 20.';
+      if (problemaRuc(f.ruc)) return `${problemaRuc(f.ruc)}.`;
       if (!f.razon_social.trim()) return 'Falta la razón social.';
       if (!repManual && !reps.some((r) => r.documento === f.rep_dni))
         return 'Busca el RUC y elige uno de los representantes registrados en SUNAT.';

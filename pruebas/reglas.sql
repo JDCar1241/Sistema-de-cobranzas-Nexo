@@ -43,7 +43,7 @@ language sql security definer as $$
     from cuotas q where q.id = p_cuota
 $$;
 
--- Cobra y luego emite el comprobante que pide el cliente, como el cajero (40).
+-- Cobra y luego emite el comprobante que pide el cliente, como el cajero (44).
 -- Sin tipo: boleta a una persona, factura a una empresa.
 create function t.pagar(p_cuota uuid, p_fecha date, p_pagos jsonb, p_tipo text default null, p_ruc text default null)
 returns jsonb language plpgsql as $$
@@ -130,14 +130,14 @@ select t.err('Asesor no registra en otra sede', $$insert into clientes (tipo, dn
 select t.ok('Empresa con representante',
   t.v($$with r as (insert into representantes (dni, nombres, apellidos) values ('40000001','Rep','Legal') returning id)
         insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
-        select 'juridica','20123456789','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
+        select 'juridica','20123456786','Empresa PRUEBA SAC', id, '044 123456','trujillo' from r returning 1$$) = '1');
 select t.err('RUC que no empieza con 20', $$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede) values ('juridica','10123456789','X',(select id from representantes limit 1),'987654321','trujillo')$$, 'cliente_juridica_ok');
 select t.err('Editar teléfono a inválido', $$update clientes set telefono = '12' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 8 dígitos', $$update clientes set telefono = '98765432' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono de 10 dígitos', $$update clientes set telefono = '9876543210' where dni = '10000001'$$, 'telefono');
 select t.err('Teléfono con +51 (11 dígitos)', $$update clientes set telefono = '+51 999 888 777' where dni = '10000001'$$, 'telefono');
 select t.ok('Se guarda solo con dígitos', (select telefono from clientes where dni = '10000001') = '987654321'
-  and (select telefono from clientes where ruc = '20123456789') = '044123456');
+  and (select telefono from clientes where ruc = '20123456786') = '044123456');
 select t.ok('Editar teléfono válido',
   t.v($$update clientes set telefono = '999-888-777' where dni = '10000001' returning telefono$$) = '999888777');
 select t.ok('No cambia el autor del cliente',
@@ -261,7 +261,7 @@ select t.err('No acepta fecha antes del préstamo', format($$select registrar_pa
 select t.err('Yape en caja pide N.º de operación', format($$select registrar_pago(%L, 313.45, hoy(), 'yape')$$, :'q1'), 'operación');
 select t.err('Mercado Pago no se registra en caja', format($$select registrar_pago(%L, 313.45, hoy(), 'mercado_pago', '123')$$, :'q1'), 'Mercado Pago');
 select t.err('No acepta tarjeta', format($$select registrar_pago(%L, 313.45, hoy(), 'tarjeta')$$, :'q1'), 'no aceptado|tarjeta');
--- cuota 1 venció hace 71 días; pagada hace 10 → 61 días de mora compuesta (41): 313.45 × (1.01^61 − 1) = 261.69
+-- cuota 1 venció hace 71 días; pagada hace 10 → 61 días de mora compuesta (45): 313.45 × (1.01^61 − 1) = 261.69
 select t.ok('Mora a la fecha del pago: 61 días, 1 % diario compuesto', mora_pendiente(:'q1', hoy() - 10) = 261.69);
 select t.err('Cobranzas no registra pagos con fecha pasada', format($$select registrar_pago(%L, 313.45 + 261.69, hoy() - 10, 'efectivo')$$, :'q1'), 'fecha de hoy');
 set test.uid = :'A';   -- solo el administrador registra con fecha pasada
@@ -768,7 +768,7 @@ insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
 values ('natural', '10000060', 'Cliente', 'BOLETA', '987656060', 'trujillo') returning id as cb \gset
 insert into representantes (dni, nombres, apellidos) values ('10000061', 'Rep', 'FACTURA') returning id as rf \gset
 insert into clientes (tipo, ruc, razon_social, representante_id, telefono, direccion, sede)
-values ('juridica', '20999999991', 'EMPRESA FACTURA SAC', :'rf', '987656061', 'Av. Siempre Viva 1', 'trujillo') returning id as cf \gset
+values ('juridica', '20999999990', 'EMPRESA FACTURA SAC', :'rf', '987656061', 'Av. Siempre Viva 1', 'trujillo') returning id as cf \gset
 select crear_prestamo(:'cb', 1000, hoy() - 10, 12) as pb \gset
 select crear_prestamo(:'cf', 1000, hoy() - 40, 12) as pf \gset
 reset role;
@@ -778,7 +778,7 @@ select t.ok('Cuota 1 de S/ 1 000 al 30 %: 300 de interés y 13.45 de capital',
   (select interes = 300 and capital = 13.45 from cuotas where id = :'bq1'));
 select t.ok('Los capitales de las cuotas suman el préstamo', (select sum(capital) from cuotas where prestamo_id = :'pb') = 1000);
 select t.ok('Interés + capital = cuota en todas', (select bool_and(interes + capital = monto) from cuotas where prestamo_id = :'pb'));
--- Desde 40 el comprobante no se emite solo: los pagos de los grupos anteriores esperan a que el cliente lo pida
+-- Desde 44 el comprobante no se emite solo: los pagos de los grupos anteriores esperan a que el cliente lo pida
 select t.ok('Los pagos anteriores quedan sin comprobante hasta que el cliente lo pide',
   (select count(*) from pagos p where not exists (select 1 from comprobante_pagos cp where cp.pago_id = p.id)) > 0);
 select t.ok('Pagos anteriores repartidos: interés + capital = importe', (select bool_and(interes + capital = importe) from pagos));
@@ -815,7 +815,7 @@ reset role;
 select (:'r5'::jsonb ->> 'comprobante')::uuid as cf1 \gset
 select (:'r6'::jsonb ->> 'comprobante')::uuid as cf2 \gset
 select t.ok('Empresa: factura por defecto, con RUC y dirección',
-  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999991' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
+  (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999990' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
 select t.ok('La mora va como operación inafecta', (select inafecto = :fmora and interes = 50 and total = :fmora + 50 from comprobantes where id = :'cf1'));
 select t.ok('Si la empresa la pide, boleta', (select tipo = 'boleta' and doc_tipo = 'RUC' from comprobantes where id = :'cf2'));
 
@@ -1053,7 +1053,53 @@ select t.ok('La mora sigue inafecta: no entra al valor de venta',
 reset role;
 
 -- =====================================================================
-set t.grupo = '29 Boleta o factura después de pagar';
+set t.grupo = '31 Mora compuesta sobre lo que falta';
+select t.ok('Cuota de 100, 1 día: 1 % de 100 = 1.00', round(100 * (power(1.01, 1) - 1), 2) = 1.00);
+select t.ok('Cuota de 100, 2 días: 1 % de 100 + 1 % de 101 = 2.01', round(100 * (power(1.01, 2) - 1), 2) = 2.01);
+select t.ok('mora_acumulada usa la misma fórmula (313.45, 2 días)', mora_pendiente(:'yq1', :'yv'::date + 2) = round(300 * (power(1.01, 2) - 1), 2));
+select t.ok('La base de la mora es lo que falta de la cuota', (mora_de_cuota(:'zq1', :'zv'::date + 40) ->> 'base')::numeric < 313.45);
+=======
+set t.grupo = '29 La factura pide RUC y lo valida';
+select t.ok('RUC con dígito verificador correcto', ruc_valido('20000000001') and ruc_valido(ruc_de_dni('12345678')));
+select t.ok('RUC con dígito verificador mal', not ruc_valido('20000000002'));
+select t.ok('RUC que no empieza en 10 ni 20', not ruc_valido('30000000001') and not ruc_valido('2000000001'));
+select t.err('Una empresa nueva no puede tener un RUC con el dígito mal',
+  format($$insert into clientes (tipo, ruc, razon_social, representante_id, telefono, sede)
+           values ('juridica', '20000000002', 'EMPRESA DIGITO MAL', %L, '987656080', 'trujillo')$$, :'rf'), 'clientes_ruc_valido');
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, direccion, sede)
+values ('natural', '10000253', 'Persona', 'PIDE FACTURA', '987656081', 'Jr. Factura 81', 'trujillo')
+returning id as cv \gset
+select crear_prestamo(:'cv', 1000, hoy() - 10, 12) as pv \gset
+select t.err('El asesor no registra RUC para facturar',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', ruc_de_dni('10000253')), 'No autorizado');
+set test.uid = :'CT';
+select t.err('RUC con letras o incompleto',
+  format($$select registrar_ruc_para_factura(%L, '1010000253')$$, :'pv'), '11 dígitos');
+select t.err('RUC con el dígito verificador mal',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', left(ruc_de_dni('10000253'), 10) ||
+         ((right(ruc_de_dni('10000253'), 1)::int + 1) % 10)), 'dígito verificador');
+select t.err('RUC válido pero de otra persona',
+  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', ruc_de_dni('12345678')), 'no es del cliente');
+select t.err('Una persona natural no puede facturar con un RUC 20',
+  format($$select registrar_ruc_para_factura(%L, '20000000001')$$, :'pv'), 'no es del cliente');
+select t.err('Una empresa no puede cambiar su RUC al facturar',
+  format($$select registrar_ruc_para_factura(%L, '20000000001')$$, :'pf'), 'tiene registrado');
+select t.ok('El RUC de la empresa se valida', registrar_ruc_para_factura(:'pf', '20999999990') = '20999999990');
+select t.ok('El RUC 10 de su DNI se valida y queda en su ficha',
+  registrar_ruc_para_factura(:'pv', ruc_de_dni('10000253')) = ruc_de_dni('10000253'));
+reset role;
+select t.ok('Queda guardado en el cliente', (select ruc = ruc_de_dni('10000253') from clientes where id = :'cv'));
+select id as vq1 from cuotas where prestamo_id = :'pv' and numero = 1 \gset
+set role authenticated; set test.uid = :'CT';
+select t.pagar(:'vq1', hoy(), '[{"metodo":"efectivo","importe":100}]', 'factura') as r9 \gset
+reset role;
+select t.ok('Con el RUC validado, sale factura con ese RUC',
+  (select tipo = 'factura' and doc_tipo = 'RUC' and doc_numero = ruc_de_dni('10000253')
+     from comprobantes where id = (:'r9'::jsonb ->> 'comprobante')::uuid));
+
+-- =====================================================================
+set t.grupo = '30 Boleta o factura después de pagar';
 set role authenticated; set test.uid = :'AT';
 insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
 values ('natural', '10000097', 'Persona', 'SINRUC', '987659097', 'trujillo') returning id as cn \gset
@@ -1067,9 +1113,9 @@ select t.ok('Registrar el pago ya no emite el comprobante',
   (:'rn'::jsonb ->> 'comprobante') is null
   and (select count(*) from comprobante_pagos where pago_id in (:'pn1', :'pn2')) = 0);
 select t.err('Sin elegir no se emite', format($$select emitir_comprobante_de_pago(%L, null)$$, :'pn1'), 'boleta o factura');
-select t.err('Factura a una persona sin RUC: pide el RUC', format($$select emitir_comprobante_de_pago(%L, 'factura')$$, :'pn1'), 'RUC 10');
-select t.err('El RUC de una persona empieza con 10', format($$select emitir_comprobante_de_pago(%L, 'factura', '20100000971')$$, :'pn1'), 'empieza con 10');
-select t.err('El RUC debe ser el de su DNI', format($$select emitir_comprobante_de_pago(%L, 'factura', %L)$$, :'pn1', ruc_de_dni('10000098')), 'no corresponde');
+select t.err('Factura a una persona sin RUC: pide el RUC', format($$select emitir_comprobante_de_pago(%L, 'factura')$$, :'pn1'), 'exige RUC');
+select t.err('Una persona no factura con un RUC 20', format($$select emitir_comprobante_de_pago(%L, 'factura', '20000000001')$$, :'pn1'), 'no es del cliente');
+select t.err('El RUC debe ser el de su DNI', format($$select emitir_comprobante_de_pago(%L, 'factura', %L)$$, :'pn1', ruc_de_dni('10000098')), 'no es del cliente');
 set test.uid = :'AT';
 select t.err('El asesor no emite comprobantes', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'autorizado|permiso');
 set test.uid = :'CP';
@@ -1078,17 +1124,11 @@ set test.uid = :'CT';
 select emitir_comprobante_de_pago(:'pn2', 'factura', ruc_de_dni('10000097')) as cn1 \gset
 select t.ok('Factura con el RUC 10 que dio en caja', (select tipo = 'factura' and doc_tipo = 'RUC' and doc_numero = ruc_de_dni('10000097') from comprobantes where id = :'cn1'));
 select t.ok('...un solo comprobante para los dos medios de la operación', (select count(*) from comprobante_pagos where comprobante_id = :'cn1') = 2);
-select t.ok('...y el RUC no se guarda en su ficha', (select ruc is null from clientes where id = :'cn'));
+select t.ok('...y el RUC queda guardado en su ficha', (select ruc = ruc_de_dni('10000097') from clientes where id = :'cn'));
 select t.err('Un pago con comprobante no se emite dos veces', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'ya tiene comprobante');
 reset role;
 
--- =====================================================================
-set t.grupo = '30 Mora compuesta sobre lo que falta';
-select t.ok('Cuota de 100, 1 día: 1 % de 100 = 1.00', round(100 * (power(1.01, 1) - 1), 2) = 1.00);
-select t.ok('Cuota de 100, 2 días: 1 % de 100 + 1 % de 101 = 2.01', round(100 * (power(1.01, 2) - 1), 2) = 2.01);
-select t.ok('mora_acumulada usa la misma fórmula (313.45, 2 días)', mora_pendiente(:'yq1', :'yv'::date + 2) = round(300 * (power(1.01, 2) - 1), 2));
-select t.ok('La base de la mora es lo que falta de la cuota', (mora_de_cuota(:'zq1', :'zv'::date + 40) ->> 'base')::numeric < 313.45);
-
+-- ==============================================================
 -- ---------- Resultado ----------
 \o
 \pset format aligned

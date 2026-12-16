@@ -924,7 +924,15 @@ dialog.confirmar .acciones { margin-top: 1rem; }
   background: #fff4e0; border: 1px solid #f0c27a; color: #7a4b00; font-size: .92rem;
 }
 
-/* ---------- Boleta o factura después de pagar (40_comprobante_despues_del_pago.sql) ---------- */
+/* RUC para la factura: campo y botón Validar en una fila */
+.fila-ruc { display: flex; gap: .5rem; align-items: stretch; }
+.fila-ruc input { flex: 1; min-width: 0; max-width: 16rem; }
+
+/* Estado del comprobante en SUNAT (Nubefact) */
+.comprobante-sunat { max-width: 860px; margin: 0 auto 1rem; }
+.comprobante-sunat-cab { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+
+/* ---------- Boleta o factura después de pagar (44_comprobante_despues_del_pago.sql) ---------- */
 .elegir-comprobante { display: flex; flex-direction: column; gap: .45rem; align-items: flex-start; margin-top: .35rem; }
 .elegir-comprobante .segmentado { margin: 0; }
 .elegir-comprobante .elegir-ruc { margin: 0; width: 100%; max-width: 260px; }

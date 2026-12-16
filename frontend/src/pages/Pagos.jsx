@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { api } from '../lib/api';
+import { api, enviarASunat } from '../lib/api';
 import { soles, fecha, hoyLima, METODO, METODOS_CAJA, estadoTexto, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
@@ -392,8 +392,8 @@ export default function Pagos() {
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
   const conQr = partes.some((x) => EN_SU_RECUADRO.includes(x.metodo));
 
-  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario compuesto sobre lo que falta (41),
-  // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 41_mora_compuesta.sql)
+  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario compuesto sobre lo que falta (45),
+  // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 45_mora_compuesta.sql)
   const idPendiente = pendiente?.id;
   useEffect(() => {
     if (!idPendiente || !fechaPago) { setCobro({ mora: 0, dias: 0 }); return; }
@@ -440,7 +440,10 @@ export default function Pagos() {
     // su boleta o factura, para mostrar el botón de verla
     if (info.pagoId) {
       supabase.from('comprobante_pagos').select('comprobantes(id, tipo, serie, numero)').eq('pago_id', info.pagoId).maybeSingle()
-        .then(({ data }) => setQrPagado((q) => (q && q.pagoId === info.pagoId ? { ...q, comprobante: data?.comprobantes ?? null, buscado: true } : q)));
+        .then(({ data }) => {
+          if (data?.comprobantes?.id) enviarASunat(data.comprobantes.id).catch(() => {});   // a SUNAT (Nubefact)
+          setQrPagado((q) => (q && q.pagoId === info.pagoId ? { ...q, comprobante: data?.comprobantes ?? null, buscado: true } : q));
+        });
     }
     cargarPrestamo(prestamo.id); cargarRecientes();
   }

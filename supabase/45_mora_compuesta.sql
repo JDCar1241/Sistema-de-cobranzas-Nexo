@@ -1,6 +1,6 @@
 -- =====================================================================
--- 41 · MORA COMPUESTA SOBRE LO QUE FALTA PAGAR
--- Ejecutar DESPUÉS de 01..40. Se puede ejecutar más de una vez.
+-- 45 · MORA COMPUESTA SOBRE LO QUE FALTA PAGAR
+-- Ejecutar DESPUÉS de 01..44. Se puede ejecutar más de una vez.
 --
 -- La mora es el 1 % diario de lo que se debe pagar ese día: lo que falta de
 -- la cuota MÁS la mora ya acumulada (reemplaza a 30, que la calculaba

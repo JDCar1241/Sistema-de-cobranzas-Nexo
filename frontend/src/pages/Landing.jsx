@@ -185,7 +185,7 @@ export default function Landing() {
           <strong>Ejemplo:</strong> préstamo de {soles(EJEMPLO.monto)} a {textoPlazo(EJEMPLO.plazo)}, {EJEMPLO.plazo} cuotas
           de {soles(ej.cuota)} cada 30 días. Total a pagar {soles(ej.total)}. Tasa efectiva mensual {TASA_MENSUAL_PCT}%.
           TCEA {pct(TCEA_PCT)} (tasa de costo efectivo anual, año de 360 días). TEA {pct(TCEA_PCT)}. Sin comisiones ni gastos.
-          Si una cuota se paga tarde, se cobra una mora de {MORA_DIARIA_PCT} % diario sobre el monto de esa cuota (aunque hayas pagado una parte); si amortizas una parte de la cuota, la mora se detiene hasta el vencimiento de la cuota siguiente.
+          Si una cuota se paga tarde, se cobra una mora de {MORA_DIARIA_PCT} % diario sobre lo que falta pagar de esa cuota más la mora acumulada; si amortizas una parte de la cuota, la mora se detiene hasta el vencimiento de la cuota siguiente y luego corre solo sobre lo que quede.
         </p>
         <p>
           La información de esta página es referencial. El otorgamiento está sujeto a evaluación y a la firma del

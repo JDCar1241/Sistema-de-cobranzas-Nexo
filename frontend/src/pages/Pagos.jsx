@@ -7,6 +7,7 @@ import { useTiempoReal } from '../lib/useTiempoReal';
 import { useRol } from '../lib/useRol';
 import { useConfirmar } from '../components/Confirmar.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
+import ElegirComprobante from '../components/ElegirComprobante.jsx';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
 const cerrarLinksAnulados = (prestamoId) =>
@@ -18,7 +19,7 @@ const cerrarLinksAnulados = (prestamoId) =>
 const EN_SU_RECUADRO = ['yape', 'transferencia'];
 const PAGOS_POR_PAGINA = 10;
 
-// Comprobante (boleta o factura) de un pago (31_comprobantes.sql; desde 38 todo pago tiene uno)
+// Comprobante (boleta o factura) de un pago: desde 40 se emite cuando el cliente lo pide, después de pagar
 const comprobanteDe = (g) => {
   const cp = Array.isArray(g?.comprobante_pagos) ? g.comprobante_pagos[0] : g?.comprobante_pagos;
   return cp?.comprobantes ?? null;
@@ -143,7 +144,7 @@ async function achicarFoto(archivo) {
 // Cobro por transferencia: N.º de operación + foto del voucher. El backend la lee con IA y,
 // si todo coincide (N.º, monto, fecha y beneficiario Nexo), el pago se registra al instante
 // (33_transferencias_con_voucher.sql).
-function CobroTransferencia({ prestamo, importe, mora, total, comprobante, onPagado }) {
+function CobroTransferencia({ prestamo, importe, mora, total, onPagado }) {
   const [referencia, setReferencia] = useState('');
   const [foto, setFoto] = useState(null);   // data URL JPG
   const [preparando, setPreparando] = useState(false);
@@ -184,7 +185,7 @@ function CobroTransferencia({ prestamo, importe, mora, total, comprobante, onPag
         method: 'POST',
         body: {
           prestamo_id: prestamo.id, importe, referencia: referencia.trim(),
-          imagen: foto, media_type: 'image/jpeg', comprobante,
+          imagen: foto, media_type: 'image/jpeg',
         },
       });
       if (r.estado === 'pagado') {
@@ -265,8 +266,6 @@ export default function Pagos() {
   // Uno o varios medios en la misma operación: [{ metodo, importe, referencia }]
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
   // Empresas: factura (por defecto) o boleta; personas con DNI: siempre boleta (31_comprobantes.sql)
-  const [tipoComp, setTipoComp] = useState('factura');
-  const prestamoDelComp = useRef(null);   // el tipo de comprobante se reinicia solo al cambiar de préstamo
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -291,7 +290,7 @@ export default function Pagos() {
     for (const extra of [', comprobante_pagos(comprobantes(id, tipo, serie, numero))', '']) {
       const { data, count } = await supabase
         .from('pagos')
-        .select(`id, codigo, importe, fecha_pago, metodo, es_adelanto, mora, prestamos(codigo, clientes(nombre_mostrar)), cuotas(numero)${extra}`,
+        .select(`id, codigo, importe, fecha_pago, metodo, es_adelanto, mora, prestamos(codigo, clientes(nombre_mostrar, tipo, ruc)), cuotas(numero)${extra}`,
           { count: 'exact' })
         .order('created_at', { ascending: false })
         .range(desde, desde + PAGOS_POR_PAGINA - 1);
@@ -320,6 +319,7 @@ export default function Pagos() {
       cs = q; ultimo = ult?.fecha_pago;
       p.es_empresa = cli?.tipo === 'juridica';
       p.tiene_ruc = !!cli?.ruc;
+      p.ruc = cli?.ruc ?? '';
     } else {
       // Préstamo de otra sede: solo lo necesario para cobrarlo (32_cobro_en_otras_sedes.sql)
       const { data: r } = await supabase.rpc('prestamo_para_cobro', { p_prestamo_id: id });
@@ -333,11 +333,6 @@ export default function Pagos() {
     if (p) p.fecha_minima = [p.fecha_otorgamiento, ultimo].filter(Boolean).sort().pop();
     const pend = (cs || []).find((c) => Number(c.saldo) > 0);
     setPrestamo(p);
-    // factura solo con RUC: la empresa la recibe por defecto; la persona con RUC, si la pide
-    if (p && prestamoDelComp.current !== p.id) {
-      prestamoDelComp.current = p.id;
-      setTipoComp(p.es_empresa ? 'factura' : 'boleta');
-    }
     setCuotas(cs || []);
     // Si llega un cambio en tiempo real de otra caja, no se borra lo que se está escribiendo
     const clave = pend ? `${pend.id}:${pend.saldo}` : null;
@@ -397,8 +392,8 @@ export default function Pagos() {
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
   const conQr = partes.some((x) => EN_SU_RECUADRO.includes(x.metodo));
 
-  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario del monto de la cuota,
-  // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 30_mora_sobre_la_cuota.sql)
+  // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario compuesto sobre lo que falta (41),
+  // con pausa tras amortizar hasta el siguiente vencimiento; 24 y 41_mora_compuesta.sql)
   const idPendiente = pendiente?.id;
   useEffect(() => {
     if (!idPendiente || !fechaPago) { setCobro({ mora: 0, dias: 0 }); return; }
@@ -493,10 +488,9 @@ export default function Pagos() {
 
     setGuardando(true);
     const medios = partes.map((x, i) => ({ metodo: x.metodo, importe: montos[i], referencia: x.referencia.trim() || null }));
-    // pagar_cuota registra la operación y emite UN comprobante (31_comprobantes.sql)
+    // pagar_cuota registra la operación; el cliente pide boleta o factura después (40)
     let { data, error: eRpc } = await supabase.rpc('pagar_cuota', {
       p_cuota_id: pendiente.id, p_fecha: fechaPago, p_pagos: medios,
-      p_comprobante: prestamo.tiene_ruc ? tipoComp : null,
     });
     let compId = data?.comprobante ?? null;
     if (eRpc?.code === 'PGRST202') {   // aún no se ejecutó el 31: como antes, sin comprobante
@@ -521,7 +515,8 @@ export default function Pagos() {
         ? supabase.from('comprobantes').select('id, tipo, serie, numero').eq('id', compId).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
-    setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara });
+    setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: gs?.[gs.length - 1]?.saldo_prestamo, saldoCuota: quedara,
+      esEmpresa: prestamo.es_empresa, ruc: prestamo.ruc });
 
     await cargarPrestamo(prestamo.id);
     cargarRecientes();
@@ -556,7 +551,10 @@ export default function Pagos() {
             </p>
             {qrPagado.comprobante
               ? <EnlaceComprobante comprobante={qrPagado.comprobante} boton />
-              : qrPagado.buscado && <p className="suave chico">Pago {qrPagado.codigo}: su comprobante aún no está disponible.</p>}
+              : qrPagado.buscado && qrPagado.pagoId && (
+                <ElegirComprobante key={qrPagado.pagoId} pagoId={qrPagado.pagoId} esEmpresa={!!prestamo?.es_empresa}
+                  rucConocido={prestamo?.ruc} onEmitido={cargarRecientes} />
+              )}
           </div>
           <button type="button" className="btn-enlace chico" onClick={() => setQrPagado(null)}>Cerrar</button>
         </div>
@@ -572,7 +570,10 @@ export default function Pagos() {
           <div style={{ marginTop: '.5rem' }}>
             {hecho.comprobante
               ? <EnlaceComprobante comprobante={hecho.comprobante} boton />
-              : <span className="suave chico">Su comprobante aún no está disponible.</span>}
+              : hecho.pagos[0] && (
+                <ElegirComprobante key={hecho.pagos[0].id} pagoId={hecho.pagos[0].id} esEmpresa={!!hecho.esEmpresa}
+                  rucConocido={hecho.ruc} onEmitido={cargarRecientes} />
+              )}
           </div>
         </div>
       )}
@@ -664,10 +665,10 @@ export default function Pagos() {
               </div>
               {mora > 0 && (
                 <p className="ayuda">
-                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario del monto de la cuota (aunque tenga pagos parciales) y
+                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario sobre lo que falta de la cuota más la mora acumulada, y
                   se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
                   amortiza {abonoMinPct > 0 ? <>al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)})</> : 'una parte de la cuota'}, no corre
-                  mora hasta el vencimiento de la siguiente cuota; después vuelve a correr.
+                  mora hasta el vencimiento de la siguiente cuota; después vuelve a correr sobre lo que quede.
                 </p>
               )}
             </section>
@@ -709,7 +710,7 @@ export default function Pagos() {
                   )}
                   {x.metodo === 'transferencia' && (
                     <CobroTransferencia prestamo={prestamo} importe={montos[i]} mora={mora} total={totalCuota}
-                      comprobante={prestamo.tiene_ruc ? tipoComp : null} onPagado={alCobrar} />
+                      onPagado={alCobrar} />
                   )}
                   {i > 0 && (
                     <button type="button" className="btn-enlace" onClick={() => setPartes((ps) => ps.filter((_, k) => k !== i))}>
@@ -739,26 +740,12 @@ export default function Pagos() {
 
             <section className="bloque">
               <h2>Comprobante</h2>
-              {prestamo.tiene_ruc ? (
-                <>
-                  <div className="segmentado" role="group" aria-label="Tipo de comprobante">
-                    {['factura', 'boleta'].map((t) => (
-                      <button key={t} type="button" className={tipoComp === t ? 'activo' : ''} onClick={() => setTipoComp(t)}>
-                        {TIPO_COMPROBANTE[t]}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="ayuda">
-                    {prestamo.es_empresa
-                      ? 'La empresa recibe factura (le sirve para el crédito fiscal del IGV); si la pide, boleta.'
-                      : 'El cliente tiene RUC: si pide factura, se emite con su RUC 10; si no, boleta con su DNI.'}
-                  </p>
-                </>
-              ) : (
-                <p className="ayuda">Boleta de venta: la factura exige RUC. Si el cliente tiene negocio, registra su RUC en su ficha.</p>
-              )}
               <p className="ayuda">
-                El comprobante lleva todo el pago: la cuota (interés + capital, con IGV) y la mora (inafecta).
+                Después de cobrar, el cliente elige <strong>boleta</strong> o <strong>factura</strong>.
+                {prestamo.es_empresa
+                  ? ' La factura lleva el RUC de la empresa.'
+                  : ' Para factura, una persona da su RUC 10 en ese momento.'}
+                {' '}El comprobante lleva todo el pago: la cuota (interés + capital, con IGV) y la mora (inafecta).
               </p>
             </section>
 
@@ -801,7 +788,12 @@ export default function Pagos() {
                     {g.es_adelanto && <span className="badge badge-pendiente" style={{ marginLeft: 6 }}>Adelanto</span>}
                     {Number(g.mora) > 0 && <div className="suave chico">incluye {soles(g.mora)} de mora</div>}
                   </td>
-                  <td><EnlaceComprobante comprobante={comprobanteDe(g)} /></td>
+                  <td>
+                    {comprobanteDe(g) || !('comprobante_pagos' in g)
+                      ? <EnlaceComprobante comprobante={comprobanteDe(g)} />
+                      : <ElegirComprobante pagoId={g.id} compacto esEmpresa={g.prestamos?.clientes?.tipo === 'juridica'}
+                          rucConocido={g.prestamos?.clientes?.ruc ?? ''} onEmitido={cargarRecientes} />}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -923,3 +923,11 @@ dialog.confirmar .acciones { margin-top: 1rem; }
   margin: 0 0 1rem; padding: .6rem .9rem; border-radius: 10px;
   background: #fff4e0; border: 1px solid #f0c27a; color: #7a4b00; font-size: .92rem;
 }
+
+/* ---------- Boleta o factura después de pagar (40_comprobante_despues_del_pago.sql) ---------- */
+.elegir-comprobante { display: flex; flex-direction: column; gap: .45rem; align-items: flex-start; margin-top: .35rem; }
+.elegir-comprobante .segmentado { margin: 0; }
+.elegir-comprobante .elegir-ruc { margin: 0; width: 100%; max-width: 260px; }
+.elegir-comprobante .alerta, .elegir-comprobante .ayuda { margin: 0; }
+.elegir-acciones { display: flex; gap: .6rem; align-items: center; }
+.elegir-comprobante.compacto { white-space: normal; min-width: 200px; }

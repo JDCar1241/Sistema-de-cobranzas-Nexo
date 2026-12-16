@@ -109,7 +109,7 @@ end $$;
 
 do $$
 declare
-  c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid;
+  c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid; r record;
 begin
   if not exists (select 1 from perfiles where rol = 'administrador' and activo) then
     raise exception 'Se necesita al menos un administrador activo';
@@ -208,6 +208,19 @@ begin
   p := pg_temp.demo_prestamo(c, 1500, 6, 420);
   perform pg_temp.demo_contacto(p, 'llamada', 'Número fuera de servicio.', 300);
   perform pg_temp.demo_contacto(p, 'presencial', 'Ya no vive en la dirección registrada.', 120);
+
+  -- Comprobantes de los pagos de la demo: boleta (persona) o factura (empresa), como si el
+  -- cliente los hubiera pedido en caja (40). Sin el 40, ya los emitió el disparador de 31.
+  if to_regprocedure('emitir_comprobante(uuid[], text, text)') is not null then
+    for r in select array_agg(g.id order by g.codigo) as ids
+               from pagos g join prestamos p on p.id = g.prestamo_id join clientes c on c.id = p.cliente_id
+              where c.correo like '%@demo.nexo.test'
+                and not exists (select 1 from comprobante_pagos cp where cp.pago_id = g.id)
+              group by g.cuota_id, g.created_at
+              order by min(g.fecha_pago), min(g.created_at) loop
+      perform emitir_comprobante(r.ids, null, null);
+    end loop;
+  end if;
 
   raise notice 'Datos de demostración cargados: 13 clientes.';
 end $$;

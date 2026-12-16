@@ -41,7 +41,7 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 | Medios de pago | Efectivo, Yape con el QR de la empresa y transferencia en caja (Yape y transferencia con N.º de operación); a distancia, link de Mercado Pago. Tarjeta ya no se acepta. El QR y las cuentas están en `frontend/src/config/empresa.js` (de prueba) |
 | Teléfono del cliente | Obligatorio (7 a 15 dígitos), para cobranza y links de pago |
 | Contrato | Muestra las condiciones firmadas; un adelanto posterior no lo cambia |
-| Comprobantes | Cada pago tiene su boleta (cliente con DNI) o factura (empresa, o boleta si la pide), serie única B001 / F001. Lo cobrado de la cuota (interés + capital) va en una sola línea gravada que ya incluye el IGV (18 %); la mora es inafecta: el total es todo lo pagado. Cada pago se aplica a mora → interés → capital. Representación impresa simulada: no se envía a SUNAT |
+| Comprobantes | Después de pagar, el cliente pide boleta o factura (empresa: con su RUC; persona: con el RUC 10 que da en caja), serie única B001 / F001; si no elige al momento, se emite luego desde el historial. Lo cobrado de la cuota (interés + capital) va en una sola línea gravada que ya incluye el IGV (18 %); la mora es inafecta: el total es todo lo pagado. Cada pago se aplica a mora → interés → capital. Representación impresa simulada: no se envía a SUNAT |
 
 Los pagos no se pueden editar ni borrar, para que el historial de caja sea confiable.
 
@@ -143,6 +143,8 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `37_factura_persona_con_ruc.sql` | La factura exige RUC. Una persona natural con negocio puede registrar su RUC 10 (10 + DNI + dígito verificador, `ruc_de_dni()`): recibe boleta con su DNI o, si la pide, factura con su RUC. Sin RUC, siempre boleta |
 | `38_comprobante_pago_completo.sql` | El importe total de la boleta o factura es todo lo pagado: interés gravado con IGV + mora y amortización de capital como operaciones inafectas. Todo pago lleva comprobante. Completa los comprobantes ya emitidos con su capital |
 | `39_igv_toda_la_cuota.sql` | El IGV (18 %) se calcula sobre todo lo cobrado de la cuota (interés + capital), en una sola línea gravada; la mora sigue inafecta. Recalcula los comprobantes ya emitidos (el total no cambia) |
+| `40_comprobante_despues_del_pago.sql` | El pago ya no emite el comprobante solo: después de cobrar, el cliente pide boleta o factura. Empresa → factura con su RUC; persona natural → para factura da su RUC 10 en caja (solo para esa factura, debe ser el de su DNI). Si no elige en ese momento, se emite después desde el historial |
+| `41_mora_compuesta.sql` | La mora es el 1 % diario sobre lo que falta pagar de la cuota más la mora acumulada (compuesta: 100 → 1.00, luego 1.01…). Tras un abono se pausa hasta el siguiente vencimiento y después corre sobre lo que quedó (reemplaza a la regla de la 30) |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

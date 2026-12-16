@@ -222,12 +222,16 @@ export default function Contrato() {
         <h2>Sexta: mora por atraso</h2>
         <p>
           Si una cuota no se paga en su fecha de vencimiento, desde el día siguiente se genera una mora de{' '}
-          <strong>{pct(moraPct)} diario</strong> sobre el monto total de esa cuota, aunque tenga pagos parciales, hasta que
-          se pague por completo{cuotaFija > 0 && <> (por ejemplo, en una cuota de {soles(cuotaFija)}, {soles(Math.round(cuotaFija * moraPct) / 100)} por
-          cada día de atraso)</>}. La mora se paga junto con la cuota: todo pago se aplica primero a la mora y el resto a la
+          <strong>{pct(moraPct)} diario</strong> sobre lo que falta pagar de esa cuota más la mora ya acumulada, hasta que
+          se pague por completo{cuotaFija > 0 && (() => {
+            const d1 = Math.round(cuotaFija * moraPct) / 100;
+            const d2 = Math.round((cuotaFija + d1) * moraPct) / 100;
+            return <> (por ejemplo, en una cuota de {soles(cuotaFija)}: {soles(d1)} el primer día de atraso y {soles(d2)} el
+              segundo, calculado sobre {soles(cuotaFija + d1)})</>;
+          })()}. La mora se paga junto con la cuota: todo pago se aplica primero a la mora y el resto a la
           cuota, y la cuota no se da por cancelada mientras tenga mora pendiente. Si EL MUTUATARIO amortiza una parte de
           una cuota vencida, la mora se detiene hasta la fecha de vencimiento de la cuota siguiente del cronograma; desde
-          el día posterior vuelve a aplicarse sobre el monto total de la cuota.
+          el día posterior vuelve a aplicarse sobre lo que quede por pagar de la cuota.
         </p>
 
         <h2>Séptima: cobranza judicial</h2>

@@ -8,6 +8,7 @@ import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
 import LinkDePago from '../components/LinkDePago.jsx';
+import ElegirComprobante from '../components/ElegirComprobante.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
 const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
@@ -38,6 +39,7 @@ export default function PrestamoDetalle() {
   const [verificando, setVerificando] = useState(null);
   const [avisoEnlace, setAvisoEnlace] = useState(null);
   const [version, setVersion] = useState(0);          // se sube para volver a leer todo
+  const [cli, setCli] = useState(null);                // tipo y RUC del cliente: para emitir su comprobante (40)
   const recargar = () => setVersion((v) => v + 1);
 
   const verPagos = VEN_PAGOS.includes(rol);
@@ -54,6 +56,7 @@ export default function PrestamoDetalle() {
       const { data, error: e } = await supabase.from('v_prestamos').select('*').eq('id', id).single();
       if (e) { setError('No se encontró el préstamo.'); setCargando(false); return; }
       setP(data);
+      supabase.from('clientes').select('tipo, ruc').eq('id', data.cliente_id).maybeSingle().then(({ data: c }) => setCli(c));
       // v_cuotas trae los días de atraso y la mora (20_mora_y_extrajudicial.sql); si aún no existe, las cuotas solas
       let { data: cs, error: eq } = await supabase.from('v_cuotas').select('*').eq('prestamo_id', id).order('numero');
       if (eq) ({ data: cs } = await supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'));
@@ -175,7 +178,7 @@ export default function PrestamoDetalle() {
         <div className="resumen-item"><span className="suave chico">Saldo pendiente</span><strong>{soles(p.saldo_pendiente)}</strong></div>
         {mora > 0 && (
           <div className="resumen-item">
-            <span className="suave chico">Mora a hoy (1 % diario de la cuota)</span>
+            <span className="suave chico">Mora a hoy (1 % diario compuesto)</span>
             <strong className="txt-error">{soles(mora)}</strong>
           </div>
         )}
@@ -349,7 +352,10 @@ export default function PrestamoDetalle() {
                         const c = cp?.comprobantes;
                         return c
                           ? <Link className="enlace-cliente" to={`/comprobantes/${c.id}`}>{TIPO_COMPROBANTE[c.tipo]} {numComprobante(c)}</Link>
-                          : <span className="suave chico" title="Este pago aún no tiene comprobante">Sin comprobante</span>;
+                          : ['administrador', 'cobranzas'].includes(rol)
+                            ? <ElegirComprobante pagoId={g.id} compacto esEmpresa={cli?.tipo === 'juridica'}
+                                rucConocido={cli?.ruc ?? ''} onEmitido={() => setVersion((v) => v + 1)} />
+                            : <span className="suave chico">Sin comprobante</span>;
                       })()}
                     </td>
                   </tr>

@@ -1,43 +1,52 @@
 -- =====================================================================
--- 51 · EFECTIVO: EL REDONDEO SIEMPRE A FAVOR DEL CLIENTE
+-- 51 · EFECTIVO: EL REDONDEO SIEMPRE HACIA ABAJO (A FAVOR DEL CLIENTE)
 -- Ejecutar DESPUÉS de 01..50. Se puede ejecutar más de una vez.
 --
--- Código de Protección y Defensa del Consumidor: el redondeo en efectivo
--- se hace a favor del consumidor. Ej.: cuota de S/ 2.16 → se cobra S/ 2.10,
--- no S/ 2.20, y los S/ 0.06 los asume la empresa.
--- (Reemplaza a 47 y 48: ya no pasan a la cuota siguiente ni se puede pagar
---  hasta los 10 céntimos de arriba.)
+-- Código de Protección y Defensa del Consumidor: en efectivo no se cobra
+-- de más. Ej.: cuota de S/ 2.16 → se cobra S/ 2.10, no S/ 2.20.
+-- Los S/ 0.06 que faltan pasan a la cuota siguiente (como en 47); si es la
+-- última cuota, no hay a dónde pasarlos y los asume la empresa.
+-- (Reemplaza a 48: ya no se puede pagar hasta los 10 céntimos de arriba.)
 --
---  1. trasladar_redondeo_efectivo(): si a la cuota le faltan menos de
---     S/ 0.10 tras un cobro en efectivo, queda pagada y la empresa asume esos
---     céntimos (redondeos_efectivo.tipo = 'asumido'), sea o no la última.
+--  1. trasladar_redondeo_efectivo(): igual que en 47 (traslado o asumido).
 --  2. registrar_pago_dividido(): en efectivo, un solo decimal y nunca más de
 --     lo que se debe.
--- Los redondeos ya registrados (traslado / descuento) no cambian.
+-- Los redondeos ya registrados no cambian.
 -- =====================================================================
 
--- ---------- 1. Los céntimos que faltan los asume la empresa ----------
+-- ---------- 1. Los céntimos que faltan pasan a la cuota siguiente ----------
 create or replace function trasladar_redondeo_efectivo(p_cuota_id uuid, p_pago_id uuid) returns numeric
 language plpgsql security definer set search_path = public as $$
 declare
-  v_c cuotas%rowtype; v_r numeric; v_cap numeric;
+  v_c cuotas%rowtype; v_sig cuotas%rowtype; v_r numeric; v_cap numeric;
 begin
   select * into v_c from cuotas where id = p_cuota_id for update;
   v_r := v_c.saldo;
   if v_r is null or v_r <= 0 or v_r >= 0.10 then return 0; end if;
 
-  -- la cuota baja a lo cobrado (primero capital) y el préstamo deja de deber esos céntimos
+  -- la cuota baja a lo cobrado (primero capital)
   v_cap := least(coalesce(v_c.capital, 0), v_r);
   update cuotas
      set monto = monto - v_r, capital = capital - v_cap, interes = interes - (v_r - v_cap)
    where id = v_c.id;
-  update prestamos
-     set saldo_pendiente = saldo_pendiente - v_r,
-         estado = case when saldo_pendiente - v_r <= 0 then 'cancelado'::estado_prestamo else estado end
-   where id = v_c.prestamo_id;
+
+  select * into v_sig from cuotas
+   where prestamo_id = v_c.prestamo_id and numero > v_c.numero
+   order by numero limit 1 for update;
+
+  if found then
+    -- pasan a la cuota siguiente: lo que debe el préstamo no cambia
+    update cuotas set monto = monto + v_r, capital = capital + v_r where id = v_sig.id;
+  else
+    -- última cuota: la empresa asume los céntimos
+    update prestamos
+       set saldo_pendiente = saldo_pendiente - v_r,
+           estado = case when saldo_pendiente - v_r <= 0 then 'cancelado'::estado_prestamo else estado end
+     where id = v_c.prestamo_id;
+  end if;
 
   insert into redondeos_efectivo (prestamo_id, cuota_origen, cuota_destino, monto, pago_id, tipo)
-  values (v_c.prestamo_id, v_c.id, null, v_r, p_pago_id, 'asumido');
+  values (v_c.prestamo_id, v_c.id, v_sig.id, v_r, p_pago_id, case when v_sig.id is null then 'asumido' else 'traslado' end);
   return v_r;
 end $$;
 
@@ -76,7 +85,7 @@ begin
     if found then
       v_debe := v_c.saldo + mora_pendiente(v_c.id, p_fecha);
       if v_suma > v_debe then
-        raise exception 'Se cobra como máximo S/ % en efectivo: el redondeo es a favor del cliente (la empresa asume los céntimos)',
+        raise exception 'Se cobra como máximo S/ % en efectivo: no se cobra de más (los céntimos que faltan pasan a la cuota siguiente)',
           to_char(trunc(v_debe, 1), 'FM999999990.00');
       end if;
     end if;
@@ -89,7 +98,7 @@ begin
                                      (r->>'metodo')::metodo_pago, r->>'referencia');
   end loop;
 
-  -- faltan menos de S/ 0.10: la cuota queda pagada y la empresa los asume
+  -- faltan menos de S/ 0.10: pasan a la cuota siguiente (o, en la última, los asume la empresa)
   if v_efectivo then
     perform trasladar_redondeo_efectivo(p_cuota_id, v_ids[cardinality(v_ids)]);
   end if;
@@ -104,5 +113,5 @@ notify pgrst, 'reload schema';
 -- =====================================================================
 -- VERIFICACIÓN:
 --   select tipo, count(*) from redondeos_efectivo group by 1;
---   -- cuota de S/ 2.16: se cobra 2.10 en efectivo → 0.06 'asumido'; 2.20 da error
+--   -- cuota de S/ 2.16: se cobra 2.10 en efectivo → 0.06 'traslado' a la siguiente; 2.20 da error
 -- =====================================================================

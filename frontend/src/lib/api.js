@@ -107,6 +107,23 @@ export function leerDni(resp) {
   return { nombres, apellidos };
 }
 export const consultarRuc = (ruc) => api(`/documentos/ruc/${ruc}`);
+// ¿La persona tiene ese RUC 10 en SUNAT? Devuelve { nombre, estado, condicion, activo }.
+// Lanza un error con el motivo si SUNAT no lo tiene o no se pudo consultar.
+export async function verificarRuc10(ruc) {
+  let d;
+  try {
+    d = await consultarRuc(ruc);
+  } catch (e) {
+    throw new Error(/no se encontraron/i.test(e.message)
+      ? `SUNAT no tiene registrado el RUC ${ruc}: la persona no tiene RUC y solo puede pedir boleta`
+      : e.message);
+  }
+  const nombre = d?.razonSocial || '';
+  if (!nombre) throw new Error(`SUNAT no tiene registrado el RUC ${ruc}: la persona no tiene RUC y solo puede pedir boleta`);
+  const estado = String(d.estado || '').toUpperCase();
+  const condicion = String(d.condicion || '').toUpperCase();
+  return { nombre, estado, condicion, activo: estado === 'ACTIVO' };
+}
 // Envía una boleta o factura a SUNAT por medio de Nubefact (41_comprobantes_sunat.sql).
 // Devuelve { estado, mensaje }; 'apagado' si el backend no tiene Nubefact configurado.
 export const enviarASunat = (comprobanteId) => api(`/comprobantes/${comprobanteId}/sunat`, { method: 'POST' });

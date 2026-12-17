@@ -9,11 +9,12 @@ export const porDni = asyncH(async (req, res) => {
 
 export const porRuc = asyncH(async (req, res) => {
   const { ruc } = req.params;
-  if (!/^20\d{9}$/.test(ruc)) throw new HttpError(400, 'El RUC debe tener 11 dígitos y empezar con 20');
-  // Los representantes legales se piden a la vez; si esa consulta falla, el RUC igual responde
+  if (!/^(10|20)\d{9}$/.test(ruc)) throw new HttpError(400, 'El RUC debe tener 11 dígitos y empezar con 10 o 20');
+  // RUC 10 (persona natural): solo si existe y su estado. RUC 20: también los representantes
+  // legales, a la vez; si esa consulta falla, el RUC igual responde
   const [empresa, representantes] = await Promise.all([
     consultarRuc(ruc),
-    consultarRepresentantes(ruc).catch(() => null),
+    ruc.startsWith('20') ? consultarRepresentantes(ruc).catch(() => null) : null,
   ]);
   res.json({ ...empresa, representantes });
 });

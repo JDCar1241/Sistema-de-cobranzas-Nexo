@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { consultarDni, consultarRuc, leerDni } from '../lib/api';
+import { consultarDni, consultarRuc, leerDni, verificarRuc10 } from '../lib/api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
@@ -100,12 +100,38 @@ export default function ClienteNuevo() {
   const [dniManual, setDniManual] = useState('');   // DNI que RENIEC no pudo dar: se escribe a mano
   const nombreDeReniec = f.dni.length === 8 && dniReniec === f.dni;
   const nombreAMano = f.dni.length === 8 && dniManual === f.dni;
+  // RUC 10: se marca solo si SUNAT confirma que la persona lo tiene y está activo
+  const [rucSunat, setRucSunat] = useState({ estado: '', datos: null, msg: '' });   // '' | buscando | ok | error
+
+  async function marcarRuc(marcado) {
+    if (!marcado) {
+      setF((p) => ({ ...p, tiene_ruc: false }));
+      return setRucSunat({ estado: '', datos: null, msg: '' });
+    }
+    const ruc = rucDeDni(f.dni);
+    if (!ruc) return setRucSunat({ estado: 'error', datos: null, msg: 'Primero escribe el DNI.' });
+    setF((p) => ({ ...p, tiene_ruc: true }));
+    setRucSunat({ estado: 'buscando', datos: null, msg: '' });
+    try {
+      const d = await verificarRuc10(ruc);
+      if (!d.activo) {
+        setF((p) => ({ ...p, tiene_ruc: false }));
+        return setRucSunat({ estado: 'error', datos: d,
+          msg: `El RUC ${ruc} está ${d.estado || 'sin estado'} en SUNAT: no puede recibir facturas. Solo boleta.` });
+      }
+      setRucSunat({ estado: 'ok', datos: d, msg: '' });
+    } catch (e) {
+      setF((p) => ({ ...p, tiene_ruc: false }));
+      setRucSunat({ estado: 'error', datos: null, msg: `${e.message}.`.replace(/\.\.$/, '.') });
+    }
+  }
 
   // Otro DNI: se borra el nombre anterior y, con 8 dígitos, se busca solo en RENIEC
   function cambiarDni(e) {
     const dni = soloDigitos(e.target.value, 8);
     if (dni === f.dni) return;
-    setF((p) => ({ ...p, dni, nombres: '', apellidos: '' }));
+    setF((p) => ({ ...p, dni, nombres: '', apellidos: '', tiene_ruc: false }));
+    setRucSunat({ estado: '', datos: null, msg: '' });
     setAviso((a) => ({ ...a, dni: '' }));
     if (dni.length === 8) buscar('dni', dni);
   }
@@ -209,6 +235,7 @@ export default function ClienteNuevo() {
       if (!f.nombres.trim() || !f.apellidos.trim()) return 'Faltan los nombres o apellidos.';
       if (nombreAMano && f.apellidos.trim().split(/\s+/).length < 2)
         return 'Escribe los dos apellidos (paterno y materno), tal como en el DNI.';
+      if (f.tiene_ruc && rucSunat.estado !== 'ok') return 'Espera a que SUNAT confirme el RUC, o desmarca "Tiene RUC".';
     }
     if (!telefonoValido(f.telefono)) return 'El teléfono es obligatorio y debe tener 9 dígitos.';
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
@@ -365,15 +392,23 @@ export default function ClienteNuevo() {
               </p>
             )}
             <label className="check">
-              <input type="checkbox" checked={f.tiene_ruc}
-                onChange={(e) => setF((p) => ({ ...p, tiene_ruc: e.target.checked }))} />
+              <input type="checkbox" checked={f.tiene_ruc} disabled={rucSunat.estado === 'buscando'}
+                onChange={(e) => marcarRuc(e.target.checked)} />
               {' '}Tiene RUC (persona con negocio): podrá pedir factura
             </label>
-            {f.tiene_ruc && (
-              <p className="ayuda">
-                {rucDeDni(f.dni) ? <>RUC: <strong>{rucDeDni(f.dni)}</strong> (10 + DNI + dígito verificador).</> : 'Escribe el DNI para ver su RUC.'}
+            {rucSunat.estado === 'buscando' && (
+              <p className="ayuda">Consultando en SUNAT el RUC {rucDeDni(f.dni)}…</p>
+            )}
+            {rucSunat.estado === 'ok' && f.tiene_ruc && (
+              <p className="ayuda txt-ok">
+                RUC <strong>{rucDeDni(f.dni)}</strong> verificado en SUNAT: {rucSunat.datos.nombre} · {rucSunat.datos.estado}
+                {rucSunat.datos.condicion && ` · ${rucSunat.datos.condicion}`}
               </p>
             )}
+            {rucSunat.estado === 'ok' && f.tiene_ruc && rucSunat.datos.condicion && rucSunat.datos.condicion !== 'HABIDO' && (
+              <p className="ayuda ayuda-aviso">Ojo: SUNAT lo tiene como {rucSunat.datos.condicion}.</p>
+            )}
+            {rucSunat.estado === 'error' && <p className="ayuda ayuda-aviso">{rucSunat.msg}</p>}
           </section>
         ) : (
           <>

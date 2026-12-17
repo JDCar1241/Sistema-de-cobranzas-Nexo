@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, pct, tceaDeMensual, estadoTexto } from '../lib/fmt';
 import { useConfirmar } from '../components/Confirmar.jsx';
@@ -9,7 +9,10 @@ const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
 export default function PrestamoNuevo() {
   const location = useLocation();
+  const navigate = useNavigate();
   const clienteInicial = location.state?.clienteId;
+  // Paso 1 del contrato: se imprimió (o descargó) con estas condiciones; si cambian, hay que volver a imprimir
+  const [impreso, setImpreso] = useState('');
 
   const [config, setConfig] = useState({ tasa: 30, tope: 10000 });
   const [q, setQ] = useState('');
@@ -32,7 +35,6 @@ export default function PrestamoNuevo() {
   const [guardando, setGuardando] = useState(false);
   const [confirmar, dialogo] = useConfirmar();
   const sedes = useSedes();
-  const [creado, setCreado] = useState(null);
   const [solicitado, setSolicitado] = useState(null);
   // true si la base rechazó el préstamo por el límite diario (p. ej. otro préstamo se registró antes)
   const [forzarSolicitud, setForzarSolicitud] = useState(false);
@@ -126,6 +128,17 @@ export default function PrestamoNuevo() {
     montoNum > 0 && redondear(montoNum) === montoNum
     && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
   const datosValidos = !!cliente && condicionesValidas && atrasos.length === 0;
+  // El contrato impreso vale para estas condiciones exactas
+  const claveContrato = datosValidos ? `${cliente.id}|${montoNum}|${plazoNum}|${fechaIni}` : '';
+  const urlContrato = (pdf) => `/prestamos/contrato-previo?${new URLSearchParams({
+    cliente: cliente.id, monto: String(montoNum), plazo: String(plazoNum), fecha: fechaIni, ...(pdf ? { pdf: '1' } : {}),
+  })}`;
+  function abrirContrato(pdf) {
+    if (!datosValidos) return;
+    window.open(urlContrato(pdf), '_blank', 'noopener');
+    setImpreso(claveContrato);
+    setError('');
+  }
   const excede = cliente && montoNum > disponible;
 
   // Límite diario y tope del cliente: si el asesor los supera, el préstamo se
@@ -182,6 +195,7 @@ export default function PrestamoNuevo() {
       ['Cuotas', String(plazoNum)],
       ...(plan ? [['Cuota', soles(plan.cuotas[0]?.monto)], ['Total a pagar', soles(plan.total)]] : []),
     ];
+    if (!excedeDia && impreso !== claveContrato) return setError('Primero imprime el contrato y que el cliente lo firme (paso 1).');
     const seguro = await confirmar(excedeDia
       ? {
           titulo: '¿Enviar la solicitud al gerente?',
@@ -190,10 +204,13 @@ export default function PrestamoNuevo() {
           accion: 'Enviar solicitud',
         }
       : {
-          titulo: '¿Registrar este préstamo?',
-          mensaje: 'Un préstamo registrado no se puede borrar. Antes de registrarlo, imprime el contrato y que el cliente lo firme.',
+          titulo: '¿El cliente firmó el contrato?',
+          mensaje: <>Se registrará el préstamo de <strong>{cliente.nombre_mostrar}</strong> como <strong>Vigente</strong> y
+            se entregarán <strong>{soles(montoNum)}</strong> al cliente.</>,
           detalle,
-          accion: `Registrar ${soles(montoNum)}`,
+          nota: 'Después ya no se puede deshacer.',
+          accion: `Sí, registrar y entregar ${soles(montoNum)}`,
+          cancelar: 'No, volver',
         });
     if (!seguro) return;
 
@@ -230,20 +247,13 @@ export default function PrestamoNuevo() {
         eRpc.code === '42501' ? 'Tu rol no tiene permiso para registrar préstamos.' : eRpc.message
       );
     }
-    const { data: p } = await supabase
-      .from('prestamos')
-      .select('codigo, monto_capital, monto_interes, total_a_pagar, plazo_meses, fecha_otorgamiento, tasa_interes_pct')
-      .eq('id', data).single();
-    const { data: primera } = await supabase
-      .from('cuotas').select('monto, fecha_vencimiento')
-      .eq('prestamo_id', data).order('numero').limit(1).single();
-    await cargarCupoDia(); // refresca el cupo del día tras el desembolso
-    setCreado({ id: data, ...p, primera, cliente });
+    // Listo: se abre el préstamo con su cronograma, contrato y pagos
+    navigate(`/prestamos/${data}`, { state: { registrado: montoNum } });
   }
 
   function otro() {
     setCliente(null); setActivo(0); setMonto(''); setPlazo(''); setMotivo('');
-    setFechaIni(hoyLima()); setError(''); setCreado(null); setSolicitado(null); setForzarSolicitud(false);
+    setFechaIni(hoyLima()); setError(''); setImpreso(''); setSolicitado(null); setForzarSolicitud(false);
   }
 
   if (solicitado) {
@@ -259,47 +269,6 @@ export default function PrestamoNuevo() {
           </p>
           <div className="exito-acciones">
             <Link className="btn btn-auto" to="/solicitudes">Ver mis solicitudes</Link>
-            <button className="btn btn-sec btn-auto" onClick={otro}>Registrar otro préstamo</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (creado) {
-    return (
-      <div className="pagina">
-        <div className="exito">
-          <div className="exito-icono" aria-hidden="true">✓</div>
-          <h1>Préstamo registrado</h1>
-          <p className="suave">El cronograma de cuotas ya fue generado.</p>
-
-          <div className="exito-codigo">{creado.codigo}</div>
-          <div className="exito-cliente">
-            <strong>{creado.cliente.nombre_mostrar}</strong>
-            <span className="suave chico">
-              {creado.cliente.tipo === 'juridica' ? `RUC ${creado.cliente.ruc}` : `DNI ${creado.cliente.dni}`}
-            </span>
-          </div>
-
-          <dl className="exito-datos">
-            <div><dt>Capital</dt><dd>{soles(creado.monto_capital)}</dd></div>
-            <div><dt>Interés total</dt><dd>{soles(creado.monto_interes)}</dd></div>
-            <div className="destacado"><dt>Total a pagar</dt><dd>{soles(creado.total_a_pagar)}</dd></div>
-            <div><dt>Cuotas</dt><dd>{creado.plazo_meses} (cada 30 días)</dd></div>
-            <div><dt>Otorgado</dt><dd>{fecha(creado.fecha_otorgamiento)}</dd></div>
-            {creado.primera && (
-              <div><dt>Primera cuota</dt>
-                <dd>{soles(creado.primera.monto)} · {fecha(creado.primera.fecha_vencimiento)}</dd></div>
-            )}
-            {hayCupoDia && (
-              <div><dt>Tu cupo restante hoy</dt><dd>{soles(cupoDia.disponible)}</dd></div>
-            )}
-          </dl>
-
-          <div className="exito-acciones">
-            <Link className="btn btn-auto" to={`/prestamos/${creado.id}/contrato`}>Imprimir contrato</Link>
-            <Link className="btn btn-sec btn-auto" to={`/prestamos/${creado.id}`}>Ver cronograma</Link>
             <button className="btn btn-sec btn-auto" onClick={otro}>Registrar otro préstamo</button>
           </div>
         </div>
@@ -492,28 +461,62 @@ export default function PrestamoNuevo() {
 
         {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
-        {/* fija abajo: el botón siempre está a la vista, aunque el cronograma sea largo */}
-        <div className="acciones acciones-fijas">
-          {datosValidos && plan && (
-            <span className="acciones-resumen chico">
-              {cliente.nombre_mostrar} · {soles(montoNum)} en {plazoNum} cuota{plazoNum === 1 ? '' : 's'} de {soles(plan.cuotas[0]?.monto)}
-            </span>
-          )}
-          <button className="btn btn-auto" disabled={guardando || !datosValidos}>
-            {guardando ? 'Enviando…' : excedeDia ? 'Enviar solicitud al gerente' : 'Registrar préstamo'}
-          </button>
-          {/* Vista previa del contrato en otra pestaña: el formulario queda tal cual */}
-          <a className={`btn btn-sec btn-auto${datosValidos ? '' : ' deshabilitado'}`}
-            href={datosValidos ? `/prestamos/contrato-previo?${new URLSearchParams({
-              cliente: cliente.id, monto: String(montoNum), plazo: String(plazoNum), fecha: fechaIni,
-            })}` : undefined}
-            target="_blank" rel="noreferrer" aria-disabled={!datosValidos}
-            title={datosValidos ? 'Abre el contrato con estas condiciones para imprimirlo' : 'Elige el cliente y completa las condiciones'}
-            onClick={(e) => { if (!datosValidos) e.preventDefault(); }}>
-            Imprimir contrato
-          </a>
-          <Link className="btn btn-sec btn-auto" to="/prestamos">Cancelar</Link>
-        </div>
+        {/* fija abajo: siempre a la vista, aunque el cronograma sea largo */}
+        {excedeDia ? (
+          <div className="acciones acciones-fijas">
+            <button className="btn btn-auto" disabled={guardando || !datosValidos}>
+              {guardando ? 'Enviando…' : 'Enviar solicitud al gerente'}
+            </button>
+            <Link className="btn btn-sec btn-auto" to="/prestamos">Cancelar</Link>
+          </div>
+        ) : (
+          <div className="acciones-fijas pasos-contrato">
+            <h2>Contrato</h2>
+            <div className="paso-contrato">
+              <span className="paso-num" aria-hidden="true">1</span>
+              <div>
+                <strong>Imprimir y firmar</strong>
+                <p className="suave chico">
+                  {datosValidos
+                    ? <>Contrato de {cliente.nombre_mostrar} ({cliente.tipo === 'juridica' ? `RUC ${cliente.ruc}` : `DNI ${cliente.dni}`}) con el cronograma.</>
+                    : 'Elige el cliente y completa monto y cuotas.'}
+                </p>
+                <div className="acciones">
+                  <button type="button" className="btn btn-auto" disabled={!datosValidos} onClick={() => abrirContrato(false)}>
+                    Imprimir contrato
+                  </button>
+                  <button type="button" className="btn btn-sec btn-auto" disabled={!datosValidos} onClick={() => abrirContrato(true)}
+                    title="Se abre el contrato: en la ventana de impresión elige «Guardar como PDF»">
+                    Descargar PDF
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div className="paso-contrato">
+              <span className="paso-num" aria-hidden="true">2</span>
+              <div>
+                <strong>Confirmar</strong>
+                <p className="suave chico">
+                  {datosValidos && plan
+                    ? <>Al confirmar se registra el préstamo y se entregan {soles(montoNum)} al cliente ({plazoNum} cuota{plazoNum === 1 ? '' : 's'} de {soles(plan.cuotas[0]?.monto)}).</>
+                    : 'Cuando el cliente haya firmado el contrato.'}
+                </p>
+                <div className="acciones">
+                  <button className="btn btn-auto" disabled={guardando || !datosValidos || impreso !== claveContrato}
+                    title={impreso !== claveContrato ? 'Primero imprime el contrato (paso 1)' : undefined}>
+                    {guardando ? 'Registrando…' : 'Contrato firmado'}
+                  </button>
+                  <button type="button" className="btn btn-sec btn-peligro-sec btn-auto" onClick={() => navigate('/prestamos')}>
+                    Cancelar préstamo
+                  </button>
+                </div>
+                {datosValidos && impreso && impreso !== claveContrato && (
+                  <p className="ayuda ayuda-aviso">Cambiaron las condiciones: vuelve a imprimir el contrato.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </form>
     </div>
   );

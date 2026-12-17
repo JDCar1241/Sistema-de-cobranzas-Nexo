@@ -16,7 +16,7 @@ export function useConfirmar() {
   return [confirmar, dialogo];
 }
 
-function Dialogo({ titulo, mensaje, detalle, accion = 'Confirmar', peligro = false, onCerrar }) {
+function Dialogo({ titulo, mensaje, nota, detalle, accion = 'Confirmar', cancelar = 'Cancelar', peligro = false, onCerrar }) {
   const ref = useRef(null);
   const refNo = useRef(null);
   const refSi = useRef(null);
@@ -38,11 +38,12 @@ function Dialogo({ titulo, mensaje, detalle, accion = 'Confirmar', peligro = fal
           {detalle.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
       )}
+      {nota && <p className="suave chico">{nota}</p>}
       <div className="acciones">
         <button ref={refSi} type="button" className={`btn btn-auto${peligro ? ' btn-peligro' : ''}`}
           onClick={() => onCerrar(true)}>{accion}</button>
         <button ref={refNo} type="button" className="btn btn-sec btn-auto" onClick={() => onCerrar(false)}>
-          Cancelar
+          {cancelar}
         </button>
       </div>
     </dialog>

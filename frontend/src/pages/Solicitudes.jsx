@@ -60,7 +60,7 @@ export default function Solicitudes() {
             {tab === 'fondos'
               ? (resuelve
                   ? 'Efectivo en la caja de cada sede y pedidos de reposición de los asesores.'
-                  : 'Efectivo en la caja de tu sede: pide reposición al gerente y registra cuando llegue.')
+                  : 'Abre y cierra la caja de tu sede, pide reposición al gerente y registra cuando llegue.')
               : (resuelve
                   ? 'Préstamos que superan el límite diario del asesor. Al aprobar, el préstamo se registra con fecha de hoy.'
                   : 'Tus préstamos enviados al gerente por superar el límite diario.')}
@@ -70,7 +70,7 @@ export default function Solicitudes() {
       </div>
 
       <div className="pestanas-pagina" role="tablist" aria-label="Tipo de solicitud">
-        {[['prestamos', 'Préstamos'], ['fondos', 'Reposición de fondos']].map(([v, t]) => (
+        {[['prestamos', 'Préstamos'], ['fondos', 'Caja y reposición']].map(([v, t]) => (
           <button key={v} type="button" role="tab" aria-selected={tab === v} className={tab === v ? 'activo' : ''}
             onClick={() => setParams(v === 'fondos' ? { tab: 'fondos' } : {}, { replace: true })}>{t}</button>
         ))}

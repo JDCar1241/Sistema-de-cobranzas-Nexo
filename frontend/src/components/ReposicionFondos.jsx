@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
-import { soles, fechaHora } from '../lib/fmt';
+import { soles, fecha, fechaHora, hoyLima } from '../lib/fmt';
 import { useConfirmar } from './Confirmar.jsx';
 
 // Caja de efectivo por sede y reposición de fondos (54_caja_y_reposicion.sql).
-//  - Asesor: ve la caja de su sede, pide reposición y registra lo que recibió.
+// Apertura y cierre de caja (55_apertura_y_cierre_de_caja.sql).
+//  - Asesor: abre y cierra la caja de su sede, pide reposición y registra lo que recibió.
 //  - Gerente y administrador: ven la caja de cada sede y aprueban o rechazan.
 //    El administrador además puede ajustar la caja al monto contado.
 
@@ -16,7 +17,17 @@ export const ESTADO_FONDOS = {
   recibida: ['Recibida', 'badge-vigente'],
   rechazada: ['Rechazada', 'badge-vencido'],
   cancelada: ['Cancelada', 'badge-cancelado'],
+  no_atendida: ['No atendida', 'badge-extrajudicial'],
 };
+
+// Fecha de Lima (YYYY-MM-DD) de un instante
+const diaLima = (t) => (t ? new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Lima' }) : '');
+
+function EstadoCaja({ caja }) {
+  return caja.abierta_at
+    ? <span className="badge badge-vigente">Abierta</span>
+    : <span className="badge badge-cancelado">Cerrada</span>;
+}
 
 const num = (v) => Number(v || 0);
 const montoValido = (t) => /^\d+(\.\d{1,2})?$/.test(String(t).trim()) && Number(t) > 0;
@@ -33,6 +44,7 @@ export default function ReposicionFondos() {
 
   const [cajas, setCajas] = useState([]);
   const [filas, setFilas] = useState([]);
+  const [sesiones, setSesiones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
@@ -40,13 +52,15 @@ export default function ReposicionFondos() {
   const cargar = useCallback(async () => {
     setCargando(true);
     setError('');
-    const [c, f] = await Promise.all([
+    const [c, f, ses] = await Promise.all([
       supabase.from('v_caja').select('*').order('nombre'),
       supabase.from('v_solicitudes_fondos').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase.from('v_caja_sesiones').select('*').order('abierta_at', { ascending: false }).limit(120),
     ]);
-    if (c.error || f.error) setError('No se pudo cargar la caja. ¿Ya se ejecutó el SQL 54?');
+    if (c.error || f.error || ses.error) setError('No se pudo cargar la caja. ¿Ya se ejecutaron los SQL 54 y 55?');
     setCajas(c.data || []);
     setFilas(f.data || []);
+    setSesiones(ses.data || []);
     setCargando(false);
   }, []);
 
@@ -61,14 +75,14 @@ export default function ReposicionFondos() {
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}
       {ok && <div className="alerta alerta-ok">{ok}</div>}
       {atiende
-        ? <VistaGerente cajas={cajas} filas={filas} sedes={sedes} esAdmin={rol === 'administrador'} onHecho={hecho} />
-        : <VistaAsesor caja={cajas[0]} filas={filas} onHecho={hecho} />}
+        ? <VistaGerente cajas={cajas} filas={filas} sesiones={sesiones} sedes={sedes} esAdmin={rol === 'administrador'} onHecho={hecho} />
+        : <VistaAsesor caja={cajas[0]} filas={filas} sesiones={sesiones} onHecho={hecho} />}
     </>
   );
 }
 
 // ---------------------------------------------------------------- Asesor
-function VistaAsesor({ caja, filas, onHecho }) {
+function VistaAsesor({ caja, filas, sesiones, onHecho }) {
   const [paso, setPaso] = useState('pedir');
   const enCurso = filas.find((f) => ['solicitada', 'enviada'].includes(f.estado));
   const enCamino = filas.find((f) => f.estado === 'enviada');
@@ -77,16 +91,11 @@ function VistaAsesor({ caja, filas, onHecho }) {
 
   return (
     <>
-      <div className="tarjeta caja-actual">
-        <span className="suave chico">Caja actual · {caja.nombre}</span>
-        <strong className="caja-monto">{soles(caja.saldo)}</strong>
-        <span className="suave chico">
-          Hoy: cobrado en efectivo {soles(caja.cobrado_hoy)} · prestado {soles(caja.prestado_hoy)}
-        </span>
-      </div>
+      <AbrirCerrar caja={caja} onHecho={onHecho} />
 
       <div className="segmentado pasos-caja" role="group" aria-label="Reposición">
-        {[['pedir', '1 · Pedir reposición'], ['recibir', '2 · Registrar recepción'], ['historial', '3 · Historial de solicitudes']]
+        {[['pedir', '1 · Pedir reposición'], ['recibir', '2 · Registrar recepción'], ['historial', '3 · Historial de solicitudes'],
+          ['cierres', '4 · Aperturas y cierres']]
           .map(([v, t]) => (
             <button key={v} type="button"
               className={paso === v ? 'activo' : ''} onClick={() => setPaso(v)}>
@@ -98,6 +107,7 @@ function VistaAsesor({ caja, filas, onHecho }) {
       {paso === 'pedir' && <Pedir caja={caja} enCurso={enCurso} onHecho={onHecho} />}
       {paso === 'recibir' && <Recibir envio={enCamino} onHecho={onHecho} />}
       {paso === 'historial' && <Historial filas={filas} onHecho={onHecho} puedeCancelar />}
+      {paso === 'cierres' && <Cierres sesiones={sesiones} />}
     </>
   );
 }
@@ -279,7 +289,7 @@ function Historial({ filas, onHecho, puedeCancelar = false, sedes = null }) {
             )}
             {vistas.map((s) => (
               <tr key={s.id}>
-                <td><strong>{s.codigo}</strong></td>
+                <td><strong>{s.codigo}</strong>{s.automatica && <div className="suave chico">Al cerrar caja</div>}</td>
                 <td>{fechaHora(s.created_at)}{s.comentario && <div className="chico">“{s.comentario}”</div>}</td>
                 {sedes && <td>{nombreSede(sedes, s.sede)}</td>}
                 <td>{s.solicitante || '—'}</td>
@@ -313,14 +323,14 @@ function Historial({ filas, onHecho, puedeCancelar = false, sedes = null }) {
 }
 
 // ---------------------------------------------------------------- Gerente
-function VistaGerente({ cajas, filas, sedes, esAdmin, onHecho }) {
+function VistaGerente({ cajas, filas, sesiones, sedes, esAdmin, onHecho }) {
   const pendientes = filas.filter((f) => f.estado === 'solicitada');
   return (
     <>
       <div className="cajas-sedes">
         {cajas.map((c) => (
           <div key={c.sede} className="tarjeta caja-actual">
-            <span className="suave chico">Caja · {c.nombre}</span>
+            <span className="suave chico">Caja · {c.nombre} <EstadoCaja caja={c} /></span>
             <strong className={`caja-monto ${num(c.saldo) < num(c.tope) * 0.2 ? 'txt-error' : ''}`}>{soles(c.saldo)}</strong>
             <span className="suave chico">Hoy: cobrado {soles(c.cobrado_hoy)} · prestado {soles(c.prestado_hoy)}</span>
             {esAdmin && <AjustarCaja caja={c} onHecho={onHecho} />}
@@ -333,8 +343,11 @@ function VistaGerente({ cajas, filas, sedes, esAdmin, onHecho }) {
         ? <div className="tarjeta suave">No hay reposiciones pendientes.</div>
         : pendientes.map((s) => <Atender key={s.id} s={s} sedes={sedes} caja={cajas.find((c) => c.sede === s.sede)} onHecho={onHecho} />)}
 
-      <h2 style={{ marginTop: '1.5rem' }}>Historial</h2>
+      <h2 style={{ marginTop: '1.5rem' }}>Historial de reposiciones</h2>
       <Historial filas={filas} sedes={sedes} onHecho={onHecho} />
+
+      <h2 style={{ marginTop: '1.5rem' }}>Aperturas y cierres de caja</h2>
+      <Cierres sesiones={sesiones} conSede />
     </>
   );
 }
@@ -457,6 +470,156 @@ function AjustarCaja({ caja, onHecho }) {
       <div className="acciones">
         <button className="btn btn-auto btn-chico" onClick={ajustar}>Ajustar</button>
         <button className="btn btn-sec btn-auto btn-chico" onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Apertura y cierre (55)
+function AbrirCerrar({ caja, onHecho }) {
+  const [cerrando, setCerrando] = useState(false);
+  const [contado, setContado] = useState('');
+  const [obs, setObs] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmar, dialogo] = useConfirmar();
+  const abierta = !!caja.abierta_at;
+  const deOtroDia = abierta && diaLima(caja.abierta_at) < hoyLima();
+  const contadoOk = /^\d+(\.\d{1,2})?$/.test(contado.trim());
+  const diferencia = contadoOk ? Math.round((Number(contado) - num(caja.saldo)) * 100) / 100 : 0;
+  const falta = contadoOk ? Math.max(0, num(caja.tope) - Number(contado)) : 0;
+
+  async function abrir() {
+    setError('');
+    const seguro = await confirmar({
+      titulo: `¿Abrir la caja de ${caja.nombre}?`,
+      mensaje: 'Cuenta el efectivo: la caja abre con lo que quedó en el último cierre.',
+      detalle: [['Efectivo en caja', soles(caja.saldo)]],
+      accion: 'Abrir caja',
+    });
+    if (!seguro) return;
+    setGuardando(true);
+    const { error: e } = await supabase.rpc('abrir_caja');
+    setGuardando(false);
+    if (e) return setError(e.message);
+    onHecho(`Caja abierta con ${soles(caja.saldo)}. Ya puedes entregar préstamos y cobrar en efectivo.`);
+  }
+
+  async function cerrar() {
+    setError('');
+    if (!contadoOk) return setError('Escribe el efectivo que contaste (hasta 2 decimales).');
+    if (diferencia !== 0 && !obs.trim()) return setError('Lo contado no coincide con el sistema: explica la diferencia.');
+    const seguro = await confirmar({
+      titulo: `¿Cerrar la caja de ${caja.nombre}?`,
+      mensaje: 'Después ya no podrás entregar préstamos ni cobrar en efectivo hasta volver a abrirla.',
+      detalle: [
+        ['Según el sistema', soles(caja.saldo)],
+        ['Contado', soles(contado)],
+        ...(diferencia !== 0 ? [[diferencia < 0 ? 'Faltante' : 'Sobrante', soles(Math.abs(diferencia))]] : []),
+        ...(falta > 0 ? [['Se pedirá reposición por', soles(falta)]] : []),
+      ],
+      nota: 'Si tienes una reposición sin atender, quedará como "No atendida".',
+      accion: 'Cerrar caja',
+      cancelar: 'No, volver',
+    });
+    if (!seguro) return;
+    setGuardando(true);
+    const { data, error: e } = await supabase.rpc('cerrar_caja', { p_contado: Number(contado), p_observacion: obs });
+    setGuardando(false);
+    if (e) return setError(e.message);
+    setCerrando(false); setContado(''); setObs('');
+    onHecho(`Caja cerrada con ${soles(contado)}.`
+      + (data?.reposicion ? ` Se pidió la reposición ${data.reposicion} por ${soles(data.monto_reposicion)} para abrir mañana.` : ''));
+  }
+
+  return (
+    <div className="tarjeta caja-actual caja-sesion">
+      {dialogo}
+      <span className="suave chico">Caja actual · {caja.nombre} <EstadoCaja caja={caja} /></span>
+      <strong className="caja-monto">{soles(caja.saldo)}</strong>
+      <span className="suave chico">
+        {abierta ? `Abierta desde ${fechaHora(caja.abierta_at)}` : caja.ultimo_cierre ? `Cerrada el ${fechaHora(caja.ultimo_cierre)}` : 'Sin abrir todavía'}
+        {' · '}Hoy: cobrado en efectivo {soles(caja.cobrado_hoy)} · prestado {soles(caja.prestado_hoy)}
+      </span>
+      {deOtroDia && (
+        <div className="alerta alerta-aviso">La caja quedó abierta desde el {fecha(diaLima(caja.abierta_at))}: ciérrala con el conteo de ese día.</div>
+      )}
+      {!abierta && (
+        <p className="ayuda ayuda-aviso">Con la caja cerrada no se entregan préstamos ni se cobra en efectivo (Yape y transferencia sí).</p>
+      )}
+
+      {abierta && cerrando && (
+        <div className="cierre-form">
+          <div className="campo">
+            <label htmlFor="cierre_contado">Efectivo contado (S/)</label>
+            <input id="cierre_contado" inputMode="decimal" value={contado} autoFocus
+              onChange={(e) => setContado(e.target.value.replace(/[^\d.]/g, ''))} />
+          </div>
+          {contadoOk && diferencia !== 0 && (
+            <p className={`ayuda ${diferencia < 0 ? 'txt-error' : 'ayuda-aviso'}`}>
+              {diferencia < 0 ? 'Faltan' : 'Sobran'} {soles(Math.abs(diferencia))} respecto al sistema ({soles(caja.saldo)}).
+            </p>
+          )}
+          {contadoOk && diferencia === 0 && <p className="ayuda txt-ok">Cuadra con el sistema.</p>}
+          <div className="campo">
+            <label htmlFor="cierre_obs">Observación{diferencia !== 0 ? ' (obligatoria)' : ' (opcional)'}</label>
+            <input id="cierre_obs" value={obs} maxLength={200} onChange={(e) => setObs(e.target.value)} />
+          </div>
+          {contadoOk && falta > 0 && (
+            <p className="ayuda">Al cerrar se pedirá sola una reposición de {soles(falta)} para abrir mañana con {soles(caja.tope)}.</p>
+          )}
+        </div>
+      )}
+
+      {error && <div className="alerta alerta-error" role="alert">{error}</div>}
+      <div className="acciones">
+        {!abierta && <button className="btn btn-auto" disabled={guardando} onClick={abrir}>{guardando ? 'Abriendo…' : 'Abrir caja'}</button>}
+        {abierta && !cerrando && <button className="btn btn-sec btn-auto" onClick={() => setCerrando(true)}>Cerrar caja</button>}
+        {abierta && cerrando && (
+          <>
+            <button className="btn btn-auto" disabled={guardando} onClick={cerrar}>{guardando ? 'Cerrando…' : 'Cerrar caja'}</button>
+            <button className="btn btn-sec btn-auto" onClick={() => { setCerrando(false); setError(''); }}>Cancelar</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Cierres({ sesiones, conSede = false }) {
+  return (
+    <div className="tarjeta">
+      <div className="tabla-wrap">
+        <table className="tabla">
+          <thead>
+            <tr>
+              {conSede && <th>Sede</th>}<th>Abierta</th><th>Apertura</th><th>Cerrada</th>
+              <th>Sistema</th><th>Contado</th><th>Diferencia</th><th>Reposición</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sesiones.length === 0 && <tr><td colSpan="8" className="tabla-vacia">Todavía no hay aperturas.</td></tr>}
+            {sesiones.map((c) => (
+              <tr key={c.id}>
+                {conSede && <td>{c.sede_nombre}</td>}
+                <td>{fechaHora(c.abierta_at)}<div className="suave chico">{c.abrio || '—'}</div></td>
+                <td>{soles(c.saldo_apertura)}</td>
+                <td>
+                  {c.cerrada_at ? <>{fechaHora(c.cerrada_at)}<div className="suave chico">{c.cerro || '—'}</div></>
+                    : <span className="badge badge-vigente">Abierta</span>}
+                </td>
+                <td>{c.saldo_sistema != null ? soles(c.saldo_sistema) : '—'}</td>
+                <td>{c.efectivo_contado != null ? soles(c.efectivo_contado) : '—'}</td>
+                <td>
+                  {c.diferencia == null ? '—' : num(c.diferencia) === 0 ? <span className="txt-ok">Cuadra</span>
+                    : <span className={num(c.diferencia) < 0 ? 'txt-error' : ''}>{num(c.diferencia) < 0 ? 'Faltó ' : 'Sobró '}{soles(Math.abs(num(c.diferencia)))}</span>}
+                  {c.observacion && <div className="chico">“{c.observacion}”</div>}
+                </td>
+                <td>{c.reposicion_codigo || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

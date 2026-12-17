@@ -1113,3 +1113,6 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .stat-link { text-decoration: none; color: inherit; transition: transform .15s, box-shadow .15s; }
 .stat-link:hover { transform: translateY(-2px); box-shadow: var(--sombra, 0 6px 18px rgba(0,0,0,.08)); }
 .stats-solicitudes { margin-bottom: 0; }
+.caja-sesion { max-width: 560px; }
+.caja-sesion .acciones { margin-top: .6rem; }
+.cierre-form { margin-top: .6rem; }

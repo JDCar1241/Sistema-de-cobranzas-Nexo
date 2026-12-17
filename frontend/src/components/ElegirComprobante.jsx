@@ -6,14 +6,15 @@ import { problemaRuc } from '../lib/ruc';
 import { numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 
 // Después de pagar, el cliente pide boleta o factura (44_comprobante_despues_del_pago.sql).
-//  * Empresa: la factura lleva el RUC de la empresa.
+//  * Empresa (RUC 20): siempre factura, con el RUC de la empresa; no elige (56).
 //  * Persona natural: para factura da su RUC 10; se confirma en SUNAT que lo tiene y está activo,
 //    se valida en la base y queda en su ficha (40_validar_ruc_factura.sql).
 // Emitido el comprobante, se envía a SUNAT (41 y 43), sin esperar la respuesta.
 // compacto: en una tabla empieza como un botón "Emitir comprobante".
 export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '', compacto = false, onEmitido }) {
   const [abierto, setAbierto] = useState(!compacto);
-  const [tipo, setTipo] = useState(esEmpresa ? 'factura' : 'boleta');
+  const [tipoElegido, setTipo] = useState('boleta');
+  const tipo = esEmpresa ? 'factura' : tipoElegido;   // la empresa está obligada a factura
   const [ruc, setRuc] = useState(rucConocido || '');
   const [emitiendo, setEmitiendo] = useState(false);
   const [error, setError] = useState('');
@@ -69,14 +70,20 @@ export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '',
 
   return (
     <div className={`elegir-comprobante${compacto ? ' compacto' : ''}`}>
-      {!compacto && <strong className="chico">¿Qué comprobante pide el cliente?</strong>}
-      <div className="segmentado" role="group" aria-label="Tipo de comprobante">
-        {['boleta', 'factura'].map((t) => (
-          <button key={t} type="button" className={tipo === t ? 'activo' : ''} onClick={() => { setTipo(t); setError(''); }}>
-            {TIPO_COMPROBANTE[t]}
-          </button>
-        ))}
-      </div>
+      {esEmpresa ? (
+        !compacto && <strong className="chico">Comprobante: factura</strong>
+      ) : (
+        <>
+          {!compacto && <strong className="chico">¿Qué comprobante pide el cliente?</strong>}
+          <div className="segmentado" role="group" aria-label="Tipo de comprobante">
+            {['boleta', 'factura'].map((t) => (
+              <button key={t} type="button" className={tipo === t ? 'activo' : ''} onClick={() => { setTipo(t); setError(''); }}>
+                {TIPO_COMPROBANTE[t]}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {pideRuc && (
         <div className="campo elegir-ruc">
           <label htmlFor={`ruc-${pagoId}`}>RUC del cliente (10 + su DNI)</label>
@@ -92,7 +99,7 @@ export default function ElegirComprobante({ pagoId, esEmpresa, rucConocido = '',
           <p className="ayuda">Se confirma en SUNAT y queda guardado en la ficha del cliente para sus próximas facturas.</p>
         </div>
       )}
-      {tipo === 'factura' && esEmpresa && <p className="ayuda">Con el RUC de la empresa.</p>}
+      {esEmpresa && <p className="ayuda">Una empresa (RUC 20) está obligada a recibir factura: va con su RUC.</p>}
       <div className="elegir-acciones">
         <button type="button" className="btn btn-auto btn-chico" disabled={emitiendo || (pideRuc && !rucOk)} onClick={emitir}>
           {emitiendo ? 'Emitiendo…' : `Emitir ${TIPO_COMPROBANTE[tipo].toLowerCase()}`}

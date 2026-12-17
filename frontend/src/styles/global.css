@@ -1110,3 +1110,6 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .pestanas-pagina { display: flex; gap: .25rem; border-bottom: 1px solid var(--borde); margin-bottom: 1.25rem; flex-wrap: wrap; }
 .pestanas-pagina button { background: none; border: 0; border-bottom: 2px solid transparent; padding: .6rem .9rem; font: inherit; font-weight: 600; color: inherit; opacity: .65; cursor: pointer; margin-bottom: -1px; }
 .pestanas-pagina button.activo { opacity: 1; border-bottom-color: currentColor; }
+.stat-link { text-decoration: none; color: inherit; transition: transform .15s, box-shadow .15s; }
+.stat-link:hover { transform: translateY(-2px); box-shadow: var(--sombra, 0 6px 18px rgba(0,0,0,.08)); }
+.stats-solicitudes { margin-bottom: 0; }

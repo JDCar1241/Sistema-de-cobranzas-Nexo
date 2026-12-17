@@ -29,27 +29,30 @@ export default function Inicio() {
   const { perfil } = useAuth();
   const [stats, setStats] = useState(null);
   const [recientes, setRecientes] = useState([]);
-  const [pendientes, setPendientes] = useState(0);
-  const [fondos, setFondos] = useState(0);   // reposiciones por atender (gerente) o en camino (asesor)
+  // Resumen de solicitudes: préstamos por aprobar y caja / reposición de fondos (54)
+  const [sol, setSol] = useState(null);
   const resuelve = ['gerente', 'administrador'].includes(perfil?.rol);
   const [version, setVersion] = useState(0);
   useTiempoReal(['pagos', 'prestamos'], () => setVersion((v) => v + 1));
 
-  // Solicitudes que esperan aprobación del gerente
   useEffect(() => {
-    if (!resuelve) return;
-    supabase.from('solicitudes_prestamo').select('id', { count: 'exact', head: true })
-      .eq('estado', 'pendiente')
-      .then(({ count }) => setPendientes(count || 0));
-  }, [resuelve]);
-
-  // Reposición de fondos (54): el gerente ve las pedidas; el asesor, el envío que debe registrar
-  useEffect(() => {
-    if (!perfil?.rol || !['gerente', 'administrador', 'asesor'].includes(perfil.rol)) return;
-    supabase.from('solicitudes_fondos').select('id', { count: 'exact', head: true })
-      .eq('estado', resuelve ? 'solicitada' : 'enviada')
-      .then(({ count }) => setFondos(count || 0));
-  }, [perfil?.rol, resuelve]);
+    if (!perfil?.rol) return;
+    (async () => {
+      const [pend, caja, fondos] = await Promise.all([
+        // el asesor solo ve las suyas; gerente y administrador, todas
+        supabase.from('solicitudes_prestamo').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
+        supabase.from('v_caja').select('saldo'),
+        supabase.from('v_solicitudes_fondos').select('codigo, estado, monto_pedido, monto_enviado, sede_nombre')
+          .in('estado', ['solicitada', 'enviada']).order('created_at', { ascending: false }),
+      ]);
+      setSol({
+        prestamos: pend.count || 0,
+        caja: caja.error ? null : (caja.data || []).reduce((t, c) => t + Number(c.saldo), 0),
+        cajas: caja.data?.length || 0,
+        fondos: fondos.data || [],
+      });
+    })();
+  }, [perfil?.rol, version]);
 
   useEffect(() => {
     (async () => {
@@ -121,22 +124,6 @@ export default function Inicio() {
         </div>
       </header>
 
-      {pendientes > 0 && (
-        <div className="alerta alerta-aviso">
-          Hay <strong>{pendientes}</strong> {pendientes === 1 ? 'solicitud' : 'solicitudes'} de préstamo
-          esperando tu aprobación. <Link className="enlace-cliente" to="/solicitudes"><strong>Revisar</strong></Link>
-        </div>
-      )}
-
-      {fondos > 0 && (
-        <div className="alerta alerta-aviso">
-          {resuelve
-            ? <>Hay <strong>{fondos}</strong> {fondos === 1 ? 'pedido' : 'pedidos'} de reposición de fondos esperando tu aprobación.{' '}</>
-            : <>El gerente te envió fondos: cuando lleguen, registra la recepción para que entren a la caja.{' '}</>}
-          <Link className="enlace-cliente" to="/solicitudes?tab=fondos"><strong>{resuelve ? 'Revisar' : 'Registrar'}</strong></Link>
-        </div>
-      )}
-
       <div className="stats">
         {tarjetas.map(([titulo, valor, icono, clase, txt]) => (
           <div key={titulo} className="stat">
@@ -148,6 +135,8 @@ export default function Inicio() {
           </div>
         ))}
       </div>
+
+      {sol && <ResumenSolicitudes sol={sol} resuelve={resuelve} />}
 
       {atajos.length > 0 && (
       <section className="seccion">
@@ -197,5 +186,68 @@ export default function Inicio() {
       </section>
       )}
     </div>
+  );
+}
+// Tarjetas de Solicitudes en el Inicio: lo pendiente con el gerente y el efectivo en caja
+function ResumenSolicitudes({ sol, resuelve }) {
+  const enCurso = sol.fondos[0];
+  const porAprobar = sol.fondos.filter((f) => f.estado === 'solicitada').length;
+  const enCamino = sol.fondos.find((f) => f.estado === 'enviada');
+
+  const tarjetas = [
+    {
+      titulo: resuelve ? 'Préstamos por aprobar' : 'Préstamos enviados al gerente',
+      valor: sol.prestamos,
+      detalle: sol.prestamos
+        ? (resuelve ? 'Superan el límite: revísalos' : 'Esperando aprobación')
+        : (resuelve ? 'Nada pendiente' : 'Ninguno pendiente'),
+      icono: 'inbox', clase: sol.prestamos ? (resuelve ? 'ic-rojo' : 'ic-azul') : 'ic-gris',
+      to: '/solicitudes',
+    },
+    sol.caja != null && {
+      titulo: resuelve && sol.cajas > 1 ? `Efectivo en caja (${sol.cajas} sedes)` : 'Efectivo en caja',
+      valor: soles(sol.caja),
+      detalle: resuelve ? 'Suma de las cajas de las sedes' : 'Lo que hay para entregar préstamos',
+      icono: 'card', clase: 'ic-verde',
+      to: '/solicitudes?tab=fondos',
+    },
+    sol.caja != null && (resuelve
+      ? {
+          titulo: 'Reposiciones por aprobar',
+          valor: porAprobar,
+          detalle: porAprobar ? 'Pedidos de fondos de los asesores' : 'Nada pendiente',
+          icono: 'trend', clase: porAprobar ? 'ic-rojo' : 'ic-gris',
+          to: '/solicitudes?tab=fondos',
+        }
+      : {
+          titulo: 'Reposición de fondos',
+          valor: enCamino ? 'En camino' : enCurso ? 'Pedida' : 'Sin pedidos',
+          detalle: enCamino
+            ? `${enCamino.codigo}: ${soles(enCamino.monto_enviado)} enviados. Registra la recepción`
+            : enCurso ? `${enCurso.codigo}: ${soles(enCurso.monto_pedido)} esperando al gerente` : 'Pídela cuando la caja baje',
+          icono: 'trend', clase: enCamino ? 'ic-rojo' : enCurso ? 'ic-azul' : 'ic-gris',
+          to: '/solicitudes?tab=fondos',
+        }),
+  ].filter(Boolean);
+
+  return (
+    <section className="seccion">
+      <div className="seccion-cab">
+        <h2>Solicitudes</h2>
+        <Link className="enlace-cliente" to="/solicitudes">Ver solicitudes →</Link>
+      </div>
+      <div className="stats stats-solicitudes">
+        {tarjetas.map((t) => (
+          <Link key={t.titulo} to={t.to} className="stat stat-link">
+            <span className={`stat-ic ${t.clase}`}><Icono n={t.icono} /></span>
+            <div>
+              <span className="suave chico">{t.titulo}</span>
+              <strong>{t.valor}</strong>
+              <span className="suave chico">{t.detalle}</span>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }

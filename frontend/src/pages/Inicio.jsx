@@ -77,10 +77,9 @@ export default function Inicio() {
   const accesos = RUTAS.filter((r) => r.roles.includes(rol));
   // Quien cobra ve en el Inicio la lista de préstamos por cobrar, con buscador y filtros
   const cobra = ['administrador', 'asesor'].includes(rol);
-  // El asesor tiene lo demás en el menú: aquí solo sus atajos
-  const atajos = rol === 'asesor'
-    ? accesos.filter((r) => ['clientes/nuevo', 'prestamos/nuevo', 'solicitudes'].includes(r.path))
-    : accesos;
+  // El asesor ya tiene Registrar cliente y préstamo arriba y lo demás en el menú:
+  // no se le repiten las secciones
+  const atajos = rol === 'asesor' ? [] : accesos;
   const nuevos = accesos.filter((r) => r.path.endsWith('/nuevo'));
   const secciones = accesos.filter((r) => !r.path.endsWith('/nuevo'));
   const destacados = nuevos.length ? nuevos : secciones.slice(0, 2);
@@ -132,6 +131,7 @@ export default function Inicio() {
         ))}
       </div>
 
+      {atajos.length > 0 && (
       <section className="seccion">
         <h2>Tus secciones</h2>
         <div className="atajos">
@@ -147,6 +147,7 @@ export default function Inicio() {
           ))}
         </div>
       </section>
+      )}
 
       {cobra ? <PrestamosLista enInicio /> : (
       <section className="seccion">

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { consultarDni, consultarRuc, leerDni, verificarRuc10 } from '../lib/api';
 import { useAuth } from '../context/AuthContext.jsx';
-import { useVeTodas } from '../lib/sedes';
+import { useVeTodas, useSedes, nombreSede } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
 import { telefonoValido } from '../lib/fmt';
 import { rucDeDni, problemaRuc } from '../lib/ruc';
@@ -92,6 +92,22 @@ function Busqueda({ clave, valor, max, etiqueta, placeholder, onChange, onBuscar
   );
 }
 
+// El DNI o RUC ya está registrado: en esta sede se abre su ficha; en otra, se avisa dónde
+function AvisoYaCliente({ existe, sedes }) {
+  return (
+    <div className="alerta alerta-error" role="alert">
+      <strong>{existe.nombre} ya es cliente</strong>
+      {existe.sede ? (
+        <> de la sede {nombreSede(sedes, existe.sede)}. No se registra de nuevo: sus préstamos se otorgan en esa sede.
+          Desde aquí solo puedes cobrarle sus cuotas, en <Link to="/pagos">Pagos</Link>.</>
+      ) : (
+        <>. No se registra de nuevo: <Link to={`/clientes/${existe.id}`}>ver su ficha</Link> o{' '}
+          <Link to="/prestamos/nuevo" state={{ clienteId: existe.id }}>otorgarle un préstamo</Link>.</>
+      )}
+    </div>
+  );
+}
+
 export default function ClienteNuevo() {
   const { perfil } = useAuth();
   // El administrador elige la sede del cliente; el resto registra en la suya
@@ -105,6 +121,9 @@ export default function ClienteNuevo() {
   // únicamente se elige entre los suyos.
   const [repManual, setRepManual] = useState(false);
   const [error, setError] = useState('');
+  // DNI o RUC que ya es cliente (de esta u otra sede): no se registra de nuevo
+  const [existe, setExiste] = useState(null);
+  const sedes = useSedes();
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState(null);
   // El nombre de una persona sale completo de RENIEC con su DNI; a mano solo si la consulta falló
@@ -147,7 +166,28 @@ export default function ClienteNuevo() {
     setF((p) => ({ ...p, dni, nombres: '', apellidos: '', tiene_ruc: false, declara: false }));
     setRucSunat({ estado: '', datos: null, msg: '' });
     setAviso((a) => ({ ...a, dni: '' }));
-    if (dni.length === 8) buscar('dni', dni);
+    setExiste(null);
+    if (dni.length === 8) comprobarYBuscar('dni', dni);
+  }
+
+  // ¿Ya es cliente? Se revisa en todas las sedes antes de consultar RENIEC o SUNAT
+  async function yaRegistrado(campo, valor) {
+    const [{ data: propio }, { data: otras }] = await Promise.all([
+      supabase.from('clientes').select('id, nombre_mostrar').eq(campo, valor).maybeSingle(),
+      supabase.rpc('buscar_clientes_otras_sedes', { p_texto: valor }),
+    ]);
+    if (propio) return { doc: valor, id: propio.id, nombre: propio.nombre_mostrar };
+    const otra = (otras || []).find((c) => c[campo] === valor);
+    return otra ? { doc: valor, nombre: otra.nombre_mostrar, sede: otra.sede } : null;
+  }
+
+  async function comprobarYBuscar(clave, valor) {
+    if (clave === 'dni' || clave === 'ruc') {
+      const num = valor ?? f[clave];
+      const ya = await yaRegistrado(clave, num);
+      if (ya) { setExiste(ya); return; }
+    }
+    buscar(clave, valor);
   }
 
   const set = (k, max) => (e) => {
@@ -166,7 +206,8 @@ export default function ClienteNuevo() {
     setReps([]);
     setRepManual(false);
     setAviso((a) => ({ ...a, rep_dni: '' }));
-    if (ruc.length === 11) buscar('ruc', ruc);   // con los 11 dígitos se busca solo en SUNAT
+    setExiste(null);
+    if (ruc.length === 11) comprobarYBuscar('ruc', ruc);   // con los 11 dígitos se busca solo en SUNAT
   };
 
   // Llena el representante elegido; nombres y apellidos exactos desde su DNI
@@ -237,7 +278,12 @@ export default function ClienteNuevo() {
     }
   }
 
+  const yaEsCliente = !!existe && existe.doc === (esEmpresa ? f.ruc : f.dni);
+
   function validar() {
+    if (yaEsCliente) return existe.sede
+      ? `Ya es cliente de la sede ${nombreSede(sedes, existe.sede)}: no se registra de nuevo.`
+      : 'Ya es cliente: no se registra de nuevo.';
     if (esEmpresa) {
       if (!/^20\d{9}$/.test(f.ruc)) return 'El RUC debe tener 11 dígitos y empezar con 20.';
       if (problemaRuc(f.ruc)) return `${problemaRuc(f.ruc)}.`;
@@ -398,7 +444,8 @@ export default function ClienteNuevo() {
           <section className="bloque">
             <h2>Datos de la persona</h2>
             <Busqueda clave="dni" valor={f.dni} max={8} etiqueta="DNI" placeholder="8 dígitos"
-              onChange={cambiarDni} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+              onChange={cambiarDni} onBuscar={comprobarYBuscar} buscando={buscando} aviso={aviso} />
+            {yaEsCliente && <AvisoYaCliente existe={existe} sedes={sedes} />}
             <div className="grid-2">
               <div className="campo">
                 <label htmlFor="nombres">Nombres</label>
@@ -440,7 +487,8 @@ export default function ClienteNuevo() {
             <section className="bloque">
               <h2>Datos de la empresa</h2>
               <Busqueda clave="ruc" valor={f.ruc} max={11} etiqueta="RUC" placeholder="Empieza con 20"
-                onChange={cambiarRuc} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+                onChange={cambiarRuc} onBuscar={comprobarYBuscar} buscando={buscando} aviso={aviso} />
+              {yaEsCliente && <AvisoYaCliente existe={existe} sedes={sedes} />}
               <div className="campo">
                 <label htmlFor="razon_social">Razón social</label>
                 <input id="razon_social" value={f.razon_social} onChange={set('razon_social')}

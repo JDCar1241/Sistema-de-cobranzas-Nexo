@@ -3,6 +3,7 @@ import { useTiempoReal } from '../lib/useTiempoReal';
 import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
+import { useAuth } from '../context/AuthContext.jsx';
 import { soles, fecha, hoyLima, estadoTexto } from '../lib/fmt';
 import { colorVencimiento, TEXTO_COLOR, finDeMes } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
@@ -42,6 +43,10 @@ export default function PrestamosLista({ enInicio = false }) {
   const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
   const [params] = useSearchParams();
   const veTodas = useVeTodas();
+  // Requisito 1: la lista es de la sede del usuario. Un préstamo de otra sede que
+  // otorgó o cobró (34 y 32) no entra en su lista: sale solo al buscarlo, en "De otras sedes".
+  const { perfil } = useAuth();
+  const miSede = veTodas ? null : perfil?.sede || null;
   const sedes = useSedes();
   const [sede, setSede] = useState(params.get('sede') || '');
 
@@ -100,6 +105,7 @@ export default function PrestamosLista({ enInicio = false }) {
           if (periodo === 'mes' && usaPeriodo) consulta = consulta.lte('primer_vencimiento_pendiente', finDeMes(hoyLima()));
         }
         if (sede) consulta = consulta.eq('sede', sede);
+        if (miSede) consulta = consulta.eq('sede', miSede);
 
         // En la vista del mes, primero lo más urgente; en las demás, lo más reciente
         consulta = periodo === 'mes' && usaPeriodo && !texto
@@ -139,7 +145,7 @@ export default function PrestamosLista({ enInicio = false }) {
       setCargando(false);
     }, 300);
     return () => { cancelado = true; clearTimeout(t); };
-  }, [q, periodo, estado, sede, pagina, version, veTodas, usaPeriodo]);
+  }, [q, periodo, estado, sede, pagina, version, veTodas, usaPeriodo, miSede]);
 
   // Cambiar un filtro vuelve a la primera página
   const filtrar = (fn) => (v) => { fn(v); setPagina(0); };

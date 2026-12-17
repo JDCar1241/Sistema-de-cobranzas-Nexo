@@ -35,7 +35,8 @@ const CAMPOS = 'id, codigo, cliente_id, cliente, sede, monto_capital, total_a_pa
 // columnas de 20_mora_y_extrajudicial.sql (si aún no se ejecutó, la lista sale sin ellas)
 const CAMPOS_MORA = ', mora_pendiente, fecha_extrajudicial';
 
-export default function PrestamosLista() {
+// enInicio: la misma lista, dentro del Inicio (sin la cabecera de la página)
+export default function PrestamosLista({ enInicio = false }) {
   const rol = useRol();
   const puedeCobrar = ['administrador', 'asesor'].includes(rol);   // también préstamos de otras sedes (32)
   const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
@@ -70,16 +71,25 @@ export default function PrestamosLista() {
       if (!silencioso) setCargando(true);
       setError('');
 
+      // Un número busca también por DNI o RUC del cliente (clientes que el usuario ve)
+      const texto = q.replace(/[%*,()]/g, ' ').trim();
+      let idsDoc = [];
+      if (/^\d{3,11}$/.test(texto)) {
+        const { data: cs } = await supabase.from('clientes').select('id')
+          .or(`dni.ilike.*${texto}*,ruc.ilike.*${texto}*`).limit(50);
+        idsDoc = (cs || []).map((c) => c.id);
+      }
+
       const armar = (campos) => {
         let consulta = supabase
           .from('v_prestamos')
           .select(campos, { count: 'exact' })
           .range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
 
-        const texto = q.replace(/[%*,()]/g, ' ').trim();
         if (texto) {
           // Al buscar se encuentran todos, también los pagados y los extrajudiciales
-          consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`);
+          consulta = consulta.or(`codigo.ilike.*${texto}*,cliente.ilike.*${texto}*`
+            + (idsDoc.length ? `,cliente_id.in.(${idsDoc.join(',')})` : ''));
         } else {
           consulta = estado === 'todos'
             ? consulta.in('estado_actual', ['vigente', 'vencido'])
@@ -97,8 +107,7 @@ export default function PrestamosLista() {
       };
 
       // Quien solo ve su sede también encuentra, al buscar, préstamos de otras sedes
-      // (24_mora_pausa_y_otras_sedes.sql); si la función aún no existe, no se muestran
-      const texto = q.replace(/[%*,()]/g, ' ').trim();
+      // (24_mora_pausa_y_otras_sedes.sql; por DNI o RUC desde 52); si la función aún no existe, no se muestran
       const otrasSedes = texto.length >= 2 && !veTodas
         ? supabase.rpc('buscar_prestamos_otras_sedes', { p_texto: texto })
         : Promise.resolve({ data: [] });
@@ -128,17 +137,24 @@ export default function PrestamosLista() {
   const columnas = veTodas ? 9 : 8;
 
   return (
-    <div className="pagina pagina-ancha">
-      <div className="cabecera-pagina">
-        <div>
-          <h1>Préstamos</h1>
-          <p className="suave">Montos, vencimientos y saldos.</p>
+    <div className={enInicio ? 'seccion' : 'pagina pagina-ancha'}>
+      {enInicio ? (
+        <div className="seccion-cab">
+          <h2>Préstamos por cobrar</h2>
+          <Link className="enlace-cliente" to="/prestamos">Ver todos →</Link>
         </div>
-        {puedeRegistrar && <Link className="btn btn-auto" to="/prestamos/nuevo">Registrar préstamo</Link>}
-      </div>
+      ) : (
+        <div className="cabecera-pagina">
+          <div>
+            <h1>Préstamos</h1>
+            <p className="suave">Montos, vencimientos y saldos.</p>
+          </div>
+          {puedeRegistrar && <Link className="btn btn-auto" to="/prestamos/nuevo">Registrar préstamo</Link>}
+        </div>
+      )}
 
       <div className="barra-filtros">
-        <input className="buscador" type="search" placeholder="Buscar por código o cliente…"
+        <input className="buscador" type="search" placeholder="Buscar por cliente, DNI, RUC o código…"
           value={q} onChange={(e) => filtrar(setQ)(e.target.value)} aria-label="Buscar préstamo" />
         {veTodas && <SelectorSede valor={sede} onChange={filtrar(setSede)} />}
       </div>
@@ -234,6 +250,9 @@ export default function PrestamosLista() {
                   )}
                   {p.estado_actual === 'extrajudicial' && (
                     <div className="suave chico">desde {fecha(p.fecha_extrajudicial)}</div>
+                  )}
+                  {puedeCobrar && ['vigente', 'vencido'].includes(p.estado_actual) && (
+                    <div><Link className="enlace-cliente chico" to="/pagos" state={{ prestamoId: p.id }}>Cobrar cuota</Link></div>
                   )}
                 </td>
               </tr>

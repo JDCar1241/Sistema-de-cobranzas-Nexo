@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { RUTAS, ETIQUETA_ROL } from '../config/rutas';
 import { soles, fecha, hoyLima, estadoTexto } from '../lib/fmt';
 import Icono, { ICONO_RUTA } from '../components/Icono.jsx';
+import PrestamosLista from './PrestamosLista.jsx';
 
 function saludo() {
   const h = Number(
@@ -74,6 +75,12 @@ export default function Inicio() {
 
   const rol = perfil?.rol;
   const accesos = RUTAS.filter((r) => r.roles.includes(rol));
+  // Quien cobra ve en el Inicio la lista de préstamos por cobrar, con buscador y filtros
+  const cobra = ['administrador', 'asesor'].includes(rol);
+  // El asesor tiene lo demás en el menú: aquí solo sus dos atajos
+  const atajos = rol === 'asesor'
+    ? accesos.filter((r) => ['prestamos/nuevo', 'solicitudes'].includes(r.path))
+    : accesos;
   const nuevos = accesos.filter((r) => r.path.endsWith('/nuevo'));
   const secciones = accesos.filter((r) => !r.path.endsWith('/nuevo'));
   const destacados = nuevos.length ? nuevos : secciones.slice(0, 2);
@@ -128,7 +135,7 @@ export default function Inicio() {
       <section className="seccion">
         <h2>Tus secciones</h2>
         <div className="atajos">
-          {accesos.map((r) => (
+          {atajos.map((r) => (
             <Link key={r.path} to={`/${r.path}`} className="atajo">
               <span className="atajo-ic"><Icono n={ICONO_RUTA[r.path]} /></span>
               <span className="atajo-txt">
@@ -141,6 +148,7 @@ export default function Inicio() {
         </div>
       </section>
 
+      {cobra ? <PrestamosLista enInicio /> : (
       <section className="seccion">
         <div className="seccion-cab">
           <h2>Últimos préstamos registrados</h2>
@@ -168,6 +176,7 @@ export default function Inicio() {
           </table>
         </div>
       </section>
+      )}
     </div>
   );
 }

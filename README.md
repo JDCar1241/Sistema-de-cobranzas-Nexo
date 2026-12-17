@@ -154,6 +154,8 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `48_efectivo_hacia_arriba.sql` | En efectivo, si lo que falta tiene céntimos sueltos (S/ 2.16), el cliente elige: S/ 2.10 (los céntimos pasan a la cuota siguiente) o S/ 2.20 (el sobrante se descuenta de la cuota siguiente). En la última cuota solo hacia abajo. `redondeos_efectivo` anota el tipo: traslado, asumido o descuento |
 | `49_tcea_30_anual.sql` | Los préstamos nuevos pasan a una TCEA de 30 % anual (tasa mensual exacta 2,2104 %, guardada en el contrato de cada préstamo para el cronograma y el reparto interés/capital). Los ya otorgados no cambian |
 | `50_asesor_y_cobranzas_un_solo_cargo.sql` | Asesor y cobranzas pasan a ser un solo cargo: el asesor registra clientes y préstamos, y también cobra (pagos, links, comprobantes y gestiones de cobranza). Los usuarios de cobranzas pasan a asesor con su misma sede |
+| `51_redondeo_a_favor_del_cliente.sql` | Efectivo: el redondeo es a favor del cliente (Código de Protección al Consumidor). Una cuota de S/ 2.16 se cobra S/ 2.10 y la empresa asume los S/ 0.06; ya no se cobra hacia arriba ni pasan céntimos a la cuota siguiente (reemplaza 47 y 48) |
+| `52_buscar_por_dni_ruc.sql` | Los préstamos de otras sedes también se encuentran por DNI o RUC del cliente (buscador del Inicio y de Préstamos) |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

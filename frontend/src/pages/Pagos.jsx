@@ -19,11 +19,10 @@ const cerrarLinksAnulados = (prestamoId) =>
 const EN_SU_RECUADRO = ['yape', 'transferencia'];
 const PAGOS_POR_PAGINA = 10;
 
-// En efectivo, un solo decimal: ya no circulan monedas de 1 céntimo (47 y 48).
-// Si lo que falta tiene céntimos sueltos (2.16), el cliente elige: 2.10 (los céntimos pasan a la
-// cuota siguiente) o 2.20 (el sobrante se descuenta de la siguiente). La pantalla no sugiere ninguno.
+// En efectivo, un solo decimal: ya no circulan monedas de 1 céntimo (47).
+// Si lo que falta tiene céntimos sueltos (2.16) se cobra 2.10 y la empresa asume los 0.06:
+// el redondeo es a favor del cliente (51).
 const truncarA10Centimos = (n) => Math.floor(Math.round(Number(n) * 100) / 10) / 10;
-const subirA10Centimos = (n) => Math.ceil(Math.round(Number(n) * 100) / 10) / 10;
 const tieneCentimosSueltos = (n) => Math.round(Number(n) * 100) % 10 !== 0;
 // importe que se llena solo: en efectivo, vacío si hay que elegir entre los dos montos
 const montoPara = (metodo, n) => (metodo === 'efectivo' && tieneCentimosSueltos(n) ? '' : (Math.round(Number(n) * 100) / 100).toFixed(2));
@@ -400,28 +399,19 @@ export default function Pagos() {
   const minimoAbono = pendiente ? Math.round(Number(pendiente.monto) * abonoMinPct) / 100 : 0;
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
   const conQr = partes.some((x) => EN_SU_RECUADRO.includes(x.metodo));
-  // Con efectivo, si faltan menos de S/ 0.10 la cuota se da por pagada: los céntimos pasan a la
-  // siguiente cuota o, si es la última, los asume la empresa (47_efectivo_un_decimal.sql)
+  // Con efectivo, si faltan menos de S/ 0.10 la cuota se da por pagada y la empresa asume esos
+  // céntimos: el redondeo es a favor del cliente (51_redondeo_a_favor_del_cliente.sql)
   const conEfectivo = partes.some((x) => x.metodo === 'efectivo');
-  const esUltima = !!pendiente && !cuotas.some((c) => c.numero > pendiente.numero);
   const redondeo = conEfectivo && quedara > 0 && quedara < 0.1 ? quedara : 0;
-  // hacia arriba (48): hasta lo que se debe redondeado arriba a un decimal; no en la última cuota
-  const topeArriba = subirA10Centimos(totalCuota);
-  const sobrante = conEfectivo && !esUltima && suma > totalCuota && suma <= topeArriba
-    ? Math.round((suma - totalCuota) * 100) / 100 : 0;
-  const textoRedondeo = sobrante > 0
-    ? `Sobran ${soles(sobrante)}: la cuota queda pagada y ese sobrante se descuenta de la cuota ${pendiente.numero + 1}.`
-    : redondeo > 0
-    ? (esUltima
-      ? `Faltan ${soles(redondeo)} en céntimos: como es la última cuota, la empresa los asume y la cuota queda pagada.`
-      : `Faltan ${soles(redondeo)} en céntimos: la cuota queda pagada y esos céntimos pasan a la cuota ${pendiente.numero + 1}.`)
+  const textoRedondeo = redondeo > 0
+    ? `Faltan ${soles(redondeo)} en céntimos: la cuota queda pagada y la empresa los asume (redondeo a favor del cliente).`
     : '';
-  // Los dos montos posibles en efectivo para un medio (lo que le toca cubrir tiene céntimos sueltos)
+  // El monto en efectivo para un medio cuando lo que le toca cubrir tiene céntimos sueltos
   function opcionesEfectivo(i) {
     const otros = Math.round(montos.reduce((a, b, k) => a + (k === i ? 0 : (b || 0)), 0) * 100) / 100;
     const falta = Math.round((totalCuota - otros) * 100) / 100;
     if (!(falta > 0) || !tieneCentimosSueltos(falta)) return null;
-    return { abajo: truncarA10Centimos(falta), arriba: esUltima ? null : subirA10Centimos(falta), falta };
+    return { abajo: truncarA10Centimos(falta), falta };
   }
 
   // Mora de la cuota a la fecha de pago elegida (la calcula la base: 1 % diario compuesto sobre lo que falta (45),
@@ -502,9 +492,9 @@ export default function Pagos() {
         return setError(`En efectivo el importe va con un solo decimal${etiqueta}: por ejemplo ${soles(truncarA10Centimos(montos[i]))}. Ya no circulan monedas de 1 céntimo.`);
       }
     }
-    if (suma > totalCuota && sobrante === 0) {
-      if (conEfectivo && esUltima && suma <= topeArriba) {
-        return setError(`Es la última cuota: en efectivo se paga hasta ${soles(truncarA10Centimos(totalCuota))} y la empresa asume los céntimos que faltan.`);
+    if (suma > totalCuota) {
+      if (conEfectivo && tieneCentimosSueltos(totalCuota)) {
+        return setError(`En efectivo se cobra hasta ${soles(truncarA10Centimos(totalCuota))}: el redondeo es a favor del cliente y la empresa asume los céntimos.`);
       }
       return setError(mora > 0
         ? `El importe supera la cuota más la mora (${soles(totalCuota)}).`
@@ -565,8 +555,8 @@ export default function Pagos() {
         ? supabase.from('comprobantes').select('id, tipo, serie, numero').eq('id', compId).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
-    setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: Math.round((Number(gs?.[gs.length - 1]?.saldo_prestamo ?? 0) - (esUltima ? redondeo : 0) - sobrante) * 100) / 100,
-      saldoCuota: redondeo > 0 || sobrante > 0 ? 0 : quedara, textoRedondeo,
+    setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: Math.round((Number(gs?.[gs.length - 1]?.saldo_prestamo ?? 0) - redondeo) * 100) / 100,
+      saldoCuota: redondeo > 0 ? 0 : quedara, textoRedondeo,
       esEmpresa: prestamo.es_empresa, ruc: prestamo.ruc });
 
     await cargarPrestamo(prestamo.id);
@@ -770,23 +760,16 @@ export default function Pagos() {
                     return (
                       <div className="opciones-efectivo">
                         <span className="chico">
-                          Faltan {soles(op.falta)}: en efectivo (sin monedas de 1 céntimo) el cliente puede pagar
+                          Faltan {soles(op.falta)}: en efectivo (sin monedas de 1 céntimo) se cobra
                         </span>
                         <div className="opciones-efectivo-botones">
                           <button type="button" className={`btn btn-sec btn-auto btn-chico${montos[i] === op.abajo ? ' activo' : ''}`}
                             onClick={() => cambiarParte(i, 'importe', op.abajo.toFixed(2))}>
                             {soles(op.abajo)}
-                            <span className="suave chico"> · {esUltima ? 'la empresa asume' : `pasan a la cuota ${pendiente.numero + 1}`} {soles(Math.round((op.falta - op.abajo) * 100) / 100)}</span>
+                            <span className="suave chico"> · la empresa asume {soles(Math.round((op.falta - op.abajo) * 100) / 100)}</span>
                           </button>
-                          {op.arriba != null && (
-                            <button type="button" className={`btn btn-sec btn-auto btn-chico${montos[i] === op.arriba ? ' activo' : ''}`}
-                              onClick={() => cambiarParte(i, 'importe', op.arriba.toFixed(2))}>
-                              {soles(op.arriba)}
-                              <span className="suave chico"> · descuento de {soles(Math.round((op.arriba - op.falta) * 100) / 100)} en la cuota {pendiente.numero + 1}</span>
-                            </button>
-                          )}
                         </div>
-                        {esUltima && <span className="suave chico">Es la última cuota: no se puede pagar de más.</span>}
+                        <span className="suave chico">Redondeo a favor del cliente (Código de Protección al Consumidor).</span>
                       </div>
                     );
                   })()}

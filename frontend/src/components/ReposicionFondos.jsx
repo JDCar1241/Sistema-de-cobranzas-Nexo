@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -477,7 +478,9 @@ function AjustarCaja({ caja, onHecho }) {
 
 // ---------------------------------------------------------------- Apertura y cierre (55)
 function AbrirCerrar({ caja, onHecho }) {
-  const [cerrando, setCerrando] = useState(false);
+  // desde el Inicio, "Cerrar caja" llega con el formulario de cierre ya abierto
+  const location = useLocation();
+  const [cerrando, setCerrando] = useState(!!location.state?.cerrarCaja && !!caja.abierta_at);
   const [contado, setContado] = useState('');
   const [obs, setObs] = useState('');
   const [guardando, setGuardando] = useState(false);

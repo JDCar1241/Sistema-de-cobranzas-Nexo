@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useTiempoReal } from '../lib/useTiempoReal';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -7,6 +7,7 @@ import { RUTAS, ETIQUETA_ROL } from '../config/rutas';
 import { soles, fecha, hoyLima, estadoTexto } from '../lib/fmt';
 import Icono, { ICONO_RUTA } from '../components/Icono.jsx';
 import PrestamosLista from './PrestamosLista.jsx';
+import { useConfirmar } from '../components/Confirmar.jsx';
 
 function saludo() {
   const h = Number(
@@ -41,7 +42,7 @@ export default function Inicio() {
       const [pend, caja, fondos] = await Promise.all([
         // el asesor solo ve las suyas; gerente y administrador, todas
         supabase.from('solicitudes_prestamo').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
-        supabase.from('v_caja').select('saldo, abierta_at'),
+        supabase.from('v_caja').select('nombre, saldo, abierta_at'),
         supabase.from('v_solicitudes_fondos').select('codigo, estado, monto_pedido, monto_enviado, sede_nombre')
           .in('estado', ['solicitada', 'enviada']).order('created_at', { ascending: false }),
       ]);
@@ -51,6 +52,8 @@ export default function Inicio() {
         cajas: caja.data?.length || 0,
         // caja de la sede del asesor cerrada (55)
         cerrada: !caja.error && caja.data?.length === 1 && !caja.data[0].abierta_at,
+        // el asesor abre y cierra la caja de su sede desde aquí
+        miCaja: !caja.error && caja.data?.length === 1 ? caja.data[0] : null,
         fondos: fondos.data || [],
       });
     })();
@@ -138,7 +141,7 @@ export default function Inicio() {
         ))}
       </div>
 
-      {sol && <ResumenSolicitudes sol={sol} resuelve={resuelve} />}
+      {sol && <ResumenSolicitudes sol={sol} resuelve={resuelve} onCambio={() => setVersion((v) => v + 1)} />}
 
       {atajos.length > 0 && (
       <section className="seccion">
@@ -191,7 +194,7 @@ export default function Inicio() {
   );
 }
 // Tarjetas de Solicitudes en el Inicio: lo pendiente con el gerente y el efectivo en caja
-function ResumenSolicitudes({ sol, resuelve }) {
+function ResumenSolicitudes({ sol, resuelve, onCambio }) {
   const enCurso = sol.fondos[0];
   const porAprobar = sol.fondos.filter((f) => f.estado === 'solicitada').length;
   const enCamino = sol.fondos.find((f) => f.estado === 'enviada');
@@ -211,7 +214,7 @@ function ResumenSolicitudes({ sol, resuelve }) {
       valor: soles(sol.caja),
       detalle: resuelve ? 'Suma de las cajas de las sedes'
         : sol.cerrada ? 'Caja cerrada: ábrela para prestar o cobrar en efectivo' : 'Caja abierta: lo que hay para entregar préstamos',
-      icono: 'card', clase: !resuelve && sol.cerrada ? 'ic-rojo' : 'ic-verde',
+      icono: 'card', clase: !resuelve && sol.cerrada ? 'ic-rojo' : 'ic-verde', caja: true,
       to: '/solicitudes?tab=fondos',
     },
     sol.caja != null && (resuelve
@@ -240,7 +243,17 @@ function ResumenSolicitudes({ sol, resuelve }) {
         <Link className="enlace-cliente" to="/solicitudes">Ver solicitudes →</Link>
       </div>
       <div className="stats stats-solicitudes">
-        {tarjetas.map((t) => (
+        {tarjetas.map((t) => (t.caja && !resuelve && sol.miCaja ? (
+          <div key={t.titulo} className="stat">
+            <span className={`stat-ic ${t.clase}`}><Icono n={t.icono} /></span>
+            <div>
+              <span className="suave chico">{t.titulo}</span>
+              <strong>{t.valor}</strong>
+              <span className="suave chico">{t.detalle}</span>
+              <BotonCaja caja={sol.miCaja} onCambio={onCambio} />
+            </div>
+          </div>
+        ) : (
           <Link key={t.titulo} to={t.to} className="stat stat-link">
             <span className={`stat-ic ${t.clase}`}><Icono n={t.icono} /></span>
             <div>
@@ -249,8 +262,47 @@ function ResumenSolicitudes({ sol, resuelve }) {
               <span className="suave chico">{t.detalle}</span>
             </div>
           </Link>
-        ))}
+        )))}
       </div>
     </section>
+  );
+}
+
+// Abrir caja (aquí mismo, con confirmación) o cerrar caja (lleva al formulario
+// de cierre en Solicitudes → Caja, porque hay que contar el efectivo) (55)
+function BotonCaja({ caja, onCambio }) {
+  const navigate = useNavigate();
+  const [confirmar, dialogo] = useConfirmar();
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  async function abrir() {
+    setError('');
+    const seguro = await confirmar({
+      titulo: `¿Abrir la caja de ${caja.nombre}?`,
+      mensaje: 'Cuenta el efectivo: la caja abre con lo que quedó en el último cierre.',
+      detalle: [['Efectivo en caja', soles(caja.saldo)]],
+      accion: 'Abrir caja',
+    });
+    if (!seguro) return;
+    setGuardando(true);
+    const { error: e } = await supabase.rpc('abrir_caja');
+    setGuardando(false);
+    if (e) return setError(e.message);
+    onCambio();
+  }
+
+  return (
+    <>
+      {dialogo}
+      {error && <span className="txt-error chico" role="alert">{error}</span>}
+      <div className="acciones acciones-caja">
+        {caja.abierta_at
+          ? <button className="btn btn-sec btn-auto btn-chico"
+              onClick={() => navigate('/solicitudes?tab=fondos', { state: { cerrarCaja: true } })}>Cerrar caja</button>
+          : <button className="btn btn-auto btn-chico" disabled={guardando} onClick={abrir}>
+              {guardando ? 'Abriendo…' : 'Abrir caja'}</button>}
+      </div>
+    </>
   );
 }

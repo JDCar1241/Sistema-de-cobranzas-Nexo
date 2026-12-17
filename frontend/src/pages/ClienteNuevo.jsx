@@ -14,7 +14,14 @@ const VACIO = {
   ruc: '', razon_social: '',
   rep_dni: '', rep_nombres: '', rep_apellidos: '',
   telefono: '', correo: '', direccion: '',
+  declara: false,   // declaración jurada de que los datos son verdaderos
 };
+
+// Quien firma la declaración: la persona, o el representante si es empresa
+function nombreDeclarante(f, esEmpresa) {
+  const n = esEmpresa ? `${f.rep_nombres} ${f.rep_apellidos}` : `${f.nombres} ${f.apellidos}`;
+  return n.trim();
+}
 
 const soloDigitos = (v, max) => v.replace(/\D/g, '').slice(0, max);
 
@@ -133,7 +140,7 @@ export default function ClienteNuevo() {
   function cambiarDni(e) {
     const dni = soloDigitos(e.target.value, 8);
     if (dni === f.dni) return;
-    setF((p) => ({ ...p, dni, nombres: '', apellidos: '', tiene_ruc: false }));
+    setF((p) => ({ ...p, dni, nombres: '', apellidos: '', tiene_ruc: false, declara: false }));
     setRucSunat({ estado: '', datos: null, msg: '' });
     setAviso((a) => ({ ...a, dni: '' }));
     if (dni.length === 8) buscar('dni', dni);
@@ -150,7 +157,7 @@ export default function ClienteNuevo() {
   const cambiarRuc = (e) => {
     const ruc = soloDigitos(e.target.value, 11);
     if (ruc === f.ruc) return;
-    setF((p) => ({ ...p, ruc, rep_dni: '', rep_nombres: '', rep_apellidos: '' }));
+    setF((p) => ({ ...p, ruc, rep_dni: '', rep_nombres: '', rep_apellidos: '', declara: false }));
     setReps([]);
     setRepManual(false);
     setAviso((a) => ({ ...a, rep_dni: '' }));
@@ -246,6 +253,7 @@ export default function ClienteNuevo() {
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
     if (eligeSede && !sede) return 'Elige la sede del cliente.';
     if (!eligeSede && !perfil?.sede) return 'Tu usuario no tiene sede asignada. Pide al administrador que te asigne una.';
+    if (!f.declara) return 'El cliente debe aceptar la declaración jurada de que sus datos son verdaderos.';
     return '';
   }
 
@@ -496,6 +504,25 @@ export default function ClienteNuevo() {
             <label htmlFor="direccion">Dirección</label>
             <input id="direccion" value={f.direccion} onChange={set('direccion')} />
           </div>
+        </section>
+
+        <section className="bloque declaracion-jurada">
+          <h2>Declaración jurada</h2>
+          <p className="chico">
+            {esEmpresa
+              ? <>Yo, <strong>{nombreDeclarante(f, true) || '(representante legal)'}</strong>, en representación
+                  de <strong>{f.razon_social.trim() || '(la empresa)'}</strong>, con RUC <strong>{f.ruc || '—'}</strong>,</>
+              : <>Yo, <strong>{nombreDeclarante(f, false) || '(nombre del cliente)'}</strong>, con
+                  DNI <strong>{f.dni || '—'}</strong>,</>}
+            {' '}declaro bajo juramento que los datos que entrego son verdaderos, que el teléfono, correo y dirección
+            me pertenecen y que autorizo a Nexo a usarlos para comunicarse conmigo sobre mis préstamos y cobranzas.
+            Si algún dato fuera falso, asumo la responsabilidad que corresponda según ley.
+          </p>
+          <label className="check">
+            <input type="checkbox" checked={f.declara}
+              onChange={(e) => setF((p) => ({ ...p, declara: e.target.checked }))} />
+            {' '}El cliente leyó y acepta la declaración jurada
+          </label>
         </section>
 
         {error && <div className="alerta alerta-error" role="alert">{error}</div>}

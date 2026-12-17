@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { supabase } from '../lib/supabase';
 import { enviarASunat } from '../lib/api';
-import { soles, fecha, numComprobante } from '../lib/fmt';
+import { soles, fecha, numComprobante, METODO } from '../lib/fmt';
 import { montoEnLetras } from '../lib/letras';
 import { EMPRESA } from '../config/empresa';
 import { SEDES } from '../config/sedes';
@@ -17,6 +17,8 @@ import { SEDES } from '../config/sedes';
 // muestra su valor de venta y el IGV por separado (39_igv_toda_la_cuota.sql).
 // La mora va como operación inafecta. El importe total es todo lo pagado.
 const TITULO = { boleta: 'Boleta de venta electrónica', factura: 'Factura electrónica' };
+// "DOS Y 20/100 SOLES", como en la representación impresa de SUNAT
+const enLetras = (n) => montoEnLetras(n).replace(/ con (\d+\/100)/, ' y $1').toUpperCase();
 // Catálogo 01 (tipo de comprobante) y catálogo 06 (tipo de documento de identidad)
 const COD_TIPO = { factura: '01', boleta: '03' };
 const COD_DOC = { DNI: '1', RUC: '6' };
@@ -59,6 +61,7 @@ export default function Comprobante() {
   const [apagado, setApagado] = useState(false);   // el backend no tiene facturación electrónica configurada
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState('');
+  const [redondeos, setRedondeos] = useState([]);  // redondeo del efectivo de sus pagos (47 y 48)
   const autoEnviado = useRef(false);
 
   const cargarSunat = useCallback(async () => {
@@ -95,11 +98,17 @@ export default function Comprobante() {
     let cancelado = false;
     (async () => {
       const { data, error: e } = await supabase.from('comprobantes')
-        .select('*, prestamos(codigo), comprobante_pagos(pagos(id, codigo, interes, mora, fecha_pago, cuotas(numero)))')
+        .select('*, prestamos(codigo), comprobante_pagos(pagos(id, codigo, interes, mora, fecha_pago, metodo, cuotas(numero)))')
         .eq('id', id).single();
       if (cancelado) return;
       if (e) return setError('No se encontró el comprobante.');
       setC(data);
+      // sin 47/48 la tabla no existe: no se muestra nada
+      const ids = (data.comprobante_pagos || []).map((x) => x.pagos?.id).filter(Boolean);
+      if (ids.length) {
+        const { data: rs } = await supabase.from('redondeos_efectivo').select('*, cuotas!redondeos_efectivo_cuota_destino_fkey(numero)').in('pago_id', ids);
+        if (!cancelado) setRedondeos(rs || []);
+      }
     })();
     return () => { cancelado = true; };
   }, [id]);
@@ -142,7 +151,21 @@ export default function Comprobante() {
   const esFactura = c.tipo === 'factura';
   const num = numComprobante(c);
   const titulo = TITULO[c.tipo];
-  const cobradoCuota = Number(c.interes) + Number(c.capital || 0);   // lo cobrado de la cuota, con IGV
+  // Observación: préstamo, cuota, pagos y medios, y el redondeo del efectivo si lo hubo
+  const medios = [...new Set(pagos.map((g) => METODO[g.metodo]).filter(Boolean))].join(', ');
+  const textoRedondeo = redondeos.map((r) => {
+    const destino = r.cuotas?.numero;
+    if (r.tipo === 'descuento') return `Redondeo del efectivo + ${soles(r.monto)} (descuento en la cuota N.° ${destino})`;
+    if (r.tipo === 'traslado') return `Redondeo del efectivo − ${soles(r.monto)} (pasa a la cuota N.° ${destino})`;
+    return `Redondeo del efectivo − ${soles(r.monto)} (asumido por la empresa)`;
+  }).join(' · ');
+  const observacion = [
+    `Préstamo ${c.prestamos?.codigo ?? ''}`,
+    cuota ? `Cuota N.° ${cuota}` : null,
+    `Pago${pagos.length > 1 ? 's' : ''} interno${pagos.length > 1 ? 's' : ''} ${pagos.map((g) => g.codigo).join(', ')}`,
+    medios || null,
+    textoRedondeo || null,
+  ].filter(Boolean).join(' · ');
 
   return (
     <div className="pagina">
@@ -191,96 +214,84 @@ export default function Comprobante() {
         </section>
       )}
 
-      <article className="constancia comprobante">
-        <header className="constancia-cab">
-          <div>
-            <strong className="constancia-marca">{EMPRESA.razonSocial}</strong>
-            <div className="suave chico">Domicilio fiscal: {EMPRESA.domicilio}</div>
-            {sede && <div className="suave chico">Establecimiento anexo: Sede {sede.ciudad}, {sede.direccion}</div>}
+      <article className="boleta">
+        <header className="boleta-cab">
+          <div className="boleta-emisor">
+            <strong className="boleta-razon">{EMPRESA.razonSocial.toUpperCase()}</strong>
+            <div>{EMPRESA.domicilio.toUpperCase()}</div>
+            {sede && <div>SEDE {sede.ciudad.toUpperCase()}: {sede.direccion.toUpperCase()}</div>}
           </div>
-          <div className="comprobante-recuadro">
-            <span>R.U.C. N.º {EMPRESA.ruc}</span>
-            <strong>{titulo}</strong>
-            <span>{num}</span>
+          <div className="boleta-recuadro">
+            <strong>{titulo.toUpperCase()}</strong>
+            <strong>RUC: {EMPRESA.ruc}</strong>
+            <strong>{num}</strong>
           </div>
         </header>
 
-        <dl className="constancia-datos">
-          <div><dt>Fecha de emisión</dt><dd>{fecha(c.fecha_emision)}</dd></div>
-          <div><dt>Hora de emisión</dt><dd>{hora(c.created_at)}</dd></div>
-          <div><dt>{esFactura ? 'Señor(es) / razón social' : 'Adquirente'}</dt><dd>{c.cliente_nombre}</dd></div>
-          <div><dt>{c.doc_tipo === 'RUC' ? 'R.U.C.' : 'D.N.I.'}</dt><dd>{c.doc_numero}</dd></div>
-          {esFactura && <div><dt>Dirección del adquirente</dt><dd>{c.cliente_direccion || '—'}</dd></div>}
-          <div><dt>Tipo de moneda</dt><dd>Soles (PEN)</dd></div>
-          <div><dt>Tipo de operación</dt><dd>Venta interna (0101)</dd></div>
-          <div><dt>Forma de pago</dt><dd>Contado</dd></div>
-        </dl>
-
-        <div className="tabla-wrap">
-          <table className="tabla comprobante-detalle">
-            <thead>
-              <tr>
-                <th className="num">Cant.</th><th>U.M.</th><th>Descripción</th>
-                <th className="num">Valor unit.</th><th className="num">Precio unit.</th><th className="num">Valor de venta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cobradoCuota > 0 && (
-                <tr>
-                  <td className="num">1.00</td>
-                  <td>ZZ</td>
-                  <td>
-                    Cuota{cuota ? ` N.º ${cuota}` : ''} del préstamo {c.prestamos?.codigo} (gravado)
-                    {Number(c.capital) > 0 && Number(c.interes) > 0 && (
-                      <div className="suave chico">Interés {soles(c.interes)} + amortización de capital {soles(c.capital)}</div>
-                    )}
-                  </td>
-                  <td className="num">{dos(c.gravado)}</td>
-                  <td className="num">{dos(cobradoCuota)}</td>
-                  <td className="num">{dos(c.gravado)}</td>
-                </tr>
-              )}
-              {Number(c.inafecto) > 0 && (
-                <tr>
-                  <td className="num">1.00</td>
-                  <td>ZZ</td>
-                  <td>Mora por atraso{cuota ? ` de la cuota N.º ${cuota}` : ''} (inafecto)</td>
-                  <td className="num">{dos(c.inafecto)}</td>
-                  <td className="num">{dos(c.inafecto)}</td>
-                  <td className="num">{dos(c.inafecto)}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="boleta-datos">
+          <dl>
+            <div><dt>Fecha de Emisión</dt><dd><strong>{fecha(c.fecha_emision)} {hora(c.created_at).slice(0, 5)}</strong></dd></div>
+            <div><dt>Señor(es)</dt><dd><strong>{c.cliente_nombre.toUpperCase()}</strong></dd></div>
+            <div><dt>{c.doc_tipo}</dt><dd><strong>{c.doc_numero}</strong></dd></div>
+            <div><dt>Dirección del Cliente</dt><dd><strong>{(c.cliente_direccion || '—').toUpperCase()}</strong></dd></div>
+            <div><dt>Tipo de Moneda</dt><dd><strong>SOLES</strong></dd></div>
+            <div><dt>Observación</dt><dd>{observacion}</dd></div>
+          </dl>
+          <span className="boleta-forma">Forma de pago: Contado</span>
         </div>
 
-        <div className="comprobante-pie">
-          <div className="comprobante-qr">
-            {qr && <img src={qr} alt={`Código QR de la ${titulo.toLowerCase()} ${num}`} />}
-            {hash && <div className="chico"><span className="suave">Valor resumen:</span> <code>{hash}</code></div>}
+        <table className="boleta-detalle">
+          <thead>
+            <tr><th>Cantidad</th><th>Unidad Medida</th><th className="izq">Descripción</th><th className="der">Valor Unitario</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="der">1.00</td>
+              <td>UNIDAD</td>
+              <td className="izq">PAGO DE CUOTA{cuota ? ` N.° ${cuota}` : ''} DEL PRÉSTAMO {c.prestamos?.codigo}</td>
+              <td className="der">{dos(c.total)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="boleta-pie">
+          <div className="boleta-son">
+            <strong>SON: {enLetras(c.total)}</strong>
+            <p>Cuota (interés y capital): operación gravada con IGV (incluido en lo pagado).</p>
+            <p>Mora: operación inafecta.</p>
           </div>
-          <dl className="comprobante-totales">
-            <div><dt>Op. gravada</dt><dd>{soles(c.gravado)}</dd></div>
-            <div><dt>Op. exonerada</dt><dd>{soles(0)}</dd></div>
-            <div><dt>Op. inafecta</dt><dd>{soles(c.inafecto)}</dd></div>
-            <div><dt>Total descuentos</dt><dd>{soles(0)}</dd></div>
-            <div><dt>IGV (18 %)</dt><dd>{soles(c.igv)}</dd></div>
-            <div className="comprobante-total"><dt>Importe total</dt><dd>{soles(c.total)}</dd></div>
+          <dl className="boleta-totales">
+            {[
+              ['Sub Total Ventas', c.total],
+              ['Anticipos', 0],
+              ['Descuentos', 0],
+              ['Valor Venta (Op. Gravada)', c.gravado],
+              ['Op. Inafecta', c.inafecto],
+              ['Op. Exonerada', 0],
+              ['ISC', 0],
+              ['IGV (18 %)', c.igv],
+              ['Otros Cargos', 0],
+            ].map(([t, v]) => <div key={t}><dt>{t} :</dt><dd>{soles(v)}</dd></div>)}
+            <div className="boleta-total"><dt>Importe Total :</dt><dd>{soles(c.total)}</dd></div>
           </dl>
         </div>
-        <p className="chico"><strong>SON:</strong> {montoEnLetras(c.total).toUpperCase()}</p>
 
-        <footer className="constancia-pie suave chico">
-          Representación impresa de la {titulo.toLowerCase()} {num}.
-          {' '}Pago{pagos.length > 1 ? 's' : ''} {pagos.map((g) => g.codigo).join(', ')} · Préstamo {c.prestamos?.codigo}.
-          <br />
-          {sunat?.proveedor === 'sunat' && sunat.estado === 'aceptado'
-            ? <>Representación impresa del comprobante electrónico aceptado por SUNAT{sunat.modo === 'demo' ? ' en su entorno de pruebas (beta), sin efecto tributario' : ''}.</>
-            : sunat?.serie && sunat.proveedor !== 'sunat'
-            ? <>Emitido electrónicamente por Nubefact como {sunat.serie}-{sunat.numero}{sunat.modo === 'demo' ? ' (cuenta de pruebas, sin efecto tributario)' : ''}: el documento oficial es su PDF.</>
-            : 'Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.'}
-        </footer>
+        <div className="boleta-final">
+          <div className="boleta-qr">
+            {qr && <img src={qr} alt={`Código QR de la ${titulo.toLowerCase()} ${num}`} />}
+          </div>
+          <div className="boleta-representacion">Representación impresa de la {titulo.toLowerCase()}.</div>
+        </div>
+        {hash && <p className="boleta-hash">Valor resumen: <code>{hash}</code></p>}
       </article>
+
+      <p className="boleta-nota suave chico">
+        {sunat?.proveedor === 'sunat' && sunat.estado === 'aceptado'
+          ? <>Comprobante electrónico aceptado por SUNAT{sunat.modo === 'demo' ? ' en su entorno de pruebas (beta), sin efecto tributario' : ''}.</>
+          : sunat?.serie && sunat.proveedor !== 'sunat'
+          ? <>Emitido electrónicamente por Nubefact como {sunat.serie}-{sunat.numero}{sunat.modo === 'demo' ? ' (cuenta de pruebas, sin efecto tributario)' : ''}: el documento oficial es su PDF.</>
+          : 'Proyecto académico: emisor ficticio, el comprobante no fue enviado a SUNAT y su valor resumen es simulado.'}
+      </p>
     </div>
   );
 }

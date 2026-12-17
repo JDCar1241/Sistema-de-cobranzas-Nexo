@@ -64,7 +64,7 @@ function Simulador() {
         <dl>
           <div><dt>Total a pagar</dt><dd>{soles(r.total)}</dd></div>
           <div><dt>Intereses</dt><dd>{soles(r.interes)}</dd></div>
-          <div><dt>Tasa fija mensual</dt><dd>{TASA_MENSUAL_PCT}%</dd></div>
+          <div><dt>Tasa fija mensual</dt><dd>{pct(TASA_MENSUAL_PCT)}</dd></div>
           <div><dt>TCEA</dt><dd>{pct(TCEA_PCT)}</dd></div>
         </dl>
       </div>
@@ -114,7 +114,7 @@ export default function Landing() {
               {sede ? sede.lema : `Atendemos en ${SEDES.map((s) => s.ciudad).join(', ').replace(/, ([^,]*)$/, ' y $1')}.`}
             </p>
             <ul className="ld-beneficios">
-              <li><strong>Tasa fija {TASA_MENSUAL_PCT}% mensual</strong><span>No cambia durante el préstamo</span></li>
+              <li><strong>TCEA {pct(TCEA_PCT)} anual</strong><span>No cambia durante el préstamo</span></li>
               <li><strong>1 mes a 5 años</strong><span>Tú eliges el plazo</span></li>
               <li><strong>Hasta {soles(TOPE_CLIENTE)}</strong><span>Personas y empresas. Montos mayores, con aprobación del gerente</span></li>
             </ul>
@@ -183,7 +183,7 @@ export default function Landing() {
       <footer className="ld-pie">
         <p>
           <strong>Ejemplo:</strong> préstamo de {soles(EJEMPLO.monto)} a {textoPlazo(EJEMPLO.plazo)}, {EJEMPLO.plazo} cuotas
-          de {soles(ej.cuota)} cada 30 días. Total a pagar {soles(ej.total)}. Tasa efectiva mensual {TASA_MENSUAL_PCT}%.
+          de {soles(ej.cuota)} cada 30 días. Total a pagar {soles(ej.total)}. Tasa efectiva mensual {pct(TASA_MENSUAL_PCT)}.
           TCEA {pct(TCEA_PCT)} (tasa de costo efectivo anual, año de 360 días). TEA {pct(TCEA_PCT)}. Sin comisiones ni gastos.
           Si una cuota se paga tarde, se cobra una mora de {MORA_DIARIA_PCT} % diario sobre lo que falta pagar de esa cuota más la mora acumulada; si amortizas una parte de la cuota, la mora se detiene hasta el vencimiento de la cuota siguiente y luego corre solo sobre lo que quede.
         </p>

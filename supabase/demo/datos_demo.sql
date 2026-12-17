@@ -109,7 +109,7 @@ end $$;
 
 do $$
 declare
-  c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid; r record;
+  c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid; r record; v_saldo_q numeric;
 begin
   if not exists (select 1 from perfiles where rol = 'administrador' and activo) then
     raise exception 'Se necesita al menos un administrador activo';
@@ -144,10 +144,12 @@ begin
   perform pg_temp.demo_pagar(p, 2);
   perform pg_temp.demo_como('cobranzas', 'trujillo');
   select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
-  perform registrar_pago(q, 300, hoy(), 'efectivo'::metodo_pago);
-  perform registrar_pago(q, 150, hoy(), 'yape'::metodo_pago, '04512387');
-  perform pg_temp.demo_voucher(q, 'OP-204518', 120);
-  perform registrar_pago(q, 120, hoy(), 'transferencia'::metodo_pago, 'OP-204518');
+  -- partes de la cuota (sirven con cualquier tasa): 40 % en efectivo (un decimal), 25 % por Yape y 20 % por transferencia
+  select saldo into v_saldo_q from cuotas where id = q;
+  perform registrar_pago(q, trunc(v_saldo_q * 0.40, 1), hoy(), 'efectivo'::metodo_pago);
+  perform registrar_pago(q, round(v_saldo_q * 0.25, 2), hoy(), 'yape'::metodo_pago, '04512387');
+  perform pg_temp.demo_voucher(q, 'OP-204518', round(v_saldo_q * 0.20, 2));
+  perform registrar_pago(q, round(v_saldo_q * 0.20, 2), hoy(), 'transferencia'::metodo_pago, 'OP-204518');
 
   -- 5. Paga su cuota del mes por Yape antes de que venza
   c := pg_temp.demo_cliente('00000105', 'Ana', 'Flores Paredes', '900000105', 'trujillo', 68);

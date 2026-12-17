@@ -29,7 +29,7 @@ Las pantallas se actualizan en tiempo real: cuando entra un pago, las demás pan
 
 | Regla | Valor |
 | --- | --- |
-| Tasa | 30 % efectiva mensual (cada 30 días), fija; equivale a una TCEA de 2 229,81 % (año de 360 días) |
+| Tasa | TCEA de 30 % anual (año de 360 días, sin comisiones), fija: tasa efectiva de cada 30 días de 2,2104 %. Ej.: S/ 1 000 en 12 cuotas de S/ 95.79. Los préstamos anteriores conservan su tasa (30 % mensual) |
 | Cuotas | Sistema francés, una cada 30 días, de 1 a 60 cuotas (1 mes a 5 años) |
 | Monto mínimo | No hay: basta que sea mayor que cero |
 | Tope por cliente | S/ 10 000 de capital activo; si necesita más, el gerente aprueba una solicitud |
@@ -152,6 +152,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `46_judicial_360_dias.sql` | El préstamo pasa a cobranza judicial el día 360 (no a "1 año") desde el último abono o desde el vencimiento de la cuota impaga más antigua. Ej.: préstamo del 22/11/2025 sin pagos → judicial el 16/12/2026 |
 | `47_efectivo_un_decimal.sql` | En efectivo se cobra con un solo decimal (no hay monedas de 1 céntimo). Si al pagar en efectivo faltan menos de S/ 0.10, la cuota queda pagada y esos céntimos pasan a la cuota siguiente; si es la última, la empresa los asume. Cada caso queda en `redondeos_efectivo` |
 | `48_efectivo_hacia_arriba.sql` | En efectivo, si lo que falta tiene céntimos sueltos (S/ 2.16), el cliente elige: S/ 2.10 (los céntimos pasan a la cuota siguiente) o S/ 2.20 (el sobrante se descuenta de la cuota siguiente). En la última cuota solo hacia abajo. `redondeos_efectivo` anota el tipo: traslado, asumido o descuento |
+| `49_tcea_30_anual.sql` | Los préstamos nuevos pasan a una TCEA de 30 % anual (tasa mensual exacta 2,2104 %, guardada en el contrato de cada préstamo para el cronograma y el reparto interés/capital). Los ya otorgados no cambian |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

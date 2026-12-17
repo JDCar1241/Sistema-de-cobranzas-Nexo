@@ -102,7 +102,8 @@ export default function Contrato() {
   const esEmpresa = cli.tipo === 'juridica';
   const rep = cli.representantes;
   const ciudad = cli.sede ? nombreSede(sedes, cli.sede) : '';
-  const tasaMensual = Number(p.tasa_interes_pct);
+  // la tasa exacta del contrato (49): la columna solo tiene 2 decimales (2,21 % daría una TCEA de 29,99 %)
+  const tasaMensual = Number(firmado?.tasa_mensual ?? p.tasa_interes_pct);
   const tcea = tceaDeMensual(tasaMensual);
   // Condiciones firmadas: un adelanto posterior cambia el cronograma vigente,
   // pero el contrato muestra lo que se firmó.

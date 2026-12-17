@@ -1,11 +1,11 @@
 // Simulador de la landing pública (sin sesión no se puede llamar a simular_prestamo()).
 // Replica cronograma() de supabase/13_tasa_mensual_sin_parciales.sql: la base de datos es la que manda.
-//   * Tasa efectiva de 30 días: i = tasa mensual (30 %)
+//   * TCEA de 30 % anual (49_tcea_30_anual.sql): tasa efectiva de 30 días i = 1,30^(1/12) − 1 ≈ 2,21 %
 //   * Cuota fija (sistema francés); la última cuota absorbe el redondeo.
 
-export const TASA_MENSUAL_PCT = 30;  // debe coincidir con configuracion.tasa_interes_pct
+export const TCEA_PCT = 30;          // debe coincidir con configuracion.tcea_pct
+export const TASA_MENSUAL_PCT = (Math.pow(1 + TCEA_PCT / 100, 1 / 12) - 1) * 100;   // ≈ 2,2104 % (configuracion.tasa_interes_pct)
 export const MORA_DIARIA_PCT = 1;    // debe coincidir con configuracion.mora_diaria_pct (20_mora_y_extrajudicial.sql)
-export const TCEA_PCT = (Math.pow(1 + TASA_MENSUAL_PCT / 100, 12) - 1) * 100;   // 2 229,81 %
 export const PLAZO_MIN = 1;          // 1 mes
 export const PLAZO_MAX = 60;         // 5 años
 export const MONTO_MIN = 100;        // solo el inicio de la barra del simulador: el sistema no tiene monto mínimo

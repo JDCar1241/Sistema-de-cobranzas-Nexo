@@ -85,6 +85,12 @@ insert into perfiles (id, nombre, rol, sede, activo) values
 
 -- =====================================================================
 set t.grupo = '01 Configuración';
+select t.ok('Préstamos nuevos: TCEA de 30 % anual (49)',
+  (select valor from configuracion where clave = 'tcea_pct') = 30
+  and abs(power(1 + (select valor from configuracion where clave = 'tasa_interes_pct') / 100, 12) - 1.30) < 0.0000001);
+-- Las pruebas siguientes se escribieron con la tasa anterior (30 % mensual): se usa esa para
+-- conservar sus montos. El grupo 35 vuelve a la de 30 % anual y la prueba en un préstamo nuevo.
+update configuracion set valor = 30 where clave = 'tasa_interes_pct';
 select t.ok('Tasa 30 % mensual',       (select valor from configuracion where clave='tasa_interes_pct') = 30);
 select t.ok('Sin monto mínimo',         not exists (select 1 from configuracion where clave='monto_minimo'));
 select t.ok('Límite diario S/ 50 000',  (select valor from configuracion where clave='limite_diario_asesor') = 50000);
@@ -1215,6 +1221,24 @@ select t.ok('...hacia abajo sí: la empresa asume los céntimos y el préstamo s
   and (select count(*) from redondeos_efectivo where cuota_origen = :'hq3' and tipo = 'asumido') = 1);
 reset role;
 select t.ok('Los redondeos anteriores quedan con su tipo', (select bool_and((tipo = 'asumido') = (cuota_destino is null)) from redondeos_efectivo));
+
+-- =====================================================================
+set t.grupo = '35 Tasa de 30 % anual (TCEA)';
+update configuracion set valor = (power(1.30::numeric, 1.0 / 12) - 1) * 100 where clave = 'tasa_interes_pct';
+set role authenticated; set test.uid = :'AT';
+select t.ok('S/ 1 000 en 12 cuotas al 30 % anual: cuota de S/ 95.79', (select monto from simular_prestamo(1000, 12, hoy()) where numero = 1) = 95.79);
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000102', 'Cliente', 'TCEA 30', '987659102', 'trujillo') returning id as ct30 \gset
+select crear_prestamo(:'ct30', 1000, hoy(), 12) as pt30 \gset
+reset role;
+select t.ok('Total a pagar S/ 1 149.43', (select total_a_pagar = 1149.43 and monto_interes = 149.43 from prestamos where id = :'pt30'));
+select t.ok('El contrato guarda la tasa exacta (TCEA 30 %)',
+  (select abs(power(1 + (contrato ->> 'tasa_mensual')::numeric / 100, 12) - 1.30) < 0.0000001 from prestamos where id = :'pt30'));
+select t.ok('La columna muestra 2.21 % mensual', (select tasa_interes_pct = 2.21 from prestamos where id = :'pt30'));
+select t.ok('Interés de la cuota 1 con la tasa exacta: 1 000 × 2.2104 % = 22.10', (select interes = 22.10 from cuotas where prestamo_id = :'pt30' and numero = 1));
+select t.ok('Interés + capital = cuota en todas', (select bool_and(interes + capital = monto) from cuotas where prestamo_id = :'pt30'));
+select t.ok('Los capitales suman el préstamo', (select sum(capital) from cuotas where prestamo_id = :'pt30') = 1000);
+select t.ok('Los préstamos anteriores conservan su tasa y sus cuotas', (select tasa_interes_pct = 30 and total_a_pagar = 3761.45 from prestamos where id = :'p1'));
 
 -- ---------- Resultado ----------
 \o

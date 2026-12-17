@@ -612,14 +612,21 @@ export default function Pagos() {
       )}
 
       {hecho && (
-        <div className="alerta alerta-ok">
-          {hecho.pagos.length > 1 ? 'Pagos' : 'Pago'} de {soles(hecho.importe)} registrado
-          {hecho.mora > 0 ? <> ({soles(hecho.mora)} de mora).</> : '.'}
-          {hecho.saldoCuota > 0 && <> La cuota queda con {soles(hecho.saldoCuota)}.</>}
-          {hecho.textoRedondeo && <> {hecho.textoRedondeo}</>}
-          {' '}Saldo del préstamo: {soles(hecho.saldoPrestamo)}.
-          {' '}Pago{hecho.pagos.length > 1 ? 's' : ''} {hecho.pagos.map((g) => g.codigo).join(', ')}.
-          <div style={{ marginTop: '.5rem' }}>
+        <div className="pago-hecho" role="status">
+          <div className="pago-hecho-cab">
+            <span className="pago-recibido-check" aria-hidden="true">✓</span>
+            <div>
+              <span className="suave chico">{hecho.pagos.length > 1 ? 'Pagos registrados' : 'Pago registrado'} · {hecho.pagos.map((g) => g.codigo).join(', ')}</span>
+              <strong className="pago-hecho-monto">{soles(hecho.importe)}</strong>
+            </div>
+          </div>
+          <p className="pago-hecho-detalle">
+            {hecho.mora > 0 && <>Incluye {soles(hecho.mora)} de mora. </>}
+            {hecho.saldoCuota > 0 && <>La cuota queda con {soles(hecho.saldoCuota)}. </>}
+            {hecho.textoRedondeo && <>{hecho.textoRedondeo} </>}
+            Saldo del préstamo: <strong>{soles(hecho.saldoPrestamo)}</strong>.
+          </p>
+          <div>
             {hecho.comprobante
               ? <EnlaceComprobante comprobante={hecho.comprobante} boton />
               : hecho.pagos[0] && (
@@ -693,68 +700,68 @@ export default function Pagos() {
           <>
             <section className="bloque">
               <h2>2. Cuota a pagar</h2>
-              <div className={`resumen${mora > 0 ? '' : ' resumen-3'}`}>
-                <div className="resumen-item">
-                  <span className="suave chico">Cuota</span>
-                  <strong>N.º {pendiente.numero} de {cuotas.length}</strong>
+              <div className="cobro-cuota">
+                <div className="total-cobrar">
+                  <span className="total-cobrar-titulo">Total a cobrar</span>
+                  <strong className="total-cobrar-monto">{soles(totalCuota)}</strong>
+                  <span className="total-cobrar-desglose">
+                    Cuota {soles(saldoCuota)}{mora > 0 && <> + mora <strong className="txt-error">{soles(mora)}</strong></>}
+                  </span>
                 </div>
-                <div className="resumen-item">
-                  <span className="suave chico">Vence</span>
-                  <strong className={vencida ? 'txt-error' : ''}>
-                    {fecha(pendiente.fecha_vencimiento)}{vencida && ' (vencida)'}
-                  </strong>
-                </div>
-                <div className="resumen-item">
-                  <span className="suave chico">Saldo de la cuota</span>
-                  <strong>{soles(saldoCuota)}</strong>
-                </div>
-                {mora > 0 && (
-                  <div className="resumen-item">
-                    <span className="suave chico">Mora al {fecha(fechaPago)} ({cobro.dias} día(s) con mora)</span>
-                    <strong className="txt-error">{soles(mora)}</strong>
-                  </div>
-                )}
+                <dl className="cobro-cuota-datos">
+                  <div><dt>Cuota</dt><dd>N.º {pendiente.numero} de {cuotas.length}</dd></div>
+                  <div><dt>Vence</dt><dd className={vencida ? 'txt-error' : ''}>{fecha(pendiente.fecha_vencimiento)}{vencida && ' · vencida'}</dd></div>
+                  {mora > 0 && <div><dt>Días con mora</dt><dd className="txt-error">{cobro.dias}</dd></div>}
+                  {Number(pendiente.monto_pagado) > 0 && <div><dt>Ya abonado</dt><dd>{soles(pendiente.monto_pagado)}</dd></div>}
+                </dl>
               </div>
               {mora > 0 && (
-                <p className="ayuda">
-                  Total a cobrar: <strong>{soles(totalCuota)}</strong>. La mora es el 1 % diario sobre lo que falta de la cuota más la mora acumulada, y
-                  se cobra junto con ella: lo que se recibe cubre primero la mora y el resto va a la cuota. Si el cliente
-                  amortiza {abonoMinPct > 0 ? <>al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)})</> : 'una parte de la cuota'}, no corre
-                  mora hasta el vencimiento de la siguiente cuota; después vuelve a correr sobre lo que quede.
-                </p>
+                <details className="ayuda-plegable">
+                  <summary>¿Cómo se calcula la mora?</summary>
+                  <p className="ayuda">
+                    Es el 1 % diario sobre lo que falta de la cuota más la mora acumulada, y se cobra junto con ella: lo que
+                    se recibe cubre primero la mora y el resto va a la cuota. Si el cliente amortiza {abonoMinPct > 0
+                      ? <>al menos el {abonoMinPct} % de la cuota ({soles(minimoAbono)})</> : 'una parte de la cuota'}, no
+                    corre mora hasta el vencimiento de la siguiente cuota; después vuelve a correr sobre lo que quede.
+                  </p>
+                </details>
               )}
             </section>
 
             <section className="bloque">
               <h2>3. Pago</h2>
-              <div className="campo" style={{ maxWidth: 260 }}>
-                <label htmlFor="fechaPago">Fecha de pago</label>
-                <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={esAdmin ? fechaPago : hoy}
-                  disabled={!esAdmin} onChange={(e) => setFechaPago(e.target.value)} />
-                {!esAdmin && <p className="ayuda">Los pagos se registran con la fecha de hoy. Solo el administrador puede poner una fecha pasada.</p>}
-              </div>
-
-              {Number(pendiente.monto_pagado) > 0 && (
-                <div className="alerta alerta-aviso">
-                  Esta cuota ya tiene pagos parciales por {soles(pendiente.monto_pagado)}. Falta {soles(totalCuota)}
-                  {mora > 0 && <> (incluye {soles(mora)} de mora)</>}.
+              {esAdmin ? (
+                <div className="campo" style={{ maxWidth: 260 }}>
+                  <label htmlFor="fechaPago">Fecha de pago</label>
+                  <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={fechaPago}
+                    onChange={(e) => setFechaPago(e.target.value)} />
                 </div>
+              ) : (
+                <p className="fecha-pago-fija" title="Solo el administrador puede registrar un pago con fecha pasada">
+                  Fecha de pago: <strong>hoy, {fecha(hoy)}</strong>
+                </p>
               )}
 
               {partes.map((x, i) => (
                 <div className="medio-pago" key={i}>
                   {partes.length > 1 && <div className="medio-pago-titulo">Medio {i + 1}</div>}
-                  <div className="grid-3">
+                  <div className="medio-pago-fila">
                     <div className="campo">
-                      <label htmlFor={`metodo${i}`}>Medio de pago</label>
-                      <select id={`metodo${i}`} value={x.metodo} onChange={(e) => cambiarParte(i, 'metodo', e.target.value)}>
-                        {Object.entries(METODOS_CAJA).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-                      </select>
+                      <span className="etiqueta-campo" id={`metodo${i}`}>Medio de pago</span>
+                      <div className="segmentado medios-pago" role="group" aria-labelledby={`metodo${i}`}>
+                        {Object.entries(METODOS_CAJA).map(([v, t]) => (
+                          <button key={v} type="button" className={x.metodo === v ? 'activo' : ''} aria-pressed={x.metodo === v}
+                            onClick={() => cambiarParte(i, 'metodo', v)}>{t}</button>
+                        ))}
+                      </div>
                     </div>
-                    <div className="campo">
-                      <label htmlFor={`importe${i}`}>Importe (S/)</label>
-                      <input id={`importe${i}`} inputMode="decimal" value={x.importe}
-                        onChange={(e) => cambiarParte(i, 'importe', e.target.value.replace(',', '.'))} />
+                    <div className="campo campo-importe">
+                      <label htmlFor={`importe${i}`}>Importe</label>
+                      <div className="importe-grande">
+                        <span aria-hidden="true">S/</span>
+                        <input id={`importe${i}`} inputMode="decimal" value={x.importe} placeholder="0.00"
+                          onChange={(e) => cambiarParte(i, 'importe', e.target.value.replace(',', '.'))} />
+                      </div>
                     </div>
                   </div>
                   {x.metodo === 'efectivo' && (() => {
@@ -807,40 +814,49 @@ export default function Pagos() {
               {partes.length < 5 && (
                 <button type="button" className="btn-enlace" onClick={agregarMedio}>+ Pagar con otro medio también</button>
               )}
-              <p className="ayuda">
-                {textoRedondeo
-                  ? <strong>{textoRedondeo}</strong>
-                  : quedara > 0 && suma > 0
-                  ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong> y se completa con más pagos cuando el cliente pueda.</>
-                  : partes.length > 1 ? <>Total: <strong>{soles(suma)}</strong> de {soles(totalCuota)}.</>
-                  : 'Una cuota se puede pagar en varios pagos, con el mismo medio o con medios distintos.'}
-                {!prestamo.otra_sede && <>{' '}Si el cliente no está en la sede, envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.</>}
-              </p>
-            </section>
-
-            <section className="bloque">
-              <h2>Comprobante</h2>
-              <p className="ayuda">
-                Después de cobrar, el cliente elige <strong>boleta</strong> o <strong>factura</strong>.
-                {prestamo.es_empresa
-                  ? ' La factura lleva el RUC de la empresa.'
-                  : ' Para factura, una persona da su RUC 10 en ese momento.'}
-                {' '}El comprobante lleva todo el pago: la cuota (interés + capital, con IGV) y la mora (inafecta).
-              </p>
+              {!prestamo.otra_sede && (
+                <p className="ayuda">
+                  Una cuota se puede pagar en varios pagos y con medios distintos. Si el cliente no está en la sede,
+                  envíale el <Link className="enlace-cliente" to={`/prestamos/${prestamo.id}`}>link de pago</Link> desde el préstamo.
+                </p>
+              )}
             </section>
 
             {error && <div className="alerta alerta-error" role="alert">{error}</div>}
-            <div className="acciones">
-              {conQr && (
-                <p className="ayuda">
-                  {partes.length > 1
-                    ? 'Primero cobra el Yape o la transferencia en su recuadro: se registra solo y aquí queda lo que falta para los demás medios.'
-                    : 'Este pago se registra solo al cobrarlo en su recuadro.'}
-                </p>
-              )}
-              <button className="btn btn-auto" disabled={guardando || conQr || !(saldoCuota > 0)}>
-                {guardando ? 'Registrando…' : 'Registrar pago'}
-              </button>
+            <div className="resumen-cobro">
+              <div className="resumen-cobro-cifras">
+                <div>
+                  <span className="suave chico">Recibido</span>
+                  <strong>{soles(suma)}</strong>
+                </div>
+                <div>
+                  <span className="suave chico">de</span>
+                  <strong>{soles(totalCuota)}</strong>
+                </div>
+                <div className={`resumen-cobro-estado${textoRedondeo ? ' aviso' : quedara > 0 && suma > 0 ? ' parcial' : suma > 0 && quedara <= 0 ? ' completo' : ''}`}>
+                  {textoRedondeo
+                    ? textoRedondeo
+                    : quedara > 0 && suma > 0
+                    ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong></>
+                    : suma > 0 && quedara <= 0
+                    ? 'Cubre toda la cuota'
+                    : 'Escribe el importe que entrega el cliente'}
+                </div>
+              </div>
+              <div className="resumen-cobro-accion">
+                {conQr ? (
+                  <p className="ayuda">
+                    {partes.length > 1
+                      ? 'Primero cobra el Yape o la transferencia en su recuadro: se registra solo y aquí queda lo que falta para los demás medios.'
+                      : 'Este pago se registra solo al cobrarlo en su recuadro.'}
+                  </p>
+                ) : (
+                  <button className="btn btn-auto btn-grande" disabled={guardando || !(saldoCuota > 0) || !(suma > 0)}>
+                    {guardando ? 'Registrando…' : `Registrar pago de ${soles(suma)}`}
+                  </button>
+                )}
+                <span className="suave chico">Después de cobrar, el cliente elige boleta o factura.</span>
+              </div>
             </div>
           </>
         )}

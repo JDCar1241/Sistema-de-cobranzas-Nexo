@@ -171,6 +171,18 @@ p { margin: 0 0 1rem; }
 .btn-texto:hover { color: #fff; }
 
 .acciones { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+/* Barra de acciones que queda pegada abajo mientras se baja por un formulario largo */
+.acciones-fijas {
+  position: sticky; bottom: 0; z-index: 5; align-items: center;
+  margin: 1.5rem -1.6rem -1.6rem; padding: 1rem 1.6rem;
+  background: var(--superficie); border-top: 1px solid var(--borde);
+  border-radius: 0 0 var(--radio-grande) var(--radio-grande);
+  box-shadow: 0 -6px 16px rgba(6, 20, 27, .06);
+}
+.acciones-resumen { flex-basis: 100%; color: var(--suave); }
+/* Cronograma de la vista previa: se desplaza dentro de su recuadro, con la cabecera fija */
+.tabla-cronograma { max-height: 320px; overflow-y: auto; }
+.tabla-cronograma thead th { position: sticky; top: 0; z-index: 1; }
 
 /* ---------- formularios ---------- */
 label { display: block; font-weight: 600; font-size: .92rem; margin: 0 0 .3rem; color: var(--tinta); }
@@ -316,6 +328,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
   .contenido { padding: 1.25rem 1rem; }
   .grid-2 { grid-template-columns: 1fr; }
   .tarjeta { padding: 1.15rem; }
+  .acciones-fijas { margin: 1.25rem -1.15rem -1.15rem; padding: .85rem 1.15rem; }
   .acciones .btn-auto { flex: 1; }
   .resumen { grid-template-columns: 1fr 1fr; }
 }

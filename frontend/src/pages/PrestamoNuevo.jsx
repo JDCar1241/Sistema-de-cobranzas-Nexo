@@ -191,7 +191,7 @@ export default function PrestamoNuevo() {
         }
       : {
           titulo: '¿Registrar este préstamo?',
-          mensaje: 'Un préstamo registrado no se puede borrar. Revisa monto y cuotas con el cliente.',
+          mensaje: 'Un préstamo registrado no se puede borrar. Antes de registrarlo, imprime el contrato y que el cliente lo firme.',
           detalle,
           accion: `Registrar ${soles(montoNum)}`,
         });
@@ -474,7 +474,8 @@ export default function PrestamoNuevo() {
                 {excedeDia && (
                   <p className="suave chico">Las fechas cambiarán según el día en que el gerente apruebe la solicitud.</p>
                 )}
-                <div className="tabla-wrap">
+                {/* con muchas cuotas la tabla se desplaza sola: no empuja el botón de registrar */}
+                <div className="tabla-wrap tabla-cronograma">
                   <table className="tabla">
                     <thead><tr><th>Cuota</th><th>Vence</th><th>Monto</th></tr></thead>
                     <tbody>
@@ -491,7 +492,13 @@ export default function PrestamoNuevo() {
 
         {error && <div className="alerta alerta-error" role="alert">{error}</div>}
 
-        <div className="acciones">
+        {/* fija abajo: el botón siempre está a la vista, aunque el cronograma sea largo */}
+        <div className="acciones acciones-fijas">
+          {datosValidos && plan && (
+            <span className="acciones-resumen chico">
+              {cliente.nombre_mostrar} · {soles(montoNum)} en {plazoNum} cuota{plazoNum === 1 ? '' : 's'} de {soles(plan.cuotas[0]?.monto)}
+            </span>
+          )}
           <button className="btn btn-auto" disabled={guardando || !datosValidos}>
             {guardando ? 'Enviando…' : excedeDia ? 'Enviar solicitud al gerente' : 'Registrar préstamo'}
           </button>

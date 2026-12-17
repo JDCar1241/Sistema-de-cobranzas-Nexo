@@ -437,14 +437,13 @@ select t.err('Anónimo no inserta directo',
   'permission');
 reset role;
 set role authenticated; set test.uid = :'AT';
-select t.ok('Asesor de Trujillo solo ve Trujillo',
-  (select count(*) from reclamos) = 1 and (select sede from reclamos) = 'trujillo');
+select t.ok('El asesor no ve reclamos (53)', (select count(*) from reclamos) = 0);
 select t.err('Asesor no inserta directo',
   $$insert into reclamos (sede, cliente_nombre, cliente_tipo_doc, cliente_documento, cliente_telefono, cliente_email, cliente_domicilio, tipo, detalle, pedido) values ('trujillo','Spam Spam','DNI','99998888','900000009','s@x.pe','Calle 9 999','queja','xxxxxxxxxxxx','yyyyyy')$$,
   'permission');
 select t.err('Asesor no responde', format('select responder_reclamo(%L, %L)', :'rc1', 'Respuesta suficiente'), 'autorizado|permiso');
 set test.uid = :'CP';
-select t.ok('Cobranzas de Piura no ve Trujillo', (select count(*) from reclamos where sede = 'trujillo') = 0);
+select t.ok('El otro asesor tampoco', (select count(*) from reclamos) = 0);
 set test.uid = :'G';
 select t.ok('Gerente ve todas las sedes', (select count(*) from reclamos) = 2);
 select t.err('Respuesta muy corta', format('select responder_reclamo(%L, %L)', :'rc1', 'ok'), 'al menos 10');

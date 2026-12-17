@@ -2,7 +2,7 @@
 -- 40 · VALIDAR EL RUC ANTES DE EMITIR UNA FACTURA
 -- Ejecutar DESPUÉS de 01..39. Se puede ejecutar más de una vez.
 --
--- Al cobrar, si el cliente pide factura, la caja escribe su RUC y Nexo lo
+-- Al cobrar, si el cliente pide factura, la caja escribe su RUC y Préstamos Castillo lo
 -- valida antes de emitirla:
 --   * 11 dígitos, empieza en 10 (persona natural) o 20 (empresa).
 --   * Dígito verificador correcto (módulo 11 de SUNAT).
@@ -10,7 +10,7 @@
 --   * Empresa: debe ser RUC 20 y el mismo que tiene registrado.
 -- Si es válido, queda guardado en la ficha del cliente y la factura sale
 -- con ese RUC (37_factura_persona_con_ruc.sql).
--- Nota: Nexo no consulta el padrón de SUNAT (si el RUC está activo y habido).
+-- Nota: Préstamos Castillo no consulta el padrón de SUNAT (si el RUC está activo y habido).
 --
 --  1. ruc_valido(): formato y dígito verificador.
 --  2. clientes: todo RUC nuevo o modificado debe ser válido.

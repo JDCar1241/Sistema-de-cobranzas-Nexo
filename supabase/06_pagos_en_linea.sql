@@ -41,7 +41,7 @@ create table if not exists pagos_mercado_pago (
   enlace_id     uuid not null references enlaces_pago(id),
   importe       numeric(12,2) not null,
   estado        text not null check (estado in ('registrado', 'revisar')),
-  pago_id       uuid references pagos(id),        -- primer pago generado en Nexo
+  pago_id       uuid references pagos(id),        -- primer pago generado en el sistema
   nota          text,                             -- motivo si quedó en 'revisar'
   created_at    timestamptz not null default now()
 );

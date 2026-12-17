@@ -172,7 +172,7 @@ export default function Login() {
               <footer className="lg-pie-pagina">
           <Link to="/libro-de-reclamaciones">Libro de Reclamaciones</Link>
           <br />
-          Nexo · Norte del Perú · {new Date().getFullYear()}
+          Préstamos Castillo · Norte del Perú · {new Date().getFullYear()}
         </footer>
       </main>
     </div>

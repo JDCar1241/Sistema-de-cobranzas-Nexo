@@ -150,7 +150,7 @@ async function achicarFoto(archivo) {
 }
 
 // Cobro por transferencia: N.º de operación + foto del voucher. El backend la lee con IA y,
-// si todo coincide (N.º, monto, fecha y beneficiario Nexo), el pago se registra al instante
+// si todo coincide (N.º, monto, fecha y beneficiario Préstamos Castillo), el pago se registra al instante
 // (33_transferencias_con_voucher.sql).
 function CobroTransferencia({ prestamo, importe, mora, total, onPagado }) {
   const [referencia, setReferencia] = useState('');
@@ -160,11 +160,11 @@ function CobroTransferencia({ prestamo, importe, mora, total, onPagado }) {
   const [error, setError] = useState('');
   const [motivos, setMotivos] = useState([]);
   const entrada = useRef(null);
-  const [cuentaNexo, setCuentaNexo] = useState(null);
+  const [cuentaEmpresa, setCuentaEmpresa] = useState(null);
 
   useEffect(() => {
     let vivo = true;
-    api('/pagos-en-linea/config').then((c) => { if (vivo) setCuentaNexo(c.cuenta_nexo ?? null); }).catch(() => {});
+    api('/pagos-en-linea/config').then((c) => { if (vivo) setCuentaEmpresa(c.cuenta_empresa ?? c.cuenta_nexo ?? null); }).catch(() => {});
     return () => { vivo = false; };
   }, []);
 
@@ -212,12 +212,12 @@ function CobroTransferencia({ prestamo, importe, mora, total, onPagado }) {
   return (
     <div className="cobro-transferencia">
       <span className="transferencia-marca">Cobrar transferencia</span>
-      {cuentaNexo && (
-        <dl className="cuenta-nexo">
-          <div><dt>Titular</dt><dd>{cuentaNexo.titular}</dd></div>
-          {cuentaNexo.banco && <div><dt>Banco</dt><dd>{cuentaNexo.banco}</dd></div>}
-          {cuentaNexo.cuenta && <div><dt>N.º de cuenta</dt><dd>{cuentaNexo.cuenta}</dd></div>}
-          {cuentaNexo.cci && <div><dt>CCI</dt><dd>{cuentaNexo.cci}</dd></div>}
+      {cuentaEmpresa && (
+        <dl className="cuenta-empresa">
+          <div><dt>Titular</dt><dd>{cuentaEmpresa.titular}</dd></div>
+          {cuentaEmpresa.banco && <div><dt>Banco</dt><dd>{cuentaEmpresa.banco}</dd></div>}
+          {cuentaEmpresa.cuenta && <div><dt>N.º de cuenta</dt><dd>{cuentaEmpresa.cuenta}</dd></div>}
+          {cuentaEmpresa.cci && <div><dt>CCI</dt><dd>{cuentaEmpresa.cci}</dd></div>}
         </dl>
       )}
       <ol className="qr-pasos chico">

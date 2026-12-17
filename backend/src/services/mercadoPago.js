@@ -72,7 +72,7 @@ export function cuerpoPreferencia({ enlaceId, importe, titulo, descripcion, corr
     expiration_date_from: new Date().toISOString(),
     expiration_date_to: venceAt.toISOString(),
     payment_methods: { installments: 1 },
-    statement_descriptor: 'NEXO COBRANZAS',
+    statement_descriptor: 'PRESTAMOS CASTILLO',
   };
   // Volver solo a la página de resultado tras pagar; MP lo rechaza si la dirección no es https
   if (front.startsWith('https://')) cuerpo.auto_return = 'approved';
@@ -167,7 +167,7 @@ export async function tokenYape({ celular, otp }) {
   return json.id;
 }
 
-// Paso 2: el pago, ligado al link de Nexo por external_reference (así lo registra registrar_pago_en_linea)
+// Paso 2: el pago, ligado al link del sistema por external_reference (así lo registra registrar_pago_en_linea)
 export function crearPagoYape({ token, importe, enlaceId, descripcion, correo }) {
   const cuerpo = {
     token,
@@ -177,7 +177,7 @@ export function crearPagoYape({ token, importe, enlaceId, descripcion, correo })
     payment_method_id: 'yape',
     payer: { email: correo },
     external_reference: enlaceId,
-    statement_descriptor: 'NEXO COBRANZAS',
+    statement_descriptor: 'PRESTAMOS CASTILLO',
   };
   if (env.publicApiUrl) cuerpo.notification_url = `${env.publicApiUrl}/api/pagos-en-linea/webhook`;
   return llamar('POST', '/v1/payments', cuerpo, { 'X-Idempotency-Key': enlaceId }, { conMotivo: true });

@@ -9,7 +9,7 @@ import { HttpError } from '../utils/HttpError.js';
 export const MODELO_VOUCHER = 'claude-haiku-5-5';
 
 const cliente = env.anthropicApiKey ? new Anthropic({ apiKey: env.anthropicApiKey, timeout: 60_000 }) : null;
-export const voucherIAActivo = () => !!cliente && env.nexoBeneficiario.length > 0;
+export const voucherIAActivo = () => !!cliente && env.empresaBeneficiario.length > 0;
 
 const Leido = z.object({
   es_comprobante_de_pago: z.boolean(),
@@ -78,13 +78,13 @@ function restarDias(iso, dias) {
   return d.toISOString().slice(0, 10);
 }
 
-// ¿El destino es Nexo? Por nombre (palabras clave) o por los dígitos visibles de la cuenta
-function esBeneficiarioNexo(leido) {
+// ¿El destino es Préstamos Castillo? Por nombre (palabras clave) o por los dígitos visibles de la cuenta
+function esBeneficiarioEmpresa(leido) {
   const nombre = sinTildes(leido.beneficiario_nombre);
-  if (nombre && env.nexoBeneficiario.some((k) => nombre.includes(sinTildes(k)))) return true;
+  if (nombre && env.empresaBeneficiario.some((k) => nombre.includes(sinTildes(k)))) return true;
   const visibles = String(leido.beneficiario_cuenta ?? '').replace(/\D/g, '');
   if (visibles.length >= 3) {
-    return env.nexoCuentas.some((c) => c.replace(/\D/g, '').endsWith(visibles.slice(-4)));
+    return env.empresaCuentas.some((c) => c.replace(/\D/g, '').endsWith(visibles.slice(-4)));
   }
   return false;
 }
@@ -112,9 +112,9 @@ export function compararVoucher(leido, { referencia, importe, hoy }) {
     motivos.push(`El voucher es del ${leido.fecha}: solo se aceptan operaciones de los últimos ${DIAS_ATRAS} días.`);
   }
 
-  if (!esBeneficiarioNexo(leido)) {
+  if (!esBeneficiarioEmpresa(leido)) {
     const destino = leido.beneficiario_nombre || leido.beneficiario_cuenta || 'no se ve';
-    motivos.push(`El beneficiario no es Nexo (destino: ${destino}). Puede que el cliente haya pagado a otra cuenta.`);
+    motivos.push(`El beneficiario no es Préstamos Castillo (destino: ${destino}). Puede que el cliente haya pagado a otra cuenta.`);
   }
 
   if (leido.senales_de_edicion.length) {

@@ -2,7 +2,7 @@
 -- 41 · ENVÍO DE COMPROBANTES A SUNAT (por medio de Nubefact)
 -- Ejecutar DESPUÉS de 01..40. Se puede ejecutar más de una vez.
 --
--- Cada boleta o factura de Nexo se envía a Nubefact (proveedor de facturación
+-- Cada boleta o factura de Préstamos Castillo se envía a Nubefact (proveedor de facturación
 -- electrónica), que la firma, la envía a SUNAT y devuelve el PDF, el XML, la
 -- constancia de recepción (CDR), el hash y el texto del código QR.
 -- Lo hace el backend (services/nubefact.js) con la clave de servicio; aquí solo
@@ -62,7 +62,7 @@ notify pgrst, 'reload schema';
 
 -- =====================================================================
 -- VERIFICACIÓN:
---   select c.serie || '-' || c.numero as nexo, s.estado, s.serie || '-' || s.numero as sunat, s.mensaje
+--   select c.serie || '-' || c.numero as sistema, s.estado, s.serie || '-' || s.numero as sunat, s.mensaje
 --     from comprobantes c left join comprobantes_sunat s on s.comprobante_id = c.id
 --    order by c.created_at desc;
 -- =====================================================================

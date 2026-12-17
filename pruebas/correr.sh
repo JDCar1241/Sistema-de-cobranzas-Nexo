@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pruebas automáticas de la base de datos de Nexo.
+# Pruebas automáticas de la base de datos de Préstamos Castillo.
 # Crea una base nueva en un PostgreSQL local, carga supabase/01..NN en orden
 # (imitando Supabase) y comprueba reglas de negocio y permisos.
 # Uso:  PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=... bash pruebas/correr.sh
@@ -7,7 +7,7 @@
 #   create role anon nologin; create role authenticated nologin;
 #   create role service_role nologin bypassrls;
 set -e
-DB=${DB:-nexo_pruebas}
+DB=${DB:-castillo_pruebas}
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 psql -qc "drop database if exists $DB" -c "create database $DB" >/dev/null 2>&1
 for f in "$RAIZ/pruebas/supabase_simulado.sql" "$RAIZ"/supabase/[0-9]*.sql; do

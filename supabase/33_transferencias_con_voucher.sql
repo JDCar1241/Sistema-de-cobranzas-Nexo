@@ -4,7 +4,7 @@
 --
 -- En caja, el cajero escribe el N.º de operación y toma una foto del voucher.
 -- El backend la lee con IA (Claude Haiku) y compara lo leído con lo escrito:
--- N.º de operación, monto, moneda, fecha y beneficiario (Nexo). Quien decide
+-- N.º de operación, monto, moneda, fecha y beneficiario (Préstamos Castillo). Quien decide
 -- es el código del backend, no la IA. Si todo coincide, el pago se registra
 -- al instante; si no, el cajero ve el motivo y se lo dice al cliente.
 --

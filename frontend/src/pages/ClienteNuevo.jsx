@@ -539,7 +539,7 @@ export default function ClienteNuevo() {
               : <>Yo, <strong>{nombreDeclarante(f, false) || '(nombre del cliente)'}</strong>, con
                   DNI <strong>{f.dni || '—'}</strong>,</>}
             {' '}declaro bajo juramento que los datos que entrego son verdaderos, que el teléfono, correo y dirección
-            me pertenecen y que autorizo a Nexo a usarlos para comunicarse conmigo sobre mis préstamos y cobranzas.
+            me pertenecen y que autorizo a Préstamos Castillo a usarlos para comunicarse conmigo sobre mis préstamos y cobranzas.
             Si algún dato fuera falso, asumo la responsabilidad que corresponda según ley.
           </p>
           <label className="check">

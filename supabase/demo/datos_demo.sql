@@ -1,5 +1,5 @@
 -- =====================================================================
--- DATOS DE DEMOSTRACIÓN (todos ficticios) para presentar Nexo
+-- DATOS DE DEMOSTRACIÓN (todos ficticios) para presentar Préstamos Castillo
 -- Ejecutar UNA vez en el SQL Editor de Supabase, después de 01..17.
 --
 -- Crea 13 clientes en Trujillo, Piura y Chiclayo con casos distintos:

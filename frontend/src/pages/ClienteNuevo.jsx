@@ -349,9 +349,10 @@ export default function ClienteNuevo() {
         </div>
         {creado.avisoRep && <div className="alerta alerta-aviso">{creado.avisoRep}</div>}
         <div className="acciones">
-          <button className="btn btn-auto" onClick={otro}>Registrar otro cliente</button>
+          {/* lo siguiente suele ser darle su préstamo: el formulario se abre con este cliente */}
+          <Link className="btn btn-auto" to="/prestamos/nuevo" state={{ clienteId: creado.id }}>Registrar préstamo</Link>
+          <button className="btn btn-sec btn-auto" onClick={otro}>Registrar otro cliente</button>
           <Link className="btn btn-sec btn-auto" to={`/clientes/${creado.id}`}>Ver detalle</Link>
-          <Link className="btn btn-sec btn-auto" to="/clientes">Ver clientes</Link>
         </div>
       </div>
     );

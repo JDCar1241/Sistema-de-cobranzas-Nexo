@@ -86,7 +86,7 @@ export default function Usuarios() {
       if (!form.nombre.trim()) return setErrorForm('Falta el nombre.');
       if (form.dni && !/^\d{8}$/.test(form.dni)) return setErrorForm('El DNI debe tener 8 dígitos (o déjalo vacío).');
       if (!VEN_TODAS.includes(form.rol) && !form.sede)
-        return setErrorForm('Elige la sede: asesores y cobranzas solo trabajan con su sede.');
+        return setErrorForm('Elige la sede: los asesores solo trabajan con su sede.');
     }
     if (!(await confirmarCambios())) return;
 
@@ -237,8 +237,8 @@ export default function Usuarios() {
 
                 <div className="chips">
                   {porRol.map(([r, n]) => <span key={r} className="chip">{ETIQUETA_ROL[r]} · {n}</span>)}
-                  {!cargando && !g.alerta && g.clave !== DIRECCION && !porRol.some(([r]) => r === 'cobranzas') && (
-                    <span className="chip chip-aviso">Sin cobranzas</span>
+                  {!cargando && !g.alerta && g.clave !== DIRECCION && !porRol.some(([r]) => r === 'asesor') && (
+                    <span className="chip chip-aviso">Sin asesor</span>
                   )}
                 </div>
 

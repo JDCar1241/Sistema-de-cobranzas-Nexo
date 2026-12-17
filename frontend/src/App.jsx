@@ -43,8 +43,8 @@ const PANTALLAS = {
   'usuarios/nuevo': UsuarioNuevo,
 };
 
-const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
-const VEN_PAGOS = ['administrador', 'cobranzas', 'gerente'];
+const TODOS = ['administrador', 'asesor', 'gerente'];
+const VEN_PAGOS = ['administrador', 'asesor', 'gerente'];
 
 const Cargando = () => <p className="estado-pantalla" role="status">Cargando…</p>;
 

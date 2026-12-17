@@ -1,6 +1,6 @@
 // Fuente única de las pantallas: de aquí salen el menú, las rutas y los permisos.
 // Cada ruta necesita su componente en PANTALLAS (App.jsx).
-const TODOS = ['administrador', 'asesor', 'cobranzas', 'gerente'];
+const TODOS = ['administrador', 'asesor', 'gerente'];
 const REGISTRAN = ['administrador', 'asesor'];
 
 export const RUTAS = [
@@ -17,9 +17,9 @@ export const RUTAS = [
     descripcion: 'Préstamos que superan el límite diario y esperan aprobación' },
   { path: 'reclamos', titulo: 'Reclamos', hu: 'HU??', roles: TODOS,
     descripcion: 'Libro de Reclamaciones: reclamos y quejas de clientes' },
-  { path: 'pagos', titulo: 'Pagos', hu: 'HU07', roles: ['administrador', 'cobranzas'],
+  { path: 'pagos', titulo: 'Pagos', hu: 'HU07', roles: ['administrador', 'asesor'],
     descripcion: 'Registrar el pago de una cuota' },
-  { path: 'cobranza', titulo: 'Por cobrar', hu: 'HU10', roles: ['administrador', 'cobranzas'],
+  { path: 'cobranza', titulo: 'Por cobrar', hu: 'HU10', roles: ['administrador', 'asesor'],
     descripcion: 'Clientes con cuotas vencidas para contactar' },
   { path: 'indicadores', titulo: 'Indicadores', hu: 'HU11', roles: ['administrador', 'gerente'],
     descripcion: 'Situación general de préstamos y cobranzas' },
@@ -38,6 +38,5 @@ export const rutasDeMenu = (rol) =>
 export const ETIQUETA_ROL = {
   administrador: 'Administrador',
   asesor: 'Asesor',
-  cobranzas: 'Encargado de cobranzas',
   gerente: 'Gerente',
 };

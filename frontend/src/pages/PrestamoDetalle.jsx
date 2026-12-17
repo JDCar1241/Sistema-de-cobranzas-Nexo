@@ -11,7 +11,7 @@ import LinkDePago from '../components/LinkDePago.jsx';
 import ElegirComprobante from '../components/ElegirComprobante.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
-const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
+const VEN_PAGOS = ['administrador', 'gerente', 'asesor'];
 
 function estadoEnlace(e) {
   if (e.estado === 'pagado') return ['badge-vigente', 'Pagado'];
@@ -126,7 +126,7 @@ export default function PrestamoDetalle() {
   const conAdelanto = new Set(pagos.filter((g) => g.es_adelanto).map((g) => g.cuotas?.numero));
   const ahorroTotal = adelantos.reduce((s, a) => s + Number(a.ahorro_intereses), 0);
   const extrajudicial = p.estado_actual === 'extrajudicial';
-  const puedeCobrar = ['administrador', 'cobranzas'].includes(rol) && p.estado_actual !== 'cancelado' && !extrajudicial;
+  const puedeCobrar = ['administrador', 'asesor'].includes(rol) && p.estado_actual !== 'cancelado' && !extrajudicial;
   const mora = Number(p.mora_pendiente || 0);
   const conMora = cuotas.some((q) => q.mora !== undefined);   // la base ya calcula mora
 
@@ -372,7 +372,7 @@ export default function PrestamoDetalle() {
                         const c = cp?.comprobantes;
                         return c
                           ? <Link className="enlace-cliente" to={`/comprobantes/${c.id}`}>{TIPO_COMPROBANTE[c.tipo]} {numComprobante(c)}</Link>
-                          : ['administrador', 'cobranzas'].includes(rol)
+                          : ['administrador', 'asesor'].includes(rol)
                             ? <ElegirComprobante pagoId={g.id} compacto esEmpresa={cli?.tipo === 'juridica'}
                                 rucConocido={cli?.ruc ?? ''} onEmitido={() => setVersion((v) => v + 1)} />
                             : <span className="suave chico">Sin comprobante</span>;

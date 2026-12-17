@@ -8,6 +8,7 @@ import { useRol } from '../lib/useRol';
 import { useConfirmar } from '../components/Confirmar.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
 import ElegirComprobante from '../components/ElegirComprobante.jsx';
+import CampoFecha from '../components/CampoFecha.jsx';
 
 // Cierra en Mercado Pago los links que quedaron anulados al pagar (no bloquea la pantalla)
 const cerrarLinksAnulados = (prestamoId) =>
@@ -726,7 +727,7 @@ export default function Pagos() {
               {esAdmin ? (
                 <div className="campo" style={{ maxWidth: 260 }}>
                   <label htmlFor="fechaPago">Fecha de pago</label>
-                  <input id="fechaPago" type="date" min={prestamo?.fecha_minima} max={hoy} value={fechaPago}
+                  <CampoFecha id="fechaPago" min={prestamo?.fecha_minima} max={hoy} value={fechaPago}
                     onChange={(e) => setFechaPago(e.target.value)} />
                 </div>
               ) : (

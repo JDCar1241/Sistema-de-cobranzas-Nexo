@@ -1125,3 +1125,14 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .caja-sesion .acciones { margin-top: .6rem; }
 .cierre-form { margin-top: .6rem; }
 .acciones-caja { margin-top: .5rem; }
+
+/* Campo de fecha dd/mm/aaaa (CampoFecha.jsx) */
+.campo-fecha { position: relative; display: flex; align-items: stretch; gap: .35rem; }
+.campo-fecha > input[type="text"] { flex: 1; min-width: 0; }
+.campo-fecha-cal {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 .6rem;
+  border: 1px solid var(--borde); border-radius: var(--radio, 8px); background: var(--superficie);
+  color: inherit; cursor: pointer;
+}
+.campo-fecha-cal:disabled { opacity: .5; cursor: not-allowed; }
+.campo-fecha-nativo { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }

@@ -5,6 +5,7 @@ import { soles, fecha, hoyLima, pct, tceaDeMensual, estadoTexto } from '../lib/f
 import { useConfirmar } from '../components/Confirmar.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { consultarRuc } from '../lib/api';
+import CampoFecha from '../components/CampoFecha.jsx';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -483,7 +484,7 @@ export default function PrestamoNuevo() {
             </div>
             <div className="campo">
               <label htmlFor="fecha">Fecha de otorgamiento</label>
-              <input id="fecha" type="date" value={fechaIni} disabled={excedeDia}
+              <CampoFecha id="fecha" value={fechaIni} disabled={excedeDia}
                 onChange={(e) => setFechaIni(e.target.value)} />
               {excedeDia && <p className="ayuda">Será la fecha en que el gerente apruebe.</p>}
             </div>

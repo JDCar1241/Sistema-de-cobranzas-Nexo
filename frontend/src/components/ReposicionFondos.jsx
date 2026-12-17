@@ -5,6 +5,7 @@ import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fecha, fechaHora, hoyLima } from '../lib/fmt';
 import { useConfirmar } from './Confirmar.jsx';
+import CampoFecha from './CampoFecha.jsx';
 
 // Caja de efectivo por sede y reposición de fondos (54_caja_y_reposicion.sql).
 // Apertura y cierre de caja (55_apertura_y_cierre_de_caja.sql).
@@ -268,11 +269,11 @@ function Historial({ filas, onHecho, puedeCancelar = false, sedes = null }) {
         </div>
         <div className="campo">
           <label htmlFor="h_desde">Desde</label>
-          <input id="h_desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} />
+          <CampoFecha id="h_desde" value={desde} onChange={(e) => setDesde(e.target.value)} />
         </div>
         <div className="campo">
           <label htmlFor="h_hasta">Hasta</label>
-          <input id="h_hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+          <CampoFecha id="h_hasta" value={hasta} onChange={(e) => setHasta(e.target.value)} />
         </div>
       </div>
       {error && <div className="alerta alerta-error" role="alert">{error}</div>}

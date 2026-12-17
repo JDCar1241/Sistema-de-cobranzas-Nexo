@@ -7,7 +7,6 @@ import { soles, fecha, fechaHora, hoyLima, pct, METODO, estadoTexto, numComproba
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { api } from '../lib/api';
-import LinkDePago from '../components/LinkDePago.jsx';
 import ElegirComprobante from '../components/ElegirComprobante.jsx';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
@@ -37,7 +36,6 @@ export default function PrestamoDetalle() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const [enlaces, setEnlaces] = useState([]);
-  const [verLink, setVerLink] = useState(false);
   const [verificando, setVerificando] = useState(null);
   const [avisoEnlace, setAvisoEnlace] = useState(null);
   const [version, setVersion] = useState(0);          // se sube para volver a leer todo
@@ -157,20 +155,10 @@ export default function PrestamoDetalle() {
           <a className="btn btn-sec btn-auto" href={`/prestamos/${p.id}/contrato?pdf=1`} target="_blank" rel="noreferrer"
             title="En la ventana de impresión elige «Guardar como PDF»">Descargar PDF</a>
           {puedeCobrar && (
-            <button type="button" className="btn btn-sec btn-auto" onClick={() => setVerLink(!verLink)}>
-              Link de pago
-            </button>
-          )}
-          {puedeCobrar && (
             <Link className="btn btn-auto" to="/pagos" state={{ prestamoId: p.id }}>Registrar pago</Link>
           )}
         </div>
       </div>
-
-      {verLink && puedeCobrar && (
-        <LinkDePago prestamoId={p.id} clienteId={p.cliente_id} telefono={p.telefono}
-          onCerrar={() => setVerLink(false)} onEnviado={recargar} />
-      )}
 
       {extrajudicial && (
         <div className="alerta alerta-error" role="status">

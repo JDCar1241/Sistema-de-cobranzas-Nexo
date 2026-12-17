@@ -58,13 +58,17 @@ async function llamar(ruta, cuerpo) {
     throw new HttpError(429, 'Se acabaron las consultas a RENIEC/SUNAT del plan. Avisa al administrador para que agregue un token nuevo.');
   }
 
+  const motivos = [];
   for (const token of disponibles) {
     const resp = await pedir(ruta, cuerpo, token);
     if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
       const cuerpoError = await resp.json().catch(() => null);
-      const agotado = resp.status !== 429 || cuerpoError?.code === 'PLAN_LIMIT_REACHED';
-      console.error(`[apiperu] token …${token.slice(-4)} ${resp.status} ${cuerpoError?.code || ''}: se prueba el siguiente`);
-      if (agotado) agotadoHasta.set(token, ahora + PAUSA_AGOTADO);
+      const invalido = resp.status !== 429;
+      const agotado = invalido || cuerpoError?.code === 'PLAN_LIMIT_REACHED';
+      console.error(`[apiperu] token …${token.slice(-4)} ${resp.status} ${cuerpoError?.code || ''} ${cuerpoError?.message || ''}`);
+      motivos.push(`…${token.slice(-4)}: ${invalido ? 'token no válido' : cuerpoError?.code === 'PLAN_LIMIT_REACHED' ? 'plan agotado' : 'demasiadas consultas seguidas'}`);
+      // un token no válido no se pausa: puede ser que recién lo cambiaron en Render
+      if (agotado && !invalido) agotadoHasta.set(token, ahora + PAUSA_AGOTADO);
       continue;
     }
     const json = await resp.json().catch(() => null);
@@ -74,7 +78,7 @@ async function llamar(ruta, cuerpo) {
     guardarCache(clave, ruta, json.data);
     return json.data;
   }
-  throw new HttpError(429, 'Se acabaron las consultas a RENIEC/SUNAT del plan. Avisa al administrador para que agregue un token nuevo.');
+  throw new HttpError(429, `No hay consultas a RENIEC/SUNAT disponibles (${motivos.join('; ')}). Avisa al administrador para que revise el token de apiperu.`);
 }
 
 export async function consultarDni(dni) {

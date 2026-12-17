@@ -17,7 +17,6 @@ const PrestamoNuevo = lazy(() => import('./pages/PrestamoNuevo.jsx'));
 const PrestamoDetalle = lazy(() => import('./pages/PrestamoDetalle.jsx'));
 const Pagos = lazy(() => import('./pages/Pagos.jsx'));
 const Comprobante = lazy(() => import('./pages/Comprobante.jsx'));
-const Cobranza = lazy(() => import('./pages/Cobranza.jsx'));
 const Indicadores = lazy(() => import('./pages/Indicadores.jsx'));
 const Reportes = lazy(() => import('./pages/Reportes.jsx'));
 const Usuarios = lazy(() => import('./pages/Usuarios.jsx'));
@@ -36,7 +35,6 @@ const PANTALLAS = {
   'solicitudes': Solicitudes,
   'reclamos': Reclamos,
   'pagos': Pagos,
-  'cobranza': Cobranza,
   'indicadores': Indicadores,
   'reportes': Reportes,
   'usuarios': Usuarios,

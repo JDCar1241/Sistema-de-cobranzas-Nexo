@@ -31,7 +31,6 @@ export const ICONO_RUTA = {
   'solicitudes': 'inbox',
   'reclamos': 'alert',
   'pagos': 'card',
-  'cobranza': 'phone',
   'indicadores': 'bars',
   'reportes': 'trend',
   'usuarios': 'lock',

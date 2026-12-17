@@ -11,15 +11,17 @@ import SelectorSede from '../components/SelectorSede.jsx';
 
 // Dos franjas de filtros que se combinan:
 //  - Periodo: "Este mes" (cuota pendiente que vence este mes o ya venció) o "Todos".
-//  - Estado: todos (vigentes y morosos), vigentes, morosos, pagados o judiciales.
-// "Todos" nunca muestra los pagados ni los de cobranza judicial (requerimiento 1): se ven
-// solo al pedirlos con su filtro o al buscarlos por cliente o código.
+//  - Estado: por cobrar (vigentes y morosos), vigentes, morosos, pagados o judiciales.
+// "Por cobrar" nunca muestra los pagados ni los de cobranza judicial (requerimiento 1): se
+// ven solo al pedirlos con su filtro o al buscarlos por cliente o código.
+//  - Vencimiento (solo para lo que se cobra): este mes o cualquier mes.
+// Los valores ('todos', 'mes'…) no cambian: los usan los enlaces (?estado=…, ?periodo=…)
 const PERIODOS = [
-  ['mes', 'Este mes'],
-  ['todos', 'Todos'],
+  ['mes', 'Vencen este mes'],
+  ['todos', 'Cualquier mes'],
 ];
 const ESTADOS = [
-  ['todos', 'Todos'],
+  ['todos', 'Por cobrar'],
   ['vigente', 'Vigentes'],
   ['vencido', 'Morosos'],
   ['cancelado', 'Pagados'],
@@ -141,23 +143,30 @@ export default function PrestamosLista() {
         {veTodas && <SelectorSede valor={sede} onChange={filtrar(setSede)} />}
       </div>
       <div className="barra-filtros">
-        <div className="segmentado" role="group" aria-label="Filtrar por periodo">
-          {PERIODOS.map(([valor, texto]) => (
-            <button key={valor} type="button" disabled={Boolean(q) || !usaPeriodo}
-              title={!usaPeriodo ? 'Los pagados y los judiciales se listan sin filtro de periodo' : undefined}
-              className={periodo === valor && usaPeriodo ? 'activo' : ''} onClick={() => filtrar(setPeriodo)(valor)}>
-              {texto}
-            </button>
-          ))}
+        <div className="grupo-filtro">
+          <span className="grupo-filtro-titulo" id="filtro-estado">Estado</span>
+          <div className="segmentado" role="group" aria-labelledby="filtro-estado">
+            {ESTADOS.map(([valor, texto]) => (
+              <button key={valor} type="button" disabled={Boolean(q)}
+                className={estado === valor ? 'activo' : ''} onClick={() => filtrar(setEstado)(valor)}>
+                {texto}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="segmentado" role="group" aria-label="Filtrar por estado">
-          {ESTADOS.map(([valor, texto]) => (
-            <button key={valor} type="button" disabled={Boolean(q)}
-              className={estado === valor ? 'activo' : ''} onClick={() => filtrar(setEstado)(valor)}>
-              {texto}
-            </button>
-          ))}
-        </div>
+        {usaPeriodo && (
+          <div className="grupo-filtro">
+            <span className="grupo-filtro-titulo" id="filtro-periodo">Vencimiento</span>
+            <div className="segmentado" role="group" aria-labelledby="filtro-periodo">
+              {PERIODOS.map(([valor, texto]) => (
+                <button key={valor} type="button" disabled={Boolean(q)}
+                  className={periodo === valor ? 'activo' : ''} onClick={() => filtrar(setPeriodo)(valor)}>
+                  {texto}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <p className="suave chico">
@@ -167,7 +176,7 @@ export default function PrestamosLista() {
           ? `Préstamos pagados por completo${veTodas && !sede ? '' : ' de la sede'}, del más reciente al más antiguo.`
           : estado === 'extrajudicial'
           ? `Préstamos en cobranza judicial (360 días sin pagos)${veTodas && !sede ? '' : ' de la sede'}: ya no reciben pagos.`
-          : `${periodo === 'mes' ? 'Préstamos con una cuota que vence este mes o que ya venció' : 'Todos los préstamos activos, de cualquier mes'}${veTodas && !sede ? '' : ' de la sede'}. Los pagados y los de cobranza judicial se ven con sus filtros o al buscarlos.`}
+          : `${{ todos: 'Por cobrar: vigentes y morosos', vigente: 'Vigentes: al día en sus pagos', vencido: 'Morosos: con alguna cuota vencida sin pagar' }[estado]}${veTodas && !sede ? '' : ' de la sede'}${periodo === 'mes' ? ', con una cuota que vence este mes o que ya venció' : ', de cualquier mes'}. Los pagados y los judiciales se ven con su filtro o al buscarlos.`}
       </p>
       <LeyendaColores />
 
@@ -188,8 +197,8 @@ export default function PrestamosLista() {
                 {q ? 'No hay préstamos que coincidan con la búsqueda.'
                   : estado === 'cancelado' ? 'Aún no hay préstamos pagados.'
                   : estado === 'extrajudicial' ? 'No hay préstamos en cobranza judicial.'
-                  : periodo === 'mes' ? 'No hay préstamos con ese filtro este mes.'
-                  : estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'No hay préstamos activos.'}
+                  : periodo === 'mes' ? 'No hay préstamos con ese filtro que venzan este mes.'
+                  : estado !== 'todos' || sede ? 'No hay préstamos con ese filtro.' : 'No hay préstamos por cobrar.'}
               </td></tr>
             )}
             {!cargando && filas.map((p) => {

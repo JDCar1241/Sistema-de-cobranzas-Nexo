@@ -273,7 +273,7 @@ export default function Pagos() {
   const [fechaPago, setFechaPago] = useState(hoyLima());
   // Uno o varios medios en la misma operación: [{ metodo, importe, referencia }]
   const [partes, setPartes] = useState([{ metodo: 'efectivo', importe: '', referencia: '' }]);
-  // Empresas: factura (por defecto) o boleta; personas con DNI: siempre boleta (31_comprobantes.sql)
+  // Comprobante: la empresa (RUC 20) siempre factura (56); la persona, boleta o factura con RUC 10 (ElegirComprobante)
   const cuotaDelFormulario = useRef(null);   // el formulario se reinicia solo si cambia la cuota a pagar
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);

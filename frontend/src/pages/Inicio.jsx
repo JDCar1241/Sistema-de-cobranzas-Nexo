@@ -41,7 +41,7 @@ export default function Inicio() {
       const [pend, caja, fondos] = await Promise.all([
         // el asesor solo ve las suyas; gerente y administrador, todas
         supabase.from('solicitudes_prestamo').select('id', { count: 'exact', head: true }).eq('estado', 'pendiente'),
-        supabase.from('v_caja').select('saldo'),
+        supabase.from('v_caja').select('saldo, abierta_at'),
         supabase.from('v_solicitudes_fondos').select('codigo, estado, monto_pedido, monto_enviado, sede_nombre')
           .in('estado', ['solicitada', 'enviada']).order('created_at', { ascending: false }),
       ]);
@@ -49,6 +49,8 @@ export default function Inicio() {
         prestamos: pend.count || 0,
         caja: caja.error ? null : (caja.data || []).reduce((t, c) => t + Number(c.saldo), 0),
         cajas: caja.data?.length || 0,
+        // caja de la sede del asesor cerrada (55)
+        cerrada: !caja.error && caja.data?.length === 1 && !caja.data[0].abierta_at,
         fondos: fondos.data || [],
       });
     })();
@@ -207,8 +209,9 @@ function ResumenSolicitudes({ sol, resuelve }) {
     sol.caja != null && {
       titulo: resuelve && sol.cajas > 1 ? `Efectivo en caja (${sol.cajas} sedes)` : 'Efectivo en caja',
       valor: soles(sol.caja),
-      detalle: resuelve ? 'Suma de las cajas de las sedes' : 'Lo que hay para entregar préstamos',
-      icono: 'card', clase: 'ic-verde',
+      detalle: resuelve ? 'Suma de las cajas de las sedes'
+        : sol.cerrada ? 'Caja cerrada: ábrela para prestar o cobrar en efectivo' : 'Caja abierta: lo que hay para entregar préstamos',
+      icono: 'card', clase: !resuelve && sol.cerrada ? 'ic-rojo' : 'ic-verde',
       to: '/solicitudes?tab=fondos',
     },
     sol.caja != null && (resuelve

@@ -84,6 +84,8 @@ insert into perfiles (id, nombre, rol, sede, activo) values
  (:'AL','Asesor Límite','asesor','trujillo',true);
 -- Caja de las sedes (54): sobrada para las pruebas que no son de caja; el grupo 38 la ajusta
 insert into caja_movimientos (sede, tipo, monto, detalle) select codigo, 'ajuste', 10000000, 'pruebas' from sedes;
+-- ...y abiertas (55); el grupo 39 prueba abrir y cerrar
+insert into caja_sesiones (sede, saldo_apertura) select codigo, 0 from sedes;
 
 -- =====================================================================
 set t.grupo = '01 Configuración';
@@ -812,14 +814,17 @@ select t.ok('Un pago que solo cubre capital también lleva comprobante (38)',
 select mora_pendiente(:'fq1', hoy()) as fmora \gset
 set role authenticated; set test.uid = :'CT';
 select t.pagar(:'fq1', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', :fmora + 50))) as r5 \gset
-select t.pagar(:'fq1', hoy(), '[{"metodo":"efectivo","importe":10}]', 'boleta') as r6 \gset
+select mora_pendiente(:'fq1', hoy()) as fmora2 \gset
+select pagar_cuota(:'fq1', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-EMP-56', 'importe', :fmora2 + 20))) -> 'pagos' ->> 0 as pg56 \gset
+select t.err('La empresa (RUC 20) no puede pedir boleta (56)',
+  format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pg56'), 'solo puede recibir factura');
+select emitir_comprobante_de_pago(:'pg56', 'factura') as cf56 \gset
+select t.ok('...recibe factura', (select tipo from comprobantes where id = :'cf56') = 'factura');
 reset role;
 select (:'r5'::jsonb ->> 'comprobante')::uuid as cf1 \gset
-select (:'r6'::jsonb ->> 'comprobante')::uuid as cf2 \gset
 select t.ok('Empresa: factura por defecto, con RUC y dirección',
   (select tipo = 'factura' and serie = 'F001' and doc_tipo = 'RUC' and doc_numero = '20999999990' and cliente_direccion = 'Av. Siempre Viva 1' from comprobantes where id = :'cf1'));
 select t.ok('La mora va como operación inafecta', (select inafecto = :fmora and interes = 50 and total = :fmora + 50 from comprobantes where id = :'cf1'));
-select t.ok('Si la empresa la pide, boleta', (select tipo = 'boleta' and doc_tipo = 'RUC' from comprobantes where id = :'cf2'));
 
 set role authenticated; set test.uid = :'CP';
 select t.ok('Cobranzas de otra sede no ve el comprobante', (select count(*) from comprobantes where id = :'cb1') = 0);
@@ -1322,6 +1327,43 @@ set test.uid = :'AT';
 select pedir_reposicion(1000) as sf3 \gset
 select cancelar_reposicion(:'sf3');
 select t.ok('El asesor cancela la suya si nadie la atendió', (select estado from solicitudes_fondos where id = :'sf3') = 'cancelada');
+reset role;
+
+-- =====================================================================
+set t.grupo = '39 Apertura y cierre de caja (55)';
+set role authenticated; set test.uid = :'AT';
+select t.ok('La caja de la sede está abierta', (select abierta_at is not null from v_caja));
+select t.err('No se abre dos veces', $$select abrir_caja()$$, 'ya está abierta');
+select saldo as c39 from v_caja \gset
+select pedir_reposicion(700, 'manual') as sf39 \gset
+select t.err('Si lo contado no cuadra, pide observación', format($$select cerrar_caja(%s)$$, :'c39'::numeric - 10), 'observación');
+select cerrar_caja(:'c39'::numeric - 10, 'Faltó un billete') as cierre \gset
+select t.ok('El faltante queda registrado', (select diferencia = -10 and efectivo_contado = :'c39'::numeric - 10 and observacion = 'Faltó un billete' from caja_sesiones where sede = 'trujillo' and cerrada_at is not null order by cerrada_at desc limit 1));
+select t.ok('...y la caja pasa a ser lo contado', (select saldo from v_caja) = :'c39'::numeric - 10);
+select t.ok('La reposición no atendida queda como No atendida', (select estado from solicitudes_fondos where id = :'sf39') = 'no_atendida');
+select t.ok('La caja queda cerrada', (select abierta_at is null and ultimo_cierre is not null from v_caja));
+select t.err('No se cierra dos veces', $$select cerrar_caja(0)$$, 'ya está cerrada');
+select t.err('Con la caja cerrada no se entrega un préstamo', format($$select crear_prestamo(%L, 100, hoy(), 6)$$, :'cc'), 'cerrada');
+select id as q39 from cuotas where prestamo_id = :'pc' and numero = 3 \gset
+select t.err('...ni se cobra en efectivo',
+  format($$select t.pagar(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', 10)))$$, :'q39'), 'cerrada');
+select t.ok('...pero sí por Yape', t.v(format($$select t.pagar(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-CAJA-39', 'importe', (select saldo from cuotas where id = %L) + mora_pendiente(%L, hoy()))))::text$$, :'q39', :'q39', :'q39')) is not null);
+select abrir_caja();
+select t.ok('Al abrir, arranca con lo que quedó', (select saldo_apertura = :'c39'::numeric - 10 from caja_sesiones where sede = 'trujillo' and cerrada_at is null));
+reset role;
+-- cierre con caja baja: pide sola lo que falta para el tope
+set role authenticated; set test.uid = :'A';
+select ajustar_caja('trujillo', 20000, 'Prueba de cierre');
+set test.uid = :'AT';
+select cerrar_caja(20000) ->> 'reposicion' as auto39 \gset
+select t.ok('Al cerrar pide sola lo que falta para abrir con el tope', (select automatica and estado = 'solicitada' and monto_pedido = 30000 from solicitudes_fondos where codigo = :'auto39'));
+select t.ok('El cierre queda unido a esa reposición', (select reposicion_codigo from v_caja_sesiones where sede = 'trujillo' order by cerrada_at desc limit 1) = :'auto39');
+select abrir_caja();
+set test.uid = :'AP';
+select t.ok('Otra sede no ve los cierres de Trujillo', (select count(*) from v_caja_sesiones where sede = 'trujillo') = 0);
+set test.uid = :'G';
+select t.err('El gerente no abre ni cierra cajas', $$select abrir_caja('trujillo')$$, 'autorizado');
+select t.ok('...pero ve las de todas las sedes', (select count(distinct sede) from v_caja_sesiones) = (select count(*) from sedes));
 reset role;
 
 -- ---------- Resultado ----------

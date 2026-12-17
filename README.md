@@ -158,6 +158,8 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `52_buscar_por_dni_ruc.sql` | Los préstamos de otras sedes también se encuentran por DNI o RUC del cliente (buscador del Inicio y de Préstamos) |
 | `53_reclamos_sin_asesor.sql` | El Libro de Reclamaciones solo lo ven y responden el administrador y el gerente (el asesor ya no) |
 | `54_caja_y_reposicion.sql` | Caja de efectivo por sede (préstamos restan, cobros en efectivo suman; no se presta más de lo que hay) y reposición de fondos: el asesor pide, el gerente aprueba y envía, el asesor registra lo recibido. Cada sede empieza con S/ 50 000 |
+| `55_apertura_y_cierre_de_caja.sql` | Apertura y cierre de caja: con la caja cerrada no se presta ni se cobra en efectivo; al cerrar se cuenta el efectivo (la diferencia queda registrada), la reposición no atendida queda "No atendida" y se pide sola la que falta para el tope. Al ejecutarlo, todas las cajas quedan cerradas |
+| `56_empresa_solo_factura.sql` | Una empresa (RUC 20) solo recibe factura: ya no se le puede emitir boleta |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

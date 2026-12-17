@@ -4,7 +4,7 @@
 --
 -- La factura exige que el adquirente tenga RUC (Reglamento de Comprobantes
 -- de Pago, art. 4, num. 1.1). Hasta ahora solo las empresas (RUC 20) tenían
--- RUC en Nexo. Una persona natural con negocio tiene RUC 10, que SUNAT forma
+-- RUC en Préstamos Castillo. Una persona natural con negocio tiene RUC 10, que SUNAT forma
 -- con su DNI: 10 + DNI + dígito verificador (módulo 11).
 --
 --  * Una persona natural puede registrar su RUC 10; la base exige que sea

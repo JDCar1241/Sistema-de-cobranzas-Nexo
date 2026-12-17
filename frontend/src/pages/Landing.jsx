@@ -80,8 +80,8 @@ export default function Landing() {
   const sede = slug ? sedePorSlug(slug) : null;
 
   useEffect(() => {
-    document.title = sede ? `Nexo ${sede.ciudad} · Préstamos con tasa fija` : 'Nexo · Préstamos en el norte del Perú';
-    return () => { document.title = 'Nexo · Cobranzas y préstamos'; };
+    document.title = sede ? `Préstamos Castillo ${sede.ciudad} · Préstamos con tasa fija` : 'Préstamos Castillo · Préstamos en el norte del Perú';
+    return () => { document.title = 'Préstamos Castillo · Cobranzas y préstamos'; };
   }, [sede]);
 
   if (slug && !sede) return <Navigate to="/sedes" replace />;
@@ -96,7 +96,7 @@ export default function Landing() {
   return (
     <div className="ld">
       <header className="ld-nav">
-        <Link to="/sedes" className="ld-nav-logo" aria-label="Nexo, inicio"><Logo tamano={32} /></Link>
+        <Link to="/sedes" className="ld-nav-logo" aria-label="Préstamos Castillo, inicio"><Logo tamano={32} /></Link>
         <nav aria-label="Sedes" className="ld-nav-sedes">
           {SEDES.map((s) => (
             <NavLink key={s.slug} to={`/sedes/${s.slug}`}>{s.ciudad}</NavLink>
@@ -192,7 +192,7 @@ export default function Landing() {
           contrato, donde constan todas las condiciones.
         </p>
                 <p><Link to="/libro-de-reclamaciones">Libro de Reclamaciones</Link></p>
-        <p className="ld-pie-marca">Nexo · Norte del Perú · {new Date().getFullYear()}</p>
+        <p className="ld-pie-marca">Préstamos Castillo · Norte del Perú · {new Date().getFullYear()}</p>
       </footer>
     </div>
   );

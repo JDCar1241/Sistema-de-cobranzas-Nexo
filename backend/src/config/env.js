@@ -29,12 +29,13 @@ export const env = {
 
   // Transferencias con foto del voucher leída por IA (opcional: sin clave, apagado)
   anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
-  // A quién deben ir las transferencias: palabras del nombre y números de cuenta de Nexo
-  nexoBeneficiario: lista(process.env.NEXO_BENEFICIARIO),
-  nexoCuentas: lista(process.env.NEXO_CUENTAS),
+  // A quién deben ir las transferencias: palabras del nombre y números de cuenta de la empresa
+  // (EMPRESA_*; se aceptan también los nombres antiguos NEXO_*)
+  empresaBeneficiario: lista(process.env.EMPRESA_BENEFICIARIO || process.env.NEXO_BENEFICIARIO),
+  empresaCuentas: lista(process.env.EMPRESA_CUENTAS || process.env.NEXO_CUENTAS),
   // Cómo se muestra la cuenta al cobrar (opcionales): titular y banco
-  nexoTitular: process.env.NEXO_TITULAR?.trim() || null,
-  nexoBanco: process.env.NEXO_BANCO?.trim() || null,
+  empresaTitular: (process.env.EMPRESA_TITULAR || process.env.NEXO_TITULAR)?.trim() || null,
+  empresaBanco: (process.env.EMPRESA_BANCO || process.env.NEXO_BANCO)?.trim() || null,
 
   // Facturación electrónica con Nubefact (opcional: sin RUTA y TOKEN no se envía nada a SUNAT)
   nubefactRuta: process.env.NUBEFACT_RUTA?.trim() || null,
@@ -54,7 +55,7 @@ export const env = {
       modo,
       // En beta SUNAT acepta cualquier RUC con el usuario MODDATOS
       ruc: process.env.SUNAT_RUC?.trim() || '20000000001',
-      razonSocial: process.env.SUNAT_RAZON_SOCIAL?.trim() || 'Nexo Préstamos S.A.C.',
+      razonSocial: process.env.SUNAT_RAZON_SOCIAL?.trim() || 'Préstamos Castillo S.A.C.',
       direccion: process.env.SUNAT_DIRECCION?.trim() || 'Av. España 1234, Trujillo, La Libertad',
       ubigeo: process.env.SUNAT_UBIGEO?.trim() || '130101',
       // Usuario SOL secundario (sin el RUC delante) y su clave

@@ -1,4 +1,4 @@
--- Pruebas de reglas de negocio y permisos de Nexo (base local que imita Supabase).
+-- Pruebas de reglas de negocio y permisos de Préstamos Castillo (base local que imita Supabase).
 -- Se corren con pruebas/correr.sh
 \set QUIET 1
 \pset pager off
@@ -882,7 +882,7 @@ reset role;
 -- el backend (clave de servicio) guarda un voucher rechazado y otro aprobado
 set role service_role;
 insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, motivos, registrado_por)
-values (:'pvo', :'vqo', 100, 'OP-RECH-1', 'foto-r', 'rechazado', '{"El beneficiario no es Nexo"}', :'CP');
+values (:'pvo', :'vqo', 100, 'OP-RECH-1', 'foto-r', 'rechazado', '{"El beneficiario no es Préstamos Castillo"}', :'CP');
 insert into vouchers_transferencia (prestamo_id, cuota_id, importe, referencia, foto_hash, resultado, registrado_por)
 values (:'pvo', :'vqo', 100, 'OP-VOUCH-1', 'foto-a', 'aprobado', :'CP') returning id as va \gset
 select t.err('La misma foto no se aprueba dos veces',

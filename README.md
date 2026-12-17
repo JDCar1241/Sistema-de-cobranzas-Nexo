@@ -1,4 +1,4 @@
-# Nexo · Sistema de préstamos y cobranzas
+# Préstamos Castillo · Sistema de préstamos y cobranzas
 
 Sistema web para una financiera con cinco sedes en el norte del Perú. Registra clientes, otorga préstamos con cronograma de cuotas, cobra en caja o por link de Mercado Pago y muestra la cartera vencida a cada sede.
 
@@ -18,7 +18,7 @@ Proyecto académico: las direcciones de las sedes y los datos de la empresa son 
 | Pagos | Registrar el pago de cuotas en efectivo, Yape (QR de la empresa en pantalla) o transferencia, en uno o varios pagos por cuota, y emitir su boleta o factura. Los últimos pagos se ven de 10 en 10. Se cobran también préstamos de otras sedes |
 | Link y QR de pago (Mercado Pago) | Enviar al cliente un link de pago por WhatsApp, o mostrarle un QR con el monto fijo (cuota + mora) que escanea con la cámara para pagar con Yape; el pago se registra solo. En Pagos, el medio Transferencia muestra este QR y link por el importe de ese medio (también abonos parciales) |
 | Yape en caja | En Pagos, el medio Yape cobra al momento con el celular del cliente y el código de aprobación de su app Yape (Mercado Pago); el pago se registra solo |
-| Transferencia con voucher | En Pagos, el medio Transferencia pide el N.º de operación y una foto del voucher. Una IA (Claude Haiku 5.5) lee la foto y el backend compara N.º, monto, fecha (hasta 3 días antes) y beneficiario (Nexo): si todo coincide, el pago se registra al instante; si no, muestra el motivo. La foto queda en un bucket privado como respaldo |
+| Transferencia con voucher | En Pagos, el medio Transferencia pide el N.º de operación y una foto del voucher. Una IA (Claude Haiku 5.5) lee la foto y el backend compara N.º, monto, fecha (hasta 3 días antes) y beneficiario (Préstamos Castillo): si todo coincide, el pago se registra al instante; si no, muestra el motivo. La foto queda en un bucket privado como respaldo |
 | Por cobrar | Lista de cuotas vencidas y registro de gestiones de cobranza |
 | Indicadores y Reportes | Situación de la cartera por sede y reporte de pagos en CSV |
 | Usuarios | Personal de cada sede con su cargo |
@@ -143,7 +143,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `37_factura_persona_con_ruc.sql` | La factura exige RUC. Una persona natural con negocio puede registrar su RUC 10 (10 + DNI + dígito verificador, `ruc_de_dni()`): recibe boleta con su DNI o, si la pide, factura con su RUC. Sin RUC, siempre boleta |
 | `38_comprobante_pago_completo.sql` | El importe total de la boleta o factura es todo lo pagado: interés gravado con IGV + mora y amortización de capital como operaciones inafectas. Todo pago lleva comprobante. Completa los comprobantes ya emitidos con su capital |
 | `39_igv_toda_la_cuota.sql` | El IGV (18 %) se calcula sobre todo lo cobrado de la cuota (interés + capital), en una sola línea gravada; la mora sigue inafecta. Recalcula los comprobantes ya emitidos (el total no cambia) |
-| `40_validar_ruc_factura.sql` | Al pedir factura, la caja escribe el RUC del cliente y Nexo lo valida antes de emitirla (11 dígitos, 10 o 20, dígito verificador, que sea el RUC 10 de su DNI o el RUC 20 de la empresa) y lo guarda en su ficha. Todo RUC nuevo debe tener el dígito verificador correcto |
+| `40_validar_ruc_factura.sql` | Al pedir factura, la caja escribe el RUC del cliente y el sistema lo valida antes de emitirla (11 dígitos, 10 o 20, dígito verificador, que sea el RUC 10 de su DNI o el RUC 20 de la empresa) y lo guarda en su ficha. Todo RUC nuevo debe tener el dígito verificador correcto |
 | `41_comprobantes_sunat.sql` | Envío de boletas y facturas a SUNAT por medio de Nubefact: guarda el estado (pendiente, enviado, aceptado, rechazado, error), los enlaces al PDF, XML y CDR, el hash y el QR. El backend envía con `NUBEFACT_RUTA` y `NUBEFACT_TOKEN` |
 | `42_restaurar_emision_comprobantes.sql` | Vuelve a crear el disparador que emite el comprobante de cada pago y la versión de `pagar_cuota` que emite una boleta o factura por operación (en producción faltaban), y emite los comprobantes que faltaban |
 | `43_sunat_directo.sql` | Emisión directa a SUNAT, gratis y sin proveedor (`SUNAT_MODO=beta` o `produccion`): guarda el proveedor, el XML firmado y la constancia de recepción (CDR) de cada comprobante |
@@ -181,9 +181,9 @@ npm run dev               # http://localhost:3000
 | `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET` | Mercado Pago (opcional: sin ellas la pasarela queda apagada) |
 | `MP_PUBLIC_KEY` | Public Key de la misma cuenta de Mercado Pago: cobrar Yape en caja con el celular y el código de aprobación del cliente |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude (platform.claude.com): lee las fotos de los vouchers de transferencia. Sin ella, la transferencia no se puede cobrar |
-| `NEXO_BENEFICIARIO` | Palabras del nombre del beneficiario de Nexo, separadas por coma (p. ej. `NEXO`) |
-| `NEXO_CUENTAS` | Números de cuenta o CCI de Nexo, separados por coma (se comparan los últimos dígitos visibles del voucher). Se muestran en el recuadro de transferencia; el de 20 dígitos es el CCI |
-| `NEXO_TITULAR`, `NEXO_BANCO` | Opcionales: titular y banco que se muestran con la cuenta. Sin `NEXO_BANCO`, el banco sale de los 3 primeros dígitos del CCI |
+| `EMPRESA_BENEFICIARIO` | Palabras del nombre del beneficiario de Préstamos Castillo, separadas por coma (p. ej. `CASTILLO`). Se acepta también el nombre antiguo `NEXO_BENEFICIARIO` |
+| `EMPRESA_CUENTAS` | Números de cuenta o CCI de Préstamos Castillo, separados por coma (se comparan los últimos dígitos visibles del voucher). Se muestran en el recuadro de transferencia; el de 20 dígitos es el CCI |
+| `EMPRESA_TITULAR`, `EMPRESA_BANCO` | Opcionales: titular y banco que se muestran con la cuenta. Sin `EMPRESA_BANCO`, el banco sale de los 3 primeros dígitos del CCI |
 
 ### 3. Frontend
 

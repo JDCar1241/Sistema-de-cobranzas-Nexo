@@ -123,7 +123,7 @@ function subtotalImpuesto(base, igv, [id, nombre, tipo]) {
     </cac:TaxSubtotal>`;
 }
 
-// Comprobante de Nexo (fila de comprobantes con prestamos y pagos) → XML UBL 2.1 sin firmar
+// Comprobante del sistema (fila de comprobantes con prestamos y pagos) → XML UBL 2.1 sin firmar
 export function xmlComprobante(c, hora = '00:00:00') {
   const e = env.sunat;
   const pagos = (c.comprobante_pagos || []).map((x) => x.pagos).filter(Boolean);
@@ -169,7 +169,7 @@ export function xmlComprobante(c, hora = '00:00:00') {
     </cac:SignatoryParty>
     <cac:DigitalSignatureAttachment>
       <cac:ExternalReference>
-        <cbc:URI>#FIRMA-NEXO</cbc:URI>
+        <cbc:URI>#FIRMA-CASTILLO</cbc:URI>
       </cac:ExternalReference>
     </cac:DigitalSignatureAttachment>
   </cac:Signature>
@@ -236,7 +236,7 @@ export function firmar(xml) {
   firma.signatureAlgorithm = 'http://www.w3.org/2000/09/xmldsig#rsa-sha1';
   firma.computeSignature(xml, {
     prefix: 'ds',
-    attrs: { Id: 'FIRMA-NEXO' },
+    attrs: { Id: 'FIRMA-CASTILLO' },
     location: { reference: "//*[local-name(.)='ExtensionContent']", action: 'append' },
   });
   const firmado = firma.getSignedXml();

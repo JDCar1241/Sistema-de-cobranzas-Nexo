@@ -2,7 +2,7 @@
 -- 31 · BOLETAS Y FACTURAS (COMPROBANTES DE PAGO)
 -- Ejecutar DESPUÉS de 01..30. Se puede ejecutar más de una vez.
 --
--- Nexo es una empresa de préstamos no supervisada por la SBS: sus intereses
+-- Préstamos Castillo es una empresa de préstamos no supervisada por la SBS: sus intereses
 -- están gravados con IGV (Informe SUNAT N.° 000055-2025-SUNAT/7T0000).
 --
 --  1. Cada cuota guarda su interés y su capital (sistema francés). El

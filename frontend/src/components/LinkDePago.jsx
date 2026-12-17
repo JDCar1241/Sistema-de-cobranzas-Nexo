@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 import { soles, fecha, numeroWhatsapp, numComprobante, TIPO_COMPROBANTE } from '../lib/fmt';
 
 const mensaje = (e) =>
-  `Hola, le saluda Nexo. Le enviamos el link para pagar la cuota ${e.cuota_numero} de su préstamo ` +
+  `Hola, le saluda Préstamos Castillo. Le enviamos el link para pagar la cuota ${e.cuota_numero} de su préstamo ` +
   `${e.prestamo_codigo} por ${soles(e.importe)}` +
   (e.mora > 0 ? ` (incluye ${soles(e.mora)} de mora por atraso)` : '') + `:\n\n${e.url}\n\n` +
   `Puede pagar con Yape u otros medios de Mercado Pago. El link vence el ${fecha(e.vence_at)}` +
@@ -40,7 +40,7 @@ function QrDelLink({ enlace, img, medio, onAmpliar }) {
         <span className="yape-qr-marca">{MARCA[medio]}</span>
         <span className="yape-qr-monto">Monto: <strong>{soles(enlace.importe)}</strong></span>
         <ol className="qr-pasos chico">{PASOS_QR[medio]}</ol>
-        <span className="chico">El pago se registra solo en Nexo; luego se emite su boleta o factura.</span>
+        <span className="chico">El pago se registra solo en el sistema; luego se emite su boleta o factura.</span>
         <div className="qr-acciones">
           <button type="button" className="btn btn-auto btn-chico" onClick={onAmpliar}>Pantalla completa</button>
           <a className="btn-enlace chico" href={img}
@@ -259,7 +259,7 @@ export default function LinkDePago({
             <p className="suave chico">La cuota está vencida: el link cobra la mora de hoy y vence hoy a medianoche.</p>
           )}
           <p className="suave chico">
-            Cuando el cliente pague, Nexo registra el pago solo; luego emite su boleta o factura desde el historial. Si paga más de lo que debe,
+            Cuando el cliente pague, el sistema registra el pago solo; luego emite su boleta o factura desde el historial. Si paga más de lo que debe,
             el pago queda marcado para revisar y no se aplica.
           </p>
         </>

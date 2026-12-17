@@ -122,7 +122,7 @@ export default function UsuarioNuevo() {
   }
 
   async function copiar() {
-    const texto = `Nexo · ${window.location.origin}/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`;
+    const texto = `Préstamos Castillo · ${window.location.origin}/login\nCorreo: ${creado.email}\nContraseña: ${creado.password}`;
     try {
       await navigator.clipboard.writeText(texto);
       setCopiado(true);

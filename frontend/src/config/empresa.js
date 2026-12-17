@@ -3,7 +3,7 @@
 // inventados a propósito (el repositorio es público: no poner datos personales reales).
 // Si un campo queda vacío, el contrato lo muestra como una línea en blanco.
 export const EMPRESA = {
-  razonSocial: 'Nexo Préstamos S.A.C.',
+  razonSocial: 'Préstamos Castillo S.A.C.',
   ruc: '20000000001',                                   // ficticio, con dígito verificador válido (módulo 11)
   domicilio: 'Av. España 1234, Trujillo, La Libertad',  // ficticio
   representante: 'Jairo Cardenas',

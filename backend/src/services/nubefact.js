@@ -35,7 +35,7 @@ async function llamar(cuerpo) {
   return { ok: true, data };
 }
 
-// Comprobante de Nexo → JSON de Nubefact.
+// Comprobante del sistema → JSON de Nubefact.
 // Línea 1: la cuota cobrada (interés + capital), gravada, ya incluye el IGV (39_igv_toda_la_cuota.sql).
 // Línea 2: la mora, inafecta.
 export function armarComprobante(c) {

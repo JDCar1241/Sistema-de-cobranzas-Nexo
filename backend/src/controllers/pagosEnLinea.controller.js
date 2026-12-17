@@ -17,7 +17,7 @@ const hoyLima = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice
 // Se cobra en cualquier sede: el cliente puede pagar su cuota donde le quede más cerca
 // (32_cobro_en_otras_sedes.sql). Las rutas ya limitan quién cobra.
 
-// Cierra en Mercado Pago los links que Nexo anuló (cuota pagada por otro medio o
+// Cierra en Mercado Pago los links que el sistema anuló (cuota pagada por otro medio o
 // cronograma cambiado), para que el cliente ya no pueda pagarlos. Si falla, se
 // reintenta la próxima vez: un pago que llegue igual queda en 'revisar'.
 export async function cerrarAnulados(prestamoId) {
@@ -44,7 +44,7 @@ export async function cerrarAnulados(prestamoId) {
   return cerrados;
 }
 
-// Aplica en Nexo un pago de Mercado Pago (idempotente: el mismo id se aplica una vez)
+// Aplica en el sistema un pago de Mercado Pago (idempotente: el mismo id se aplica una vez)
 async function aplicarPago(pago) {
   if (!pago) return 'no_existe';
   if (pago.status !== 'approved') return pago.status ?? 'desconocido';
@@ -53,7 +53,7 @@ async function aplicarPago(pago) {
     return 'moneda_invalida';
   }
   const enlace = pago.external_reference;
-  if (!UUID.test(enlace ?? '')) return 'sin_enlace';   // no lo generó Nexo
+  if (!UUID.test(enlace ?? '')) return 'sin_enlace';   // no lo generó el sistema
 
   const { data, error } = await supabase.rpc('registrar_pago_en_linea', {
     p_enlace_id: enlace,
@@ -200,7 +200,7 @@ export const cobrarYape = asyncH(async (req, res) => {
 
   const { p, cuota, mora, importe, aCuota, parcial } = await prepararCobro(req.user, req.body?.prestamo_id, req.body?.importe);
 
-  // El token se pide antes de crear nada en Nexo: si el código está mal, no queda rastro
+  // El token se pide antes de crear nada en el sistema: si el código está mal, no queda rastro
   const token = await tokenYape({ celular, otp: codigo });
 
   // Se cobra con un "link" interno (sin URL): así lo registra registrar_pago_en_linea
@@ -352,23 +352,23 @@ const BANCOS_CCI = {
   '018': 'Banco de la Nación', '023': 'BanBif', '035': 'Pichincha', '038': 'BanBif',
 };
 
-// Cuenta de Nexo para transferencias, armada con NEXO_CUENTAS (el CCI tiene 20 dígitos)
-function cuentaNexo() {
-  const numeros = env.nexoCuentas.map((c) => c.replace(/\D/g, '')).filter(Boolean);
+// Cuenta de la empresa para transferencias, armada con EMPRESA_CUENTAS (el CCI tiene 20 dígitos)
+function cuentaEmpresa() {
+  const numeros = env.empresaCuentas.map((c) => c.replace(/\D/g, '')).filter(Boolean);
   if (!numeros.length) return null;
   const cci = numeros.find((n) => n.length === 20) ?? null;
   const cuenta = numeros.find((n) => n.length !== 20) ?? null;
   return {
-    titular: env.nexoTitular || env.nexoBeneficiario.join(' '),
-    banco: env.nexoBanco || (cci && BANCOS_CCI[cci.slice(0, 3)]) || null,
+    titular: env.empresaTitular || env.empresaBeneficiario.join(' '),
+    banco: env.empresaBanco || (cci && BANCOS_CCI[cci.slice(0, 3)]) || null,
     cuenta,
     cci,
   };
 }
 
-// GET /api/pagos-en-linea/config  ¿Está activa la pasarela? + cuenta de Nexo para transferencias
+// GET /api/pagos-en-linea/config  ¿Está activa la pasarela? + cuenta de la empresa para transferencias
 export const config = (_req, res) => res.json({
-  activa: pasarelaActiva(), yape: yapeActivo(), voucher: voucherIAActivo(), cuenta_nexo: cuentaNexo(),
+  activa: pasarelaActiva(), yape: yapeActivo(), voucher: voucherIAActivo(), cuenta_empresa: cuentaEmpresa(),
 });
 
 // ---------- Transferencia con foto del voucher (33_transferencias_con_voucher.sql) ----------
@@ -391,7 +391,7 @@ async function guardarFoto(prestamoId, bytes, mediaType) {
 // La IA lee la foto; si el N.º de operación, el monto, la fecha y el beneficiario coinciden,
 // el pago se registra al instante. Si no, se devuelve el motivo para decírselo al cliente.
 export const cobrarTransferencia = asyncH(async (req, res) => {
-  if (!voucherIAActivo()) throw new HttpError(503, 'La validación de vouchers aún no está configurada (faltan ANTHROPIC_API_KEY o NEXO_BENEFICIARIO)');
+  if (!voucherIAActivo()) throw new HttpError(503, 'La validación de vouchers aún no está configurada (faltan ANTHROPIC_API_KEY o EMPRESA_BENEFICIARIO)');
   const referencia = String(req.body?.referencia ?? '').trim();
   const mediaType = String(req.body?.media_type ?? '');
   const base64 = String(req.body?.imagen ?? '').replace(/^data:[^,]*,/, '');

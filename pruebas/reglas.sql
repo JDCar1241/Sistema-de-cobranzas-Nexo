@@ -929,26 +929,28 @@ set test.uid = :'AT';
 select t.ok('Antes de prestarle, el asesor de Trujillo no ve al cliente de Piura', (select count(*) from clientes where id = :'cx1') = 0);
 select t.ok('Lo encuentra por DNI, con su sede',
   (select sede = 'piura' and nombre_mostrar ilike '%PIURANO%' from buscar_clientes_otras_sedes('10000090')));
+select t.err('No se registra de nuevo en otra sede: el DNI es único',
+  $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000090','Cliente','PIURANO','987659090','trujillo')$$, 'duplicate|unique|duplicada');
 select t.ok('Su propia sede no sale en la búsqueda de otras sedes',
   (select count(*) from buscar_clientes_otras_sedes('10000001')) = 0);
 select t.ok('Trae capital activo y atrasos para prestarle',
   (select (d ->> 'capital_activo')::numeric = 0 and jsonb_array_length(d -> 'atrasos') = 0 and d ->> 'sede' = 'piura'
      from (select cliente_para_prestamo(:'cx1') as d) x));
--- 57: el asesor ya no presta ni solicita para clientes de otra sede
-select t.err('El asesor de Trujillo no presta a un cliente de Piura (57)',
-  format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'cx1'), 'sede Piura');
-select t.err('...ni envía una solicitud al gerente por él (57)',
-  format($$select solicitar_prestamo(%L, 20000, 12, 'x')$$, :'cx2'), 'sede Piura');
-select t.ok('Sigue sin ver al cliente de Piura', (select count(*) from clientes where id = :'cx1') = 0);
-set test.uid = :'AP';
 select crear_prestamo(:'cx1', 1000, hoy(), 12) as px \gset
-select t.ok('El asesor de Piura sí le presta en su sede', sede_de_prestamo(:'px') = 'piura');
-set test.uid = :'AT';
-select t.ok('El asesor de Trujillo encuentra su préstamo para cobrarlo (32)',
-  (select count(*) from buscar_prestamos_otras_sedes('10000090') where id = :'px') = 1);
-set test.uid = :'A';
-select t.ok('El administrador sí presta a clientes de cualquier sede (57)',
-  t.v(format($$select crear_prestamo(%L, 500, hoy(), 6)::text$$, :'cx2')) is not null);
+select t.ok('El asesor de Trujillo le otorga el préstamo', (select count(*) from cuotas where prestamo_id = :'px') = 12);
+select t.ok('El préstamo es de la sede del cliente', sede_de_prestamo(:'px') = 'piura');
+select t.ok('...a nombre del asesor que lo otorgó', (select created_by::text from prestamos where id = :'px') = :'AT');
+select t.ok('Quien lo otorgó ve el préstamo y al cliente',
+  (select count(*) from v_prestamos where id = :'px') = 1 and (select count(*) from clientes where id = :'cx1') = 1);
+select t.ok('...pero no edita al cliente de otra sede',
+  t.v(format($$update clientes set telefono = '987000000' where id = %L returning 1$$, :'cx1')) is null);
+select t.ok('Los demás clientes de Piura siguen ocultos', (select count(*) from clientes where sede = 'piura' and id <> :'cx1') = 0);
+select t.ok('Cuenta para su límite diario', monto_otorgado_hoy(:'AT') >= 1000);
+select solicitar_prestamo(:'cx2', 20000, 12, 'Cliente con negocio estable') as sx \gset
+select t.ok('Envía una solicitud para un cliente de otra sede y la ve',
+  (select count(*) from v_solicitudes where id = :'sx') = 1);
+set test.uid = :'AP';
+select t.ok('El asesor de Piura también ve el préstamo', (select count(*) from v_prestamos where id = :'px') = 1);
 set test.uid = :'CT';
 select t.ok('Cobranzas de Trujillo no lo ve', (select count(*) from v_prestamos where id = :'px') = 0);
 select t.ok('Todo asesor busca clientes de otras sedes (50)', (select count(*) from buscar_clientes_otras_sedes('10000090')) > 0);

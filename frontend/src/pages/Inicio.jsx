@@ -30,6 +30,7 @@ export default function Inicio() {
   const [stats, setStats] = useState(null);
   const [recientes, setRecientes] = useState([]);
   const [pendientes, setPendientes] = useState(0);
+  const [fondos, setFondos] = useState(0);   // reposiciones por atender (gerente) o en camino (asesor)
   const resuelve = ['gerente', 'administrador'].includes(perfil?.rol);
   const [version, setVersion] = useState(0);
   useTiempoReal(['pagos', 'prestamos'], () => setVersion((v) => v + 1));
@@ -41,6 +42,14 @@ export default function Inicio() {
       .eq('estado', 'pendiente')
       .then(({ count }) => setPendientes(count || 0));
   }, [resuelve]);
+
+  // Reposición de fondos (54): el gerente ve las pedidas; el asesor, el envío que debe registrar
+  useEffect(() => {
+    if (!perfil?.rol || !['gerente', 'administrador', 'asesor'].includes(perfil.rol)) return;
+    supabase.from('solicitudes_fondos').select('id', { count: 'exact', head: true })
+      .eq('estado', resuelve ? 'solicitada' : 'enviada')
+      .then(({ count }) => setFondos(count || 0));
+  }, [perfil?.rol, resuelve]);
 
   useEffect(() => {
     (async () => {
@@ -116,6 +125,15 @@ export default function Inicio() {
         <div className="alerta alerta-aviso">
           Hay <strong>{pendientes}</strong> {pendientes === 1 ? 'solicitud' : 'solicitudes'} de préstamo
           esperando tu aprobación. <Link className="enlace-cliente" to="/solicitudes"><strong>Revisar</strong></Link>
+        </div>
+      )}
+
+      {fondos > 0 && (
+        <div className="alerta alerta-aviso">
+          {resuelve
+            ? <>Hay <strong>{fondos}</strong> {fondos === 1 ? 'pedido' : 'pedidos'} de reposición de fondos esperando tu aprobación.{' '}</>
+            : <>El gerente te envió fondos: cuando lleguen, registra la recepción para que entren a la caja.{' '}</>}
+          <Link className="enlace-cliente" to="/solicitudes?tab=fondos"><strong>{resuelve ? 'Revisar' : 'Registrar'}</strong></Link>
         </div>
       )}
 

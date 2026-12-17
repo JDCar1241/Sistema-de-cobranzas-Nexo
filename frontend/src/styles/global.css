@@ -1094,3 +1094,19 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .grupo-filtro { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .grupo-filtro-titulo { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); }
 .grupo-filtro .segmentado { margin: 0; }
+
+/* Caja y reposición de fondos (54) */
+.caja-actual { display: flex; flex-direction: column; gap: .2rem; max-width: 380px; margin-bottom: 1rem; }
+.caja-monto { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cajas-sedes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.cajas-sedes .caja-actual { max-width: none; margin-bottom: 0; }
+.pasos-caja { margin-bottom: 1rem; flex-wrap: wrap; }
+.tabla-resumen { border-collapse: collapse; background: var(--superficie-2); border-radius: 8px; margin: .5rem 0; min-width: 320px; }
+.tabla-resumen td { padding: .35rem .75rem; }
+.tabla-resumen td:last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tabla-resumen tr.total td { border-top: 1px solid var(--borde, #ddd); }
+.fila-solicitud { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.fila-solicitud .acciones { margin: 0; }
+.pestanas-pagina { display: flex; gap: .25rem; border-bottom: 1px solid var(--borde); margin-bottom: 1.25rem; flex-wrap: wrap; }
+.pestanas-pagina button { background: none; border: 0; border-bottom: 2px solid transparent; padding: .6rem .9rem; font: inherit; font-weight: 600; color: inherit; opacity: .65; cursor: pointer; margin-bottom: -1px; }
+.pestanas-pagina button.activo { opacity: 1; border-bottom-color: currentColor; }

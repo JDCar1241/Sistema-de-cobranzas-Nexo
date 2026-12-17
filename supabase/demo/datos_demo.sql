@@ -107,6 +107,9 @@ begin
     from prestamos where id = p_prestamo;
 end $$;
 
+-- La demostración no mueve la caja de las sedes (54)
+set nexo.demo = 'on';
+
 do $$
 declare
   c uuid; p uuid; q uuid; v_rep uuid; v_ases uuid; r record; v_saldo_q numeric;
@@ -226,6 +229,7 @@ begin
 
   raise notice 'Datos de demostración cargados: 13 clientes.';
 end $$;
+reset nexo.demo;
 
 -- Resumen de lo cargado
 select c.sede, c.nombre_mostrar as cliente, v.codigo, v.monto_capital as capital,

@@ -789,14 +789,17 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .tabla tbody tr.fila-rojo:hover     { background: #fbdcd8; }
 .tabla tbody tr.fila-amarillo:hover { background: #ffefa8; }
 .tabla tbody tr.fila-verde:hover    { background: #d4ecd6; }
-/* Pagado: fondo gris y texto negro (contraste ~15:1); lo secundario en gris oscuro (~7:1) */
-.tabla tbody tr.fila-pagada       { background: #e6e8e9; }
-.tabla tbody tr.fila-pagada:hover { background: #dcdfe0; }
-.tabla tbody tr.fila-pagada td    { color: #111; }
+/* Pagado: fondo negro y texto blanco para que resalte (contraste ~18:1);
+   lo secundario en gris claro (~10:1) */
+.tabla tbody tr.fila-pagada       { background: #141414; }
+.tabla tbody tr.fila-pagada:hover { background: #262626; }
+.tabla tbody tr.fila-pagada td    { color: #fff; border-bottom-color: #333; }
 .tabla tbody tr.fila-pagada .suave,
-.tabla tbody tr.fila-pagada .chico { color: #454f54; }
-.tabla tbody tr.fila-pagada .badge-cancelado { background: #c9cdcf; color: #111; }
-.tabla tbody tr.fila-pagada a { color: #111; }
+.tabla tbody tr.fila-pagada .chico { color: #c9c9c9; }
+.tabla tbody tr.fila-pagada .badge { background: #fff; color: #111; }
+.tabla tbody tr.fila-pagada a { color: #fff; text-decoration-color: rgba(255, 255, 255, .5); }
+.tabla tbody tr.fila-pagada .txt-error { color: #ffb4aa; }
+.tabla tbody tr.fila-pagada .btn-enlace { color: #fff; }
 
 .etiqueta-color { display: inline-block; font-size: .75rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; white-space: nowrap; }
 .etiqueta-rojo     { background: var(--sem-rojo); color: #fff; }
@@ -814,7 +817,7 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .punto-amarillo { background: var(--sem-amarillo); }
 .punto-verde { background: var(--sem-verde); }
 .punto-negro { background: #111; }
-.punto-pagado { background: #e6e8e9; box-shadow: inset 0 0 0 2px #111; }
+.punto-pagado { background: #141414; box-shadow: 0 0 0 1px #141414; }
 @media print { .leyenda-colores { display: none; } }
 
 /* ---------- pago con uno o dos medios ---------- */

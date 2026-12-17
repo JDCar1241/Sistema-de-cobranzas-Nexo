@@ -49,7 +49,6 @@ export default function PrestamoNuevo() {
   const [cupoDia, setCupoDia] = useState(null);
   // Efectivo en la caja de la sede del asesor (54); el administrador ve varias y no se muestra
   const [caja, setCaja] = useState(null);
-  const [cajaCerrada, setCajaCerrada] = useState(false);   // 55: sin caja abierta no se entrega
 
   async function cargarCupoDia() {
     const { data, error: eCupo } = await supabase.rpc('consultar_cupo_diario');
@@ -72,7 +71,6 @@ export default function PrestamoNuevo() {
     cargarCupoDia();
     supabase.from('v_caja').select('sede, saldo, abierta_at').then(({ data }) => {
       setCaja(data?.length === 1 ? Number(data[0].saldo) : null);
-      setCajaCerrada(data?.length === 1 && !data[0].abierta_at);
     });
   }, []);
 
@@ -369,12 +367,7 @@ export default function PrestamoNuevo() {
       )}
 
       {caja != null && (
-        cajaCerrada ? (
-          <div className="alerta alerta-error" role="alert">
-            La caja de tu sede está cerrada: ábrela para poder entregar el préstamo.{' '}
-            <Link className="enlace-cliente" to="/solicitudes?tab=fondos"><strong>Abrir caja</strong></Link>
-          </div>
-        ) : montoNum > caja ? (
+        montoNum > caja ? (
           <div className="alerta alerta-error" role="alert">
             En la caja de tu sede hay {soles(caja)}: no alcanza para entregar {soles(montoNum)}.{' '}
             <Link className="enlace-cliente" to="/solicitudes?tab=fondos"><strong>Pedir reposición de fondos</strong></Link>

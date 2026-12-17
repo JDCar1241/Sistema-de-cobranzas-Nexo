@@ -515,7 +515,7 @@ function AbrirCerrar({ caja, onHecho }) {
     if (diferencia !== 0 && !obs.trim()) return setError('Lo contado no coincide con el sistema: explica la diferencia.');
     const seguro = await confirmar({
       titulo: `¿Cerrar la caja de ${caja.nombre}?`,
-      mensaje: 'Después ya no podrás entregar préstamos ni cobrar en efectivo hasta volver a abrirla.',
+      mensaje: 'Queda registrado el arqueo del día. La caja se vuelve a abrir sola con el siguiente préstamo o cobro en efectivo.',
       detalle: [
         ['Según el sistema', soles(caja.saldo)],
         ['Contado', soles(contado)],
@@ -549,7 +549,7 @@ function AbrirCerrar({ caja, onHecho }) {
         <div className="alerta alerta-aviso">La caja quedó abierta desde el {fecha(diaLima(caja.abierta_at))}: ciérrala con el conteo de ese día.</div>
       )}
       {!abierta && (
-        <p className="ayuda ayuda-aviso">Con la caja cerrada no se entregan préstamos ni se cobra en efectivo (Yape y transferencia sí).</p>
+        <p className="ayuda ayuda-aviso">La caja se abre sola con el siguiente préstamo o cobro en efectivo; también puedes abrirla ahora.</p>
       )}
 
       {abierta && cerrando && (

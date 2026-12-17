@@ -1345,13 +1345,14 @@ select t.ok('...y la caja pasa a ser lo contado', (select saldo from v_caja) = :
 select t.ok('La reposición no atendida queda como No atendida', (select estado from solicitudes_fondos where id = :'sf39') = 'no_atendida');
 select t.ok('La caja queda cerrada', (select abierta_at is null and ultimo_cierre is not null from v_caja));
 select t.err('No se cierra dos veces', $$select cerrar_caja(0)$$, 'ya está cerrada');
-select t.err('Con la caja cerrada no se entrega un préstamo', format($$select crear_prestamo(%L, 100, hoy(), 6)$$, :'cc'), 'cerrada');
+-- 59: la caja está abierta por defecto: el siguiente cobro en efectivo (o préstamo) la abre sola
 select id as q39 from cuotas where prestamo_id = :'pc' and numero = 3 \gset
-select t.err('...ni se cobra en efectivo',
-  format($$select t.pagar(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', 10)))$$, :'q39'), 'cerrada');
-select t.ok('...pero sí por Yape', t.v(format($$select t.pagar(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-CAJA-39', 'importe', (select saldo from cuotas where id = %L) + mora_pendiente(%L, hoy()))))::text$$, :'q39', :'q39', :'q39')) is not null);
-select abrir_caja();
-select t.ok('Al abrir, arranca con lo que quedó', (select saldo_apertura = :'c39'::numeric - 10 from caja_sesiones where sede = 'trujillo' and cerrada_at is null));
+select t.pagar(:'q39', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-CAJA-39', 'importe', 10))) \gset r_
+select t.ok('Con la caja cerrada, Yape se cobra y no la abre', (select abierta_at is null from v_caja));
+select t.pagar(:'q39', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo',
+  'importe', trunc(((select saldo from cuotas where id = :'q39') + mora_pendiente(:'q39', hoy())) * 10) / 10))) \gset r_
+select t.ok('Un cobro en efectivo la abre sola (59)', (select abierta_at is not null from v_caja));
+select t.ok('Al abrirse, arranca con lo que quedó en el cierre', (select saldo_apertura = :'c39'::numeric - 10 from caja_sesiones where sede = 'trujillo' and cerrada_at is null));
 reset role;
 -- cierre con caja baja: pide sola lo que falta para el tope
 set role authenticated; set test.uid = :'A';
@@ -1360,7 +1361,8 @@ set test.uid = :'AT';
 select cerrar_caja(20000) ->> 'reposicion' as auto39 \gset
 select t.ok('Al cerrar pide sola lo que falta para abrir con el tope', (select automatica and estado = 'solicitada' and monto_pedido = 30000 from solicitudes_fondos where codigo = :'auto39'));
 select t.ok('El cierre queda unido a esa reposición', (select reposicion_codigo from v_caja_sesiones where sede = 'trujillo' order by cerrada_at desc limit 1) = :'auto39');
-select abrir_caja();
+select crear_prestamo(:'cc', 100, hoy(), 6) as p59 \gset
+select t.ok('Un préstamo también abre sola la caja cerrada (59)', (select abierta_at is not null from v_caja));
 set test.uid = :'AP';
 select t.ok('Otra sede no ve los cierres de Trujillo', (select count(*) from v_caja_sesiones where sede = 'trujillo') = 0);
 set test.uid = :'G';

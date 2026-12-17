@@ -213,8 +213,8 @@ function ResumenSolicitudes({ sol, resuelve, onCambio }) {
       titulo: resuelve && sol.cajas > 1 ? `Efectivo en caja (${sol.cajas} sedes)` : 'Efectivo en caja',
       valor: soles(sol.caja),
       detalle: resuelve ? 'Suma de las cajas de las sedes'
-        : sol.cerrada ? 'Caja cerrada: ábrela para prestar o cobrar en efectivo' : 'Caja abierta: lo que hay para entregar préstamos',
-      icono: 'card', clase: !resuelve && sol.cerrada ? 'ic-rojo' : 'ic-verde', caja: true,
+        : sol.cerrada ? 'Caja cerrada: se abre sola al prestar o cobrar en efectivo' : 'Caja abierta: lo que hay para entregar préstamos',
+      icono: 'card', clase: !resuelve && sol.cerrada ? 'ic-gris' : 'ic-verde', caja: true,
       to: '/solicitudes?tab=fondos',
     },
     sol.caja != null && (resuelve

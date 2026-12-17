@@ -19,8 +19,6 @@ export const RUTAS = [
     descripcion: 'Libro de Reclamaciones: reclamos y quejas de clientes' },
   { path: 'pagos', titulo: 'Pagos', hu: 'HU07', roles: ['administrador', 'asesor'],
     descripcion: 'Registrar el pago de una cuota' },
-  { path: 'cobranza', titulo: 'Por cobrar', hu: 'HU10', roles: ['administrador', 'asesor'],
-    descripcion: 'Clientes con cuotas vencidas para contactar' },
   { path: 'indicadores', titulo: 'Indicadores', hu: 'HU11', roles: ['administrador', 'gerente'],
     descripcion: 'Situación general de préstamos y cobranzas' },
   { path: 'reportes', titulo: 'Reportes', hu: 'HU12', roles: ['administrador', 'gerente'],

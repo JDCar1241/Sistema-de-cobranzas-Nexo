@@ -87,6 +87,14 @@ export default function Contrato() {
     return () => { cancelado = true; };
   }, [id, borrador, params]);
 
+  // "Descargar PDF" (?pdf=1): abre la ventana de impresión para guardarlo como PDF
+  const listo = !!(p && cli);
+  useEffect(() => {
+    if (!listo || params.get('pdf') !== '1') return;
+    const t = setTimeout(() => window.print(), 400);
+    return () => clearTimeout(t);
+  }, [listo, params]);
+
   if (error) {
     return (
       <div className="pagina">
@@ -289,6 +297,7 @@ export default function Contrato() {
                 <span>DNI {cli.dni}</span>
               </>
             )}
+            <div className="firma-huella">Huella</div>
           </div>
         </div>
 

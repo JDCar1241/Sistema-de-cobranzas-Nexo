@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -26,6 +26,8 @@ const MODALIDADES = { total: 'Cancelar todo', reducir_cuota: 'Reducir la cuota',
 
 export default function PrestamoDetalle() {
   const { id } = useParams();
+  // Recién registrado desde Nuevo préstamo: monto entregado al cliente
+  const registrado = useLocation().state?.registrado;
   const rol = useRol();
   const sedes = useSedes();
   const [p, setP] = useState(null);
@@ -134,6 +136,13 @@ export default function PrestamoDetalle() {
     <div className="pagina pagina-ancha">
       <p className="migas"><Link to="/prestamos">← Préstamos</Link></p>
 
+      {registrado && (
+        <div className="alerta alerta-ok" role="status">
+          Préstamo registrado como <strong>Vigente</strong>: se entregaron <strong>{soles(registrado)}</strong> al cliente.
+          Imprime el contrato firmado para el cliente si aún no lo tiene.
+        </div>
+      )}
+
       <div className="cabecera-pagina">
         <div>
           <h1>{p.codigo} <span className={`badge badge-${p.estado_actual}`}>{estadoTexto(p.estado_actual)}</span></h1>
@@ -144,7 +153,9 @@ export default function PrestamoDetalle() {
           </p>
         </div>
         <div className="acciones" style={{ marginTop: 0 }}>
-          <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}/contrato`}>Imprimir contrato</Link>
+          <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}/contrato`}>Ver contrato</Link>
+          <a className="btn btn-sec btn-auto" href={`/prestamos/${p.id}/contrato?pdf=1`} target="_blank" rel="noreferrer"
+            title="En la ventana de impresión elige «Guardar como PDF»">Descargar PDF</a>
           {puedeCobrar && (
             <button type="button" className="btn btn-sec btn-auto" onClick={() => setVerLink(!verLink)}>
               Link de pago
@@ -194,7 +205,7 @@ export default function PrestamoDetalle() {
         <div className="tabla-wrap">
           <table className="tabla">
             <thead>
-              <tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th>
+              <tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Capital</th><th>Interés</th><th>Pagado</th><th>Saldo</th>
                 {conMora && <th>Mora</th>}<th>Estado</th></tr>
             </thead>
             <tbody>
@@ -226,6 +237,8 @@ export default function PrestamoDetalle() {
                         </div>
                       ))}
                     </td>
+                    <td>{q.capital != null ? soles(q.capital) : '—'}</td>
+                    <td>{q.interes != null ? soles(q.interes) : '—'}</td>
                     <td>{soles(q.monto_pagado)}</td>
                     <td>{soles(q.saldo)}</td>
                     {conMora && (

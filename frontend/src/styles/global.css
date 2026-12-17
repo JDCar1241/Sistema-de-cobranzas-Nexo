@@ -171,6 +171,29 @@ p { margin: 0 0 1rem; }
 .btn-texto:hover { color: #fff; }
 
 .acciones { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+/* Barra de acciones que queda pegada abajo mientras se baja por un formulario largo */
+.acciones-fijas {
+  position: sticky; bottom: 0; z-index: 5; align-items: center;
+  margin: 1.5rem -1.6rem -1.6rem; padding: 1rem 1.6rem;
+  background: var(--superficie); border-top: 1px solid var(--borde);
+  border-radius: 0 0 var(--radio-grande) var(--radio-grande);
+  box-shadow: 0 -6px 16px rgba(6, 20, 27, .06);
+}
+.acciones-resumen { flex-basis: 100%; color: var(--suave); }
+/* Cronograma de la vista previa: se desplaza dentro de su recuadro, con la cabecera fija */
+.tabla-cronograma { max-height: 320px; overflow-y: auto; }
+.tabla-cronograma thead th { position: sticky; top: 0; z-index: 1; }
+/* Nuevo préstamo: 1 imprimir y firmar, 2 confirmar */
+.pasos-contrato h2 { margin: 0 0 .75rem; font-size: 1.1rem; }
+.paso-contrato { display: flex; gap: .85rem; align-items: flex-start; }
+.paso-contrato + .paso-contrato { margin-top: 1rem; }
+.paso-contrato p { margin: .15rem 0 0; }
+.paso-contrato .acciones { margin-top: .6rem; }
+.paso-num {
+  flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tinta); color: #fff; font-weight: 700; font-size: .9rem;
+}
+.btn-peligro-sec { color: var(--error); border-color: var(--error); }
 
 /* ---------- formularios ---------- */
 label { display: block; font-weight: 600; font-size: .92rem; margin: 0 0 .3rem; color: var(--tinta); }
@@ -316,6 +339,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
   .contenido { padding: 1.25rem 1rem; }
   .grid-2 { grid-template-columns: 1fr; }
   .tarjeta { padding: 1.15rem; }
+  .acciones-fijas { margin: 1.25rem -1.15rem -1.15rem; padding: .85rem 1.15rem; }
+  .pasos-contrato { position: static; }   /* en celular ocuparía media pantalla */
   .acciones .btn-auto { flex: 1; }
   .resumen { grid-template-columns: 1fr 1fr; }
 }
@@ -749,6 +774,8 @@ dialog.confirmar p { margin: 0 0 .75rem; }
 .confirmar-detalle dd { margin: 0; font-weight: 600; text-align: right; }
 dialog.confirmar .acciones { margin-top: 1rem; }
 .btn-peligro { background: var(--error); border-color: var(--error); color: #fff; }
+/* Huella digital junto a la firma del cliente */
+.firma-huella { width: 5.5rem; height: 6.5rem; border: 1px solid #999; margin: .5rem auto 0; display: grid; place-items: end center; font-size: .75rem; padding-bottom: .25rem; }
 /* ---------- Libro de Reclamaciones ---------- */
 .reclamo-publico {
   min-height: 100vh; padding: 2rem 1rem; background: var(--grad-pri);

@@ -98,8 +98,8 @@ function AvisoYaCliente({ existe, sedes }) {
     <div className="alerta alerta-error" role="alert">
       <strong>{existe.nombre} ya es cliente</strong>
       {existe.sede ? (
-        <> de la sede {nombreSede(sedes, existe.sede)}. No se registra de nuevo: sus préstamos se otorgan en esa sede.
-          Desde aquí solo puedes cobrarle sus cuotas, en <Link to="/pagos">Pagos</Link>.</>
+        <> de la sede {nombreSede(sedes, existe.sede)}. No se registra de nuevo, pero desde aquí puedes{' '}
+          <Link to="/prestamos/nuevo" state={{ clienteId: existe.id }}>otorgarle un préstamo</Link>.</>
       ) : (
         <>. No se registra de nuevo: <Link to={`/clientes/${existe.id}`}>ver su ficha</Link> o{' '}
           <Link to="/prestamos/nuevo" state={{ clienteId: existe.id }}>otorgarle un préstamo</Link>.</>
@@ -178,7 +178,7 @@ export default function ClienteNuevo() {
     ]);
     if (propio) return { doc: valor, id: propio.id, nombre: propio.nombre_mostrar };
     const otra = (otras || []).find((c) => c[campo] === valor);
-    return otra ? { doc: valor, nombre: otra.nombre_mostrar, sede: otra.sede } : null;
+    return otra ? { doc: valor, id: otra.id, nombre: otra.nombre_mostrar, sede: otra.sede } : null;
   }
 
   async function comprobarYBuscar(clave, valor) {

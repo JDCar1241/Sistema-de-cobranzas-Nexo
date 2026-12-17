@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido, estadoTexto } from '../lib/fmt';
@@ -19,11 +19,6 @@ export default function ClienteDetalle() {
   const sedes = useSedes();
 
   const [cliente, setCliente] = useState(null);
-  // Desde el detalle de un préstamo: abre la edición y ofrece volver (state { editar, volverA })
-  const location = useLocation();
-  const volverA = location.state?.volverA || null;
-  const [editarAlCargar, setEditarAlCargar] = useState(!!location.state?.editar);
-  const [guardado, setGuardado] = useState(false);
   const [prestamos, setPrestamos] = useState([]);
   const [cuotas, setCuotas] = useState({});
   const [pagos, setPagos] = useState([]);
@@ -97,17 +92,7 @@ export default function ClienteDetalle() {
     });
     setErrorEdicion('');
     setEditando(true);
-    setGuardado(false);
   }
-
-  // Llegó con "Editar cliente" desde un préstamo: se abre la edición al cargar
-  useEffect(() => {
-    if (editarAlCargar && cliente && EDITAN.includes(rol)) {
-      abrirEdicion();
-      setEditarAlCargar(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editarAlCargar, cliente, rol]);
 
   async function guardarContacto(e) {
     e.preventDefault();
@@ -146,7 +131,6 @@ export default function ClienteDetalle() {
     setGuardando(false);
     if (eU) return setErrorEdicion('No se pudo guardar el contacto.');
     setEditando(false);
-    setGuardado(true);
     cargar();
   }
 
@@ -174,17 +158,6 @@ export default function ClienteDetalle() {
     <div className="pagina pagina-ancha">
       <p className="migas"><Link to="/clientes">← Clientes</Link></p>
 
-      {volverA && (
-        <p style={{ margin: '0 0 .5rem' }}>
-          <Link className="enlace-cliente" to={volverA}>← Volver al préstamo</Link>
-        </p>
-      )}
-      {guardado && (
-        <div className="alerta alerta-ok">
-          Datos del cliente guardados.
-          {volverA && <>{' '}<Link className="enlace-cliente" to={volverA}><strong>Volver al préstamo</strong></Link></>}
-        </div>
-      )}
       <div className="cabecera-pagina">
         <div>
           <h1>{cliente.nombre_mostrar}</h1>

@@ -95,6 +95,20 @@ export default function ClienteNuevo() {
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [creado, setCreado] = useState(null);
+  // El nombre de una persona sale completo de RENIEC con su DNI; a mano solo si la consulta falló
+  const [dniReniec, setDniReniec] = useState('');   // DNI cuyo nombre vino de RENIEC
+  const [dniManual, setDniManual] = useState('');   // DNI que RENIEC no pudo dar: se escribe a mano
+  const nombreDeReniec = f.dni.length === 8 && dniReniec === f.dni;
+  const nombreAMano = f.dni.length === 8 && dniManual === f.dni;
+
+  // Otro DNI: se borra el nombre anterior y, con 8 dígitos, se busca solo en RENIEC
+  function cambiarDni(e) {
+    const dni = soloDigitos(e.target.value, 8);
+    if (dni === f.dni) return;
+    setF((p) => ({ ...p, dni, nombres: '', apellidos: '' }));
+    setAviso((a) => ({ ...a, dni: '' }));
+    if (dni.length === 8) buscar('dni', dni);
+  }
 
   const set = (k, max) => (e) => {
     const v = max ? soloDigitos(e.target.value, max) : e.target.value;
@@ -124,16 +138,18 @@ export default function ClienteNuevo() {
     } catch { /* se queda con el nombre de SUNAT, que se puede corregir a mano */ }
   }
 
-  async function buscar(clave) {
+  async function buscar(clave, valor) {
     setAviso((a) => ({ ...a, [clave]: '' }));
     setBuscando(clave);
     try {
       if (clave === 'dni' || clave === 'rep_dni') {
-        const num = f[clave];
+        const num = valor ?? f[clave];
         if (!/^\d{8}$/.test(num)) throw new Error('El DNI debe tener 8 dígitos');
         const r = leerDni(await consultarDni(num));
         const pre = clave === 'dni' ? '' : 'rep_';
-        setF((p) => ({ ...p, [`${pre}nombres`]: r.nombres, [`${pre}apellidos`]: r.apellidos }));
+        // si mientras tanto cambió el DNI, esta respuesta ya no sirve
+        setF((p) => (p[clave] === num ? { ...p, [`${pre}nombres`]: r.nombres, [`${pre}apellidos`]: r.apellidos } : p));
+        if (clave === 'dni') setDniReniec(num);
       } else {
         if (!/^20\d{9}$/.test(f.ruc)) throw new Error('El RUC debe tener 11 dígitos y empezar con 20');
         if (problemaRuc(f.ruc)) throw new Error(problemaRuc(f.ruc));
@@ -163,9 +179,14 @@ export default function ClienteNuevo() {
       // Si SUNAT no respondió por un RUC válido, no se puede comprobar el representante
       if (clave === 'ruc' && /^20\d{9}$/.test(f.ruc)) setRepManual(true);
       const sinDatos = e.message === 'Sin resultados';
+      const num = valor ?? f[clave];
+      // RENIEC no respondió por un DNI válido: se permite escribir el nombre completo a mano
+      if (clave === 'dni' && /^\d{8}$/.test(num)) setDniManual(num);
       setAviso((a) => ({
         ...a,
-        [clave]: sinDatos ? 'No se encontraron datos. Escríbelos a mano.' : e.message,
+        [clave]: clave === 'dni' && /^\d{8}$/.test(num)
+          ? `${sinDatos ? 'RENIEC no tiene datos para este DNI' : e.message.replace(/\.$/, '')}. Escribe los nombres y los dos apellidos completos, tal como en el DNI.`
+          : sinDatos ? 'No se encontraron datos. Escríbelos a mano.' : e.message,
       }));
     } finally {
       setBuscando('');
@@ -184,7 +205,10 @@ export default function ClienteNuevo() {
         return 'Faltan los nombres o apellidos del representante.';
     } else {
       if (!/^\d{8}$/.test(f.dni)) return 'El DNI debe tener 8 dígitos.';
+      if (!nombreDeReniec && !nombreAMano) return 'Busca el DNI: el nombre completo se trae de RENIEC.';
       if (!f.nombres.trim() || !f.apellidos.trim()) return 'Faltan los nombres o apellidos.';
+      if (nombreAMano && f.apellidos.trim().split(/\s+/).length < 2)
+        return 'Escribe los dos apellidos (paterno y materno), tal como en el DNI.';
     }
     if (!telefonoValido(f.telefono)) return 'El teléfono es obligatorio y debe tener 9 dígitos.';
     if (f.correo && !/^\S+@\S+\.\S+$/.test(f.correo)) return 'El correo no es válido.';
@@ -322,17 +346,24 @@ export default function ClienteNuevo() {
           <section className="bloque">
             <h2>Datos de la persona</h2>
             <Busqueda clave="dni" valor={f.dni} max={8} etiqueta="DNI" placeholder="8 dígitos"
-              onChange={set('dni', 8)} onBuscar={buscar} buscando={buscando} aviso={aviso} />
+              onChange={cambiarDni} onBuscar={buscar} buscando={buscando} aviso={aviso} />
             <div className="grid-2">
               <div className="campo">
                 <label htmlFor="nombres">Nombres</label>
-                <input id="nombres" value={f.nombres} onChange={set('nombres')} />
+                <input id="nombres" value={f.nombres} onChange={set('nombres')} readOnly={!nombreAMano}
+                  placeholder={nombreAMano ? 'Todos los nombres' : 'Se llena con el DNI'} />
               </div>
               <div className="campo">
                 <label htmlFor="apellidos">Apellidos</label>
-                <input id="apellidos" value={f.apellidos} onChange={set('apellidos')} />
+                <input id="apellidos" value={f.apellidos} onChange={set('apellidos')} readOnly={!nombreAMano}
+                  placeholder={nombreAMano ? 'Paterno y materno' : 'Se llena con el DNI'} />
               </div>
             </div>
+            {nombreDeReniec && f.nombres && (
+              <p className="ayuda txt-ok">
+                Nombre completo según RENIEC: {f.nombres} {f.apellidos}
+              </p>
+            )}
             <label className="check">
               <input type="checkbox" checked={f.tiene_ruc}
                 onChange={(e) => setF((p) => ({ ...p, tiene_ruc: e.target.checked }))} />

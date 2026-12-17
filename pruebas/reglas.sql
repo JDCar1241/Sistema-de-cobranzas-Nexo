@@ -82,6 +82,8 @@ insert into perfiles (id, nombre, rol, sede, activo) values
  (:'CP','Asesor Cobro Piura','asesor','piura',true),
  (:'AI','Asesor Inactivo','asesor','trujillo',false),
  (:'AL','Asesor Límite','asesor','trujillo',true);
+-- Caja de las sedes (54): sobrada para las pruebas que no son de caja; el grupo 38 la ajusta
+insert into caja_movimientos (sede, tipo, monto, detalle) select codigo, 'ajuste', 10000000, 'pruebas' from sedes;
 
 -- =====================================================================
 set t.grupo = '01 Configuración';
@@ -1262,6 +1264,64 @@ select t.ok('Por DNI encuentra el préstamo de otra sede', (select count(*) from
 select t.ok('Por una parte del DNI también', (select count(*) from buscar_prestamos_otras_sedes('000103') where id = :'pu') = 1);
 set test.uid = :'AT';
 select t.ok('Los de su sede no salen como de otra sede', (select count(*) from buscar_prestamos_otras_sedes('10000103')) = 0);
+reset role;
+
+-- =====================================================================
+set t.grupo = '38 Caja por sede y reposición de fondos (54)';
+select t.ok('Cada sede abrió con S/ 50 000', (select bool_and(monto = 50000) and count(*) = (select count(*) from sedes) from caja_movimientos where tipo = 'inicial'));
+set role authenticated; set test.uid = :'AT';
+select t.ok('El asesor solo ve la caja de su sede', (select count(*) = 1 and bool_and(sede = 'trujillo') from v_caja));
+select t.err('El asesor no puede ajustar la caja', $$select ajustar_caja('trujillo', 1000, 'x')$$, 'autorizado');
+select t.err('Nadie escribe directo en la caja', $$insert into caja_movimientos (sede, tipo, monto) values ('trujillo', 'ajuste', 1)$$, 'permission|permiso|row-level');
+set test.uid = :'A';
+select t.ok('El administrador deja la caja en lo contado', ajustar_caja('trujillo', 1000, 'Conteo') = 1000);
+select t.err('El ajuste necesita motivo', $$select ajustar_caja('trujillo', 1000, '')$$, 'motivo');
+set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000104', 'Cliente', 'CAJA', '987659104', 'trujillo') returning id as cc \gset
+select t.err('No presta más de lo que hay en caja', format($$select crear_prestamo(%L, 1500, hoy() - 40, 6)$$, :'cc'), 'suficiente efectivo');
+select crear_prestamo(:'cc', 800, hoy() - 40, 6) as pc \gset
+select t.ok('El préstamo entregado sale de la caja', (select saldo from v_caja) = 200);
+select t.ok('...y queda en lo prestado hoy', (select prestado_hoy from v_caja) >= 800);
+select id as qc from cuotas where prestamo_id = :'pc' and numero = 1 \gset
+select t.pagar(:'qc', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo',
+  'importe', trunc(((select saldo from cuotas where id = :'qc') + mora_pendiente(:'qc', hoy())) * 10) / 10))) \gset r_
+select t.ok('La cuota cobrada en efectivo entra a la caja',
+  (select saldo from v_caja) = 200 + (select sum(importe) from pagos where cuota_id = :'qc'));
+select t.ok('...y suma en cobrado hoy', (select cobrado_hoy from v_caja) >= (select sum(importe) from pagos where cuota_id = :'qc'));
+select saldo as caja_antes from v_caja \gset
+select id as qc2 from cuotas where prestamo_id = :'pc' and numero = 2 \gset
+select t.pagar(:'qc2', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-CAJA-1',
+  'importe', (select saldo from cuotas where id = :'qc2') + mora_pendiente(:'qc2', hoy())))) \gset r_
+select t.ok('Lo cobrado por Yape no entra a la caja', (select saldo from v_caja) = :'caja_antes');
+
+select pedir_reposicion(5000, 'Para la semana') as sf \gset
+select t.ok('El asesor pide reposición', (select estado = 'solicitada' and caja_al_pedir = :'caja_antes' from solicitudes_fondos where id = :'sf'));
+select t.ok('Con código SF-', (select codigo like 'SF-%' from solicitudes_fondos where id = :'sf'));
+select t.err('Solo una en curso por sede', $$select pedir_reposicion(100)$$, 'en curso');
+select t.err('El asesor no aprueba su propia reposición', format($$select enviar_reposicion(%L, 5000)$$, :'sf'), 'autorizado');
+set test.uid = :'AP';
+select t.ok('La otra sede no la ve', (select count(*) from solicitudes_fondos where id = :'sf') = 0);
+select t.ok('...y pide la suya aparte', pedir_reposicion(300) is not null);
+set test.uid = :'G';
+select t.ok('El gerente ve las de todas las sedes', (select count(*) from v_solicitudes_fondos where estado = 'solicitada') = 2);
+select enviar_reposicion(:'sf', 4000, 'Va por agencia');
+select t.ok('El gerente la aprueba y envía S/ 4 000', (select estado = 'enviada' and monto_enviado = 4000 from solicitudes_fondos where id = :'sf'));
+select t.ok('...pero la caja no sube hasta que llegue', (select saldo from v_caja where sede = 'trujillo') = :'caja_antes');
+select t.err('No se envía dos veces', format($$select enviar_reposicion(%L, 1)$$, :'sf'), 'ya fue atendida');
+set test.uid = :'AT';
+select t.err('No se recibe más de lo enviado', format($$select recibir_reposicion(%L, 4500)$$, :'sf'), 'más de lo enviado');
+select t.ok('El asesor registra lo recibido y sube la caja', recibir_reposicion(:'sf', 4000) = :'caja_antes'::numeric + 4000);
+select t.ok('La solicitud queda recibida', (select estado = 'recibida' and monto_recibido = 4000 from solicitudes_fondos where id = :'sf'));
+select pedir_reposicion(1000) as sf2 \gset
+set test.uid = :'G';
+select t.err('Rechazar pide motivo', format($$select rechazar_reposicion(%L, '')$$, :'sf2'), 'motivo');
+select rechazar_reposicion(:'sf2', 'Hay suficiente');
+select t.ok('El gerente la rechaza con motivo', (select estado = 'rechazada' and respuesta = 'Hay suficiente' from solicitudes_fondos where id = :'sf2'));
+set test.uid = :'AT';
+select pedir_reposicion(1000) as sf3 \gset
+select cancelar_reposicion(:'sf3');
+select t.ok('El asesor cancela la suya si nadie la atendió', (select estado from solicitudes_fondos where id = :'sf3') = 'cancelada');
 reset role;
 
 -- ---------- Resultado ----------

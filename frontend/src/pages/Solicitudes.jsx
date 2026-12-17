@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { useSedes, nombreSede } from '../lib/sedes';
 import { soles, fechaHora } from '../lib/fmt';
 import { useConfirmar } from '../components/Confirmar.jsx';
+import ReposicionFondos from '../components/ReposicionFondos.jsx';
 
 const RESUELVEN = ['gerente', 'administrador'];
 
@@ -43,7 +44,44 @@ const ESTADO = {
   rechazada: ['Rechazada', 'badge-vencido'],
 };
 
+// Lo que se pide al gerente: préstamos que superan un límite y reposición de fondos de caja (54)
 export default function Solicitudes() {
+  const rol = useRol();
+  const resuelve = RESUELVEN.includes(rol);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'fondos' ? 'fondos' : 'prestamos';
+
+  return (
+    <div className="pagina pagina-ancha">
+      <div className="cabecera-pagina">
+        <div>
+          <h1>Solicitudes</h1>
+          <p className="suave">
+            {tab === 'fondos'
+              ? (resuelve
+                  ? 'Efectivo en la caja de cada sede y pedidos de reposición de los asesores.'
+                  : 'Efectivo en la caja de tu sede: pide reposición al gerente y registra cuando llegue.')
+              : (resuelve
+                  ? 'Préstamos que superan el límite diario del asesor. Al aprobar, el préstamo se registra con fecha de hoy.'
+                  : 'Tus préstamos enviados al gerente por superar el límite diario.')}
+          </p>
+        </div>
+        {!resuelve && tab === 'prestamos' && <Link className="btn btn-auto" to="/prestamos/nuevo">Registrar préstamo</Link>}
+      </div>
+
+      <div className="pestanas-pagina" role="tablist" aria-label="Tipo de solicitud">
+        {[['prestamos', 'Préstamos'], ['fondos', 'Reposición de fondos']].map(([v, t]) => (
+          <button key={v} type="button" role="tab" aria-selected={tab === v} className={tab === v ? 'activo' : ''}
+            onClick={() => setParams(v === 'fondos' ? { tab: 'fondos' } : {}, { replace: true })}>{t}</button>
+        ))}
+      </div>
+
+      {tab === 'fondos' ? <ReposicionFondos /> : <SolicitudesPrestamo />}
+    </div>
+  );
+}
+
+function SolicitudesPrestamo() {
   const rol = useRol();
   const sedes = useSedes();
   const resuelve = RESUELVEN.includes(rol);
@@ -115,19 +153,8 @@ export default function Solicitudes() {
     : [['todas', 'Todas'], ['pendiente', 'Pendientes'], ['resueltas', 'Resueltas']];
 
   return (
-    <div className="pagina pagina-ancha">
+    <>
       {dialogo}
-      <div className="cabecera-pagina">
-        <div>
-          <h1>Solicitudes</h1>
-          <p className="suave">
-            {resuelve
-              ? 'Préstamos que superan el límite diario del asesor. Al aprobar, el préstamo se registra con fecha de hoy.'
-              : 'Tus préstamos enviados al gerente por superar el límite diario.'}
-          </p>
-        </div>
-        {!resuelve && <Link className="btn btn-auto" to="/prestamos/nuevo">Registrar préstamo</Link>}
-      </div>
 
       {ok && (
         <div className="alerta alerta-ok">
@@ -233,6 +260,6 @@ export default function Solicitudes() {
           </tbody>
         </table>
       </div>
-    </div>
+    </>
   );
 }

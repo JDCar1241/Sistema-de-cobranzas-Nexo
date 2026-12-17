@@ -157,6 +157,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `51_redondeo_a_favor_del_cliente.sql` | Efectivo: no se cobra de más (Código de Protección al Consumidor). Una cuota de S/ 2.16 se cobra S/ 2.10, no S/ 2.20; los S/ 0.06 pasan a la cuota siguiente (en la última los asume la empresa). Reemplaza 48 |
 | `52_buscar_por_dni_ruc.sql` | Los préstamos de otras sedes también se encuentran por DNI o RUC del cliente (buscador del Inicio y de Préstamos) |
 | `53_reclamos_sin_asesor.sql` | El Libro de Reclamaciones solo lo ven y responden el administrador y el gerente (el asesor ya no) |
+| `54_caja_y_reposicion.sql` | Caja de efectivo por sede (préstamos restan, cobros en efectivo suman; no se presta más de lo que hay) y reposición de fondos: el asesor pide, el gerente aprueba y envía, el asesor registra lo recibido. Cada sede empieza con S/ 50 000 |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

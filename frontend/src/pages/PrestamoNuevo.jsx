@@ -42,6 +42,8 @@ export default function PrestamoNuevo() {
   // Límite diario del asesor: { aplica, limite, otorgado, disponible }
   // (aplica = false para el administrador, que no tiene este límite)
   const [cupoDia, setCupoDia] = useState(null);
+  // Efectivo en la caja de la sede del asesor (54); el administrador ve varias y no se muestra
+  const [caja, setCaja] = useState(null);
 
   async function cargarCupoDia() {
     const { data, error: eCupo } = await supabase.rpc('consultar_cupo_diario');
@@ -62,6 +64,9 @@ export default function PrestamoNuevo() {
       setConfig({ tasa: v.tasa_interes_pct ?? 30, tope: v.tope_capital_cliente ?? 10000 });
     });
     cargarCupoDia();
+    supabase.from('v_caja').select('sede, saldo').then(({ data }) => {
+      setCaja(data?.length === 1 ? Number(data[0].saldo) : null);
+    });
   }, []);
 
   async function elegir(c) {
@@ -325,6 +330,17 @@ export default function PrestamoNuevo() {
             </p>
           ) : null}
         </div>
+      )}
+
+      {caja != null && (
+        montoNum > caja ? (
+          <div className="alerta alerta-error" role="alert">
+            En la caja de tu sede hay {soles(caja)}: no alcanza para entregar {soles(montoNum)}.{' '}
+            <Link className="enlace-cliente" to="/solicitudes?tab=fondos"><strong>Pedir reposición de fondos</strong></Link>
+          </div>
+        ) : (
+          <p className="ayuda" style={{ marginTop: -8, marginBottom: 12 }}>Efectivo en la caja de tu sede: {soles(caja)}</p>
+        )
       )}
 
       <form onSubmit={guardar} noValidate className="tarjeta">

@@ -396,6 +396,9 @@ export default function Pagos() {
   // lo recibido cubre primero la mora; el resto va a la cuota
   const aCuota = Math.max(0, Math.round((suma - mora) * 100) / 100);
   const quedara = Math.round((saldoCuota - aCuota) * 100) / 100;
+  // Pago menor o igual a la mora: todo va a la mora y la cuota queda igual (61)
+  const soloMora = mora > 0 && suma > 0 && suma <= mora;
+  const moraQueda = Math.max(0, Math.round((mora - suma) * 100) / 100);
   // Un abono menor al mínimo se acepta, pero no detiene la mora ni cuenta para extrajudicial
   const minimoAbono = pendiente ? Math.round(Number(pendiente.monto) * abonoMinPct) / 100 : 0;
   const abonoChico = !!vencida && quedara > 0 && aCuota > 0 && aCuota < minimoAbono;
@@ -504,14 +507,13 @@ export default function Pagos() {
         ? `El importe supera la cuota más la mora (${soles(totalCuota)}).`
         : `El importe supera el saldo de la cuota (${soles(saldoCuota)}).`);
     }
-    if (mora > 0 && suma <= mora) {
-      return setError(`El importe solo cubre la mora (${soles(mora)}): debe cubrir la mora y al menos parte de la cuota.`);
-    }
 
     const seguro = await confirmar({
       titulo: '¿Registrar este pago?',
       mensaje: textoRedondeo
         ? `${textoRedondeo} Un pago registrado no se puede editar ni borrar.`
+        : soloMora
+        ? `Todo el pago va a la mora: ${moraQueda > 0 ? `quedan ${soles(moraQueda)} de mora` : 'la mora queda pagada'} y la cuota sigue en ${soles(saldoCuota)}. La mora sigue corriendo hasta que se abone a la cuota. Un pago registrado no se puede editar ni borrar.`
         : quedara > 0
         ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y se puede completar con más pagos después.${abonoChico
           ? ` Como abona menos del ${abonoMinPct} % de la cuota (${soles(minimoAbono)}), la mora no se detiene.` : ''} Un pago registrado no se puede editar ni borrar.`
@@ -823,9 +825,11 @@ export default function Pagos() {
                   <span className="suave chico">de</span>
                   <strong>{soles(totalCuota)}</strong>
                 </div>
-                <div className={`resumen-cobro-estado${textoRedondeo ? ' aviso' : quedara > 0 && suma > 0 ? ' parcial' : suma > 0 && quedara <= 0 ? ' completo' : ''}`}>
+                <div className={`resumen-cobro-estado${textoRedondeo ? ' aviso' : soloMora ? ' parcial' : quedara > 0 && suma > 0 ? ' parcial' : suma > 0 && quedara <= 0 ? ' completo' : ''}`}>
                   {textoRedondeo
                     ? textoRedondeo
+                    : soloMora
+                    ? <>Solo mora: {moraQueda > 0 ? <>quedan <strong>{soles(moraQueda)}</strong> de mora</> : 'paga toda la mora'}; la cuota sigue en <strong>{soles(saldoCuota)}</strong></>
                     : quedara > 0 && suma > 0
                     ? <>Pago parcial: la cuota quedará con <strong>{soles(quedara)}</strong></>
                     : suma > 0 && quedara <= 0

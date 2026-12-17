@@ -563,9 +563,9 @@ reset role;
 
 -- Extrajudicial
 set role authenticated; set test.uid = :'CT';
-select t.ok('1 año sin pagar: extrajudicial', (select estado_actual from v_prestamos where id = :'pe1') = 'extrajudicial');
+select t.ok('360 días sin pagar: extrajudicial', (select estado_actual from v_prestamos where id = :'pe1') = 'extrajudicial');
 select t.ok('Sin pagos, el año corre desde la cuota impaga más antigua',
-  (select fecha_extrajudicial = (hoy() - 471 + interval '1 year')::date from v_prestamos where id = :'pe1'));
+  (select fecha_extrajudicial = (hoy() - 471 + 360) from v_prestamos where id = :'pe1'));
 select t.ok('Sale de Por cobrar', (select count(*) from v_cobranza where prestamo_id = :'pe1') = 0);
 select t.err('No recibe pagos en caja',
   format($$select registrar_pago(%L, 313.45 + mora_pendiente(%L, hoy()), hoy(), 'efectivo')$$, :'peq1', :'peq1'), 'cobranza judicial');
@@ -578,12 +578,12 @@ reset role;
 select t.ok('...y no crea pagos', (select count(*) from pagos where prestamo_id = :'pe1') = 0);
 set role authenticated; set test.uid = :'CT';
 select t.ok('Antes de pagar, el año corre desde la cuota más antigua',
-  (select estado_actual = 'vencido' and fecha_extrajudicial = (hoy() - 331 + interval '1 year')::date from v_prestamos where id = :'pe2'));
+  (select estado_actual = 'vencido' and fecha_extrajudicial = (hoy() - 331 + 360) from v_prestamos where id = :'pe2'));
 set test.uid = :'A';
 select registrar_pago(id, saldo + mora_pendiente(id, hoy() - 290), hoy() - 290, 'efectivo')
   from cuotas where prestamo_id = :'pe2' and numero = 1;
-select t.ok('Un pago reinicia el año: corre desde el último pago',
-  (select estado_actual = 'vencido' and fecha_extrajudicial = (hoy() - 290 + interval '1 year')::date from v_prestamos where id = :'pe2'));
+select t.ok('Un pago reinicia los 360 días: corren desde el último pago',
+  (select estado_actual = 'vencido' and fecha_extrajudicial = (hoy() - 290 + 360) from v_prestamos where id = :'pe2'));
 set test.uid = :'G';
 select t.ok('Indicadores cuentan los extrajudiciales', (select prestamos_extrajudiciales >= 1 from v_indicadores));
 reset role;
@@ -685,11 +685,11 @@ select t.ok('El administrador sí registra con fecha pasada',
   t.v(format($$select registrar_pago(%L, 15.99 + 20, %L::date + 5, 'efectivo')$$, :'wq1', :'wv')) is not null);
 select t.ok('Un abono chico (S/ 20, menos del 10 % de la cuota) ya detiene la mora', mora_pendiente(:'wq1', :'wv'::date + 20) = 0);
 select t.ok('...y vuelve tras el siguiente vencimiento sobre lo que falta (293.45 × 1 %)', mora_pendiente(:'wq1', :'wv'::date + 31) = 2.93);
-select t.ok('El abono chico reinicia el año para cobranza judicial',
-  fecha_extrajudicial(:'pw') = (:'wv'::date + 5 + interval '1 year')::date);
+select t.ok('El abono chico reinicia los 360 días para cobranza judicial',
+  fecha_extrajudicial(:'pw') = (:'wv'::date + 5 + 360));
 select registrar_pago(:'vq1', mora_pendiente(:'vq1', :'vv'::date + 5) + 0.10, :'vv'::date + 5, 'efectivo');
-select t.ok('Hasta un abono de S/ 0.10 cuenta: reinicia el año',
-  fecha_extrajudicial(:'pv') = (:'vv'::date + 5 + interval '1 year')::date);
+select t.ok('Hasta un abono de S/ 0.10 cuenta: reinicia los 360 días',
+  fecha_extrajudicial(:'pv') = (:'vv'::date + 5 + 360));
 select t.ok('...y detiene la mora', mora_pendiente(:'vq1', :'vv'::date + 20) = 0);
 reset role;
 
@@ -1129,6 +1129,23 @@ select t.err('Un pago con comprobante no se emite dos veces', format($$select em
 reset role;
 
 -- ==============================================================
+-- =====================================================================
+set t.grupo = '32 Cobranza judicial a los 360 días';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000098', 'Cliente', 'JUDICIAL HOY', '987659098', 'trujillo') returning id as cj1 \gset
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000099', 'Cliente', 'JUDICIAL MANANA', '987659099', 'trujillo') returning id as cj2 \gset
+-- como el ejemplo: préstamo del 22/11/2025, cuota 1 el 21/12/2025, judicial el 16/12/2026 (389 días después)
+select crear_prestamo(:'cj1', 1000, hoy() - 389, 12) as pj1 \gset
+select crear_prestamo(:'cj2', 1000, hoy() - 388, 12) as pj2 \gset
+reset role;
+select t.ok('La cuota 1 vence 29 días después del préstamo (30 contando el día de entrega)',
+  (select fecha_vencimiento = hoy() - 360 from cuotas where prestamo_id = :'pj1' and numero = 1));
+select t.ok('Sin pagos, el día 360 desde la cuota impaga ya es judicial', es_extrajudicial(:'pj1') and fecha_extrajudicial(:'pj1') = hoy());
+select t.ok('El día 359 todavía no', not es_extrajudicial(:'pj2') and fecha_extrajudicial(:'pj2') = hoy() + 1);
+select t.ok('Los mensajes dicen 360 días', (select count(*) from pg_proc where prosrc like '%(1 año sin pagos)%') = 0);
+
 -- ---------- Resultado ----------
 \o
 \pset format aligned

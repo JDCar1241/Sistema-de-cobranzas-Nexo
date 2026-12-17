@@ -82,7 +82,7 @@ Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en e
 |---|---|
 | Préstamos al día, con cuotas pagadas | Préstamos, Indicadores |
 | Préstamos vencidos con mora y contactos de cobranza | Por cobrar |
-| Préstamo con más de 1 año sin pagar (cobranza judicial) | Préstamos → buscar «Mendoza Arce» |
+| Préstamo con más de 360 días sin pagar (cobranza judicial) | Préstamos → buscar «Mendoza Arce» |
 | Préstamos cancelados | Préstamos → Cancelados |
 | Cuota pagada por partes (efectivo, Yape y transferencia) y cuota pagada con Yape | Detalle del préstamo |
 | Empresa con representante legal | Clientes |
@@ -149,6 +149,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `43_sunat_directo.sql` | Emisión directa a SUNAT, gratis y sin proveedor (`SUNAT_MODO=beta` o `produccion`): guarda el proveedor, el XML firmado y la constancia de recepción (CDR) de cada comprobante |
 | `44_comprobante_despues_del_pago.sql` | El pago ya no emite el comprobante solo: después de cobrar, el cliente pide boleta o factura. Empresa → factura con su RUC; persona natural → para factura da su RUC 10 en caja, que se valida y queda en su ficha (con `registrar_ruc_para_factura` del 40). Quita otra vez la emisión automática que restauró el 42; emitido el comprobante, la pantalla lo envía a SUNAT. Si no elige en ese momento, se emite después desde el historial |
 | `45_mora_compuesta.sql` | La mora es el 1 % diario sobre lo que falta pagar de la cuota más la mora acumulada (compuesta: 100 → 1.00, luego 1.01…). Tras un abono se pausa hasta el siguiente vencimiento y después corre sobre lo que quedó (reemplaza a la regla de la 30) |
+| `46_judicial_360_dias.sql` | El préstamo pasa a cobranza judicial el día 360 (no a "1 año") desde el último abono o desde el vencimiento de la cuota impaga más antigua. Ej.: préstamo del 22/11/2025 sin pagos → judicial el 16/12/2026 |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

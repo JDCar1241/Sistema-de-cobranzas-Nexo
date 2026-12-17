@@ -636,7 +636,7 @@ export default function Pagos() {
         )}
         {extrajudicial && (
           <div className="alerta alerta-error" role="status">
-            Este préstamo está en <strong>cobranza judicial</strong> (pasó 1 año sin pagos): ya no puede recibir pagos.
+            Este préstamo está en <strong>cobranza judicial</strong> (pasaron 360 días sin pagos): ya no puede recibir pagos.
           </div>
         )}
 

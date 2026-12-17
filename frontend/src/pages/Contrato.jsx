@@ -236,8 +236,8 @@ export default function Contrato() {
 
         <h2>Séptima: cobranza judicial</h2>
         <p>
-          Si pasa un año sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
-          ocurra después, el préstamo pasa a cobranza judicial. Desde ese momento ya no se reciben pagos por los
+          Si pasan 360 días sin pagos desde el último pago o desde el vencimiento de la cuota impaga más antigua, lo que
+          ocurra después, el préstamo pasa a cobranza judicial el día 360. Desde ese momento ya no se reciben pagos por los
           medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía judicial.
         </p>
 

@@ -159,7 +159,7 @@ export default function PrestamoDetalle() {
 
       {extrajudicial && (
         <div className="alerta alerta-error" role="status">
-          <strong>Cobranza judicial.</strong> Pasó más de 1 año sin pagos
+          <strong>Cobranza judicial.</strong> Pasaron 360 días sin pagos
           {p.ultimo_pago ? <> (último pago: {fecha(p.ultimo_pago)})</> : <> (nunca pagó)</>}, desde el {fecha(p.fecha_extrajudicial)}.
           Este préstamo ya no puede recibir pagos en Nexo.
         </div>

@@ -98,14 +98,11 @@ export default function PrestamoNuevo() {
     setQ('');
     setError('');
     setAtrasos([]);
+    setEmpresaSunat(null);
+    setActivo(0);
+    // Cliente de otra sede: el préstamo se otorga en su sede (57_prestar_solo_en_su_sede.sql)
+    if (c.otra_sede) return;
     revisarEmpresa(c);
-    if (c.otra_sede) {
-      // Cliente de otra sede: capital activo y atrasos los da la base (34_prestamos_otras_sedes.sql)
-      const { data: d } = await supabase.rpc('cliente_para_prestamo', { p_cliente_id: c.id });
-      setActivo(Number(d?.capital_activo ?? 0));
-      setAtrasos(d?.atrasos ?? []);
-      return;
-    }
     const { data } = await supabase
       .from('prestamos').select('monto_capital')
       .eq('cliente_id', c.id).eq('estado', 'activo');
@@ -133,7 +130,7 @@ export default function PrestamoNuevo() {
     let cancelado = false;
     const t = setTimeout(async () => {
       setBuscando(true);
-      // También clientes de otras sedes: se les puede prestar desde aquí (34_prestamos_otras_sedes.sql)
+      // También clientes de otras sedes, para avisar que el préstamo se otorga en su sede (57)
       const [{ data }, { data: otras }] = await Promise.all([
         supabase.from('clientes')
           .select('id, tipo, dni, ruc, nombre_mostrar')
@@ -159,7 +156,8 @@ export default function PrestamoNuevo() {
     montoNum > 0 && redondear(montoNum) === montoNum
     && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
   const empresaOk = !empresaSunat || empresaSunat.estado === 'ok';   // persona natural: no aplica
-  const datosValidos = !!cliente && condicionesValidas && atrasos.length === 0 && empresaOk;
+  const otraSede = !!cliente?.otra_sede;   // no se le presta desde aquí (57)
+  const datosValidos = !!cliente && !otraSede && condicionesValidas && atrasos.length === 0 && empresaOk;
   // El contrato impreso vale para estas condiciones exactas
   const claveContrato = datosValidos ? `${cliente.id}|${montoNum}|${plazoNum}|${fechaIni}` : '';
   const urlContrato = (pdf) => `/prestamos/contrato-previo?${new URLSearchParams({
@@ -204,6 +202,7 @@ export default function PrestamoNuevo() {
 
   function validar() {
     if (!cliente) return 'Elige un cliente.';
+    if (otraSede) return `Este cliente es de la sede ${nombreSede(sedes, cliente.otra_sede)}: el préstamo se otorga allí.`;
     if (!(montoNum > 0)) return 'El monto debe ser mayor que cero.';
     if (redondear(montoNum) !== montoNum) return 'El monto admite hasta 2 decimales.';
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
@@ -418,12 +417,19 @@ export default function PrestamoNuevo() {
                   {cliente.otra_sede && <>{' '}<span className="badge badge-otra-sede">Cliente de la sede {nombreSede(sedes, cliente.otra_sede)}</span></>}
                 </div>
               </div>
-              <div className="cupo">
+              {!otraSede && <div className="cupo">
                 <span className="suave chico">Capital activo {soles(activo)}</span>
                 <strong>Cupo del cliente {soles(disponible)}</strong>
-              </div>
+              </div>}
               <button type="button" className="btn btn-sec btn-auto btn-chico"
                 onClick={() => { setCliente(null); setActivo(0); setAtrasos([]); setEmpresaSunat(null); }}>Cambiar</button>
+            </div>
+          )}
+          {otraSede && (
+            <div className="alerta alerta-error" role="alert">
+              <strong>No se le puede otorgar el préstamo desde tu sede.</strong> Este cliente está registrado en la
+              sede {nombreSede(sedes, cliente.otra_sede)}: el préstamo se otorga allí. Desde tu sede solo puedes
+              cobrarle sus cuotas, en <Link to="/pagos">Pagos</Link>.
             </div>
           )}
           {cliente && empresaSunat?.estado === 'buscando' && (

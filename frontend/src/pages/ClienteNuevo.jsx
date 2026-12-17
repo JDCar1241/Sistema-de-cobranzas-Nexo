@@ -75,6 +75,9 @@ function Busqueda({ clave, valor, max, etiqueta, placeholder, onChange, onBuscar
           {buscando === clave ? 'Buscando…' : 'Buscar'}
         </button>
       </div>
+      {valor.length > 0 && valor.length < max && !aviso[clave] && (
+        <p className="ayuda">Faltan {max - valor.length} dígito{max - valor.length === 1 ? '' : 's'}: {etiqueta.startsWith('RUC') ? 'el RUC' : 'el DNI'} tiene {max}. Se busca solo al completarlo.</p>
+      )}
       {aviso[clave] && <p className="ayuda ayuda-aviso">{aviso[clave]}</p>}
     </div>
   );
@@ -151,6 +154,7 @@ export default function ClienteNuevo() {
     setReps([]);
     setRepManual(false);
     setAviso((a) => ({ ...a, rep_dni: '' }));
+    if (ruc.length === 11) buscar('ruc', ruc);   // con los 11 dígitos se busca solo en SUNAT
   };
 
   // Llena el representante elegido; nombres y apellidos exactos desde su DNI
@@ -177,11 +181,12 @@ export default function ClienteNuevo() {
         setF((p) => (p[clave] === num ? { ...p, [`${pre}nombres`]: r.nombres, [`${pre}apellidos`]: r.apellidos } : p));
         if (clave === 'dni') setDniReniec(num);
       } else {
-        if (!/^20\d{9}$/.test(f.ruc)) throw new Error('El RUC debe tener 11 dígitos y empezar con 20');
-        if (problemaRuc(f.ruc)) throw new Error(problemaRuc(f.ruc));
+        const ruc = valor ?? f.ruc;
+        if (!/^20\d{9}$/.test(ruc)) throw new Error('El RUC de una empresa tiene 11 dígitos y empieza con 20');
+        if (problemaRuc(ruc)) throw new Error(problemaRuc(ruc));
         setReps([]);
-        const r = leerRuc(await consultarRuc(f.ruc));
-        setF((p) => ({
+        const r = leerRuc(await consultarRuc(ruc));
+        setF((p) => (p.ruc !== ruc ? p : {   // si mientras tanto cambió el RUC, esta respuesta ya no sirve
           ...p,
           razon_social: r.razon_social,
           direccion: p.direccion || r.direccion,
@@ -203,7 +208,7 @@ export default function ClienteNuevo() {
       }
     } catch (e) {
       // Si SUNAT no respondió por un RUC válido, no se puede comprobar el representante
-      if (clave === 'ruc' && /^20\d{9}$/.test(f.ruc)) setRepManual(true);
+      if (clave === 'ruc' && /^20\d{9}$/.test(valor ?? f.ruc)) setRepManual(true);
       const sinDatos = e.message === 'Sin resultados';
       const num = valor ?? f[clave];
       // RENIEC no respondió por un DNI válido: se permite escribir el nombre completo a mano

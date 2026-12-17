@@ -542,13 +542,21 @@ select t.ok('v_cuotas muestra días de atraso y mora', (select dias_atraso = 10 
 select t.ok('v_prestamos suma la mora', (select estado_actual = 'vencido' and mora_pendiente = 32.79 from v_prestamos where id = :'pm1'));
 select t.ok('Por cobrar muestra la mora', (select mora_pendiente from v_cobranza where prestamo_id = :'pm1') = 32.79);
 select t.ok('mora_de_cuota da el total a cobrar', (mora_de_cuota(:'mq1')->>'total')::numeric = 313.45 + 32.79);
-select t.err('Pagar solo la mora no basta', format($$select registrar_pago(%L, 32.79, hoy(), 'efectivo')$$, :'mq1'), 'solo cubre la mora');
+-- 61: se puede pagar menos que la mora: se descuenta de la mora y la cuota queda igual
+select registrar_pago(:'mq1', 20, hoy(), 'efectivo') as pgm0 \gset
+select t.ok('Un pago menor a la mora va todo a la mora (61)',
+  (select mora = 20 and importe = 0 from pagos where id = :'pgm0') and (select saldo from cuotas where id = :'mq1') = 313.45);
+select t.ok('...la mora pendiente baja a 12.79', mora_pendiente(:'mq1', hoy()) = 12.79);
+select t.ok('...y detiene la mora hasta el siguiente vencimiento', mora_pendiente(:'mq1', hoy() + 5) = 12.79);
+select t.ok('...pero no reinicia los 360 días para judicial', fecha_extrajudicial(:'pm1') = (select fecha_vencimiento from cuotas where id = :'mq1') + 360);
+select t.ok('...y los S/ 20 en efectivo entran a la caja', (select monto from caja_movimientos where pago_id = :'pgm0') = 20);
 select registrar_pago(:'mq1', 313.45, hoy(), 'efectivo') as pgm \gset
 select t.ok('Lo recibido cubre primero la mora y el resto va a la cuota',
-  (select mora = 32.79 and importe = 280.66 from pagos where id = :'pgm') and (select saldo from cuotas where id = :'mq1') = 32.79);
+  (select mora = 12.79 and importe = 300.66 from pagos where id = :'pgm') and (select saldo from cuotas where id = :'mq1') = 12.79);
+select t.ok('La caja suma la cuota y la mora cobradas', (select monto from caja_movimientos where pago_id = :'pgm') = 313.45);
 select t.ok('Mora del día ya cobrada', mora_pendiente(:'mq1', hoy()) = 0);
 select t.ok('Otro pago parcial también vale', t.v(format($$select registrar_pago(%L, 10, hoy(), 'efectivo')$$, :'mq1')) is not null);
-select registrar_pago(:'mq1', 22.79, hoy(), 'efectivo');
+select registrar_pago(:'mq1', 2.79, hoy(), 'efectivo');   -- el pago parcial de 10 ya se registró
 select t.ok('Cuota pagada: el préstamo vuelve a vigente sin mora',
   (select saldo from cuotas where id = :'mq1') = 0
   and (select estado_actual = 'vigente' and mora_pendiente = 0 from v_prestamos where id = :'pm1'));
@@ -1294,9 +1302,9 @@ select t.ok('...y queda en lo prestado hoy', (select prestado_hoy from v_caja) >
 select id as qc from cuotas where prestamo_id = :'pc' and numero = 1 \gset
 select t.pagar(:'qc', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo',
   'importe', trunc(((select saldo from cuotas where id = :'qc') + mora_pendiente(:'qc', hoy())) * 10) / 10))) \gset r_
-select t.ok('La cuota cobrada en efectivo entra a la caja',
-  (select saldo from v_caja) = 200 + (select sum(importe) from pagos where cuota_id = :'qc'));
-select t.ok('...y suma en cobrado hoy', (select cobrado_hoy from v_caja) >= (select sum(importe) from pagos where cuota_id = :'qc'));
+select t.ok('La cuota cobrada en efectivo entra a la caja, con su mora (61)',
+  (select saldo from v_caja) = 200 + (select sum(importe + mora) from pagos where cuota_id = :'qc'));
+select t.ok('...y suma en cobrado hoy', (select cobrado_hoy from v_caja) >= (select sum(importe + mora) from pagos where cuota_id = :'qc'));
 select saldo as caja_antes from v_caja \gset
 select id as qc2 from cuotas where prestamo_id = :'pc' and numero = 2 \gset
 select t.pagar(:'qc2', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'referencia', 'YP-CAJA-1',

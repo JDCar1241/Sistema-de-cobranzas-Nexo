@@ -108,6 +108,10 @@ export default function Contrato() {
   if (!p || !cli) return <div className="estado-pantalla">Cargando…</div>;
 
   const esEmpresa = cli.tipo === 'juridica';
+  // Las cláusulas desde la octava se numeran solas (la empresa tiene dos más: aval y vencimiento anticipado)
+  const ORDINALES = ['Octava', 'Novena', 'Décima', 'Undécima', 'Duodécima', 'Decimotercera'];
+  let siguiente = 0;
+  const orden = () => ORDINALES[siguiente++];
   const rep = cli.representantes;
   const ciudad = cli.sede ? nombreSede(sedes, cli.sede) : '';
   // la tasa exacta del contrato (49): la columna solo tiene 2 decimales (2,21 % daría una TCEA de 29,99 %)
@@ -172,7 +176,11 @@ export default function Contrato() {
               en <Dato v={cli.direccion} ancho="20em" />, debidamente representada
               por <strong>{rep ? `${rep.nombres} ${rep.apellidos}` : ''}</strong>, identificado con DNI
               N.º <strong>{rep?.dni}</strong>, según poderes inscritos en la Partida Electrónica
-              N.º <Dato ancho="7em" /> del Registro de Personas Jurídicas
+              N.º <Dato ancho="7em" /> del Registro de Personas Jurídicas, a quien en adelante se
+              denominará <strong>EL MUTUATARIO</strong>; y, en calidad de aval, el mismo{' '}
+              <strong>{rep ? `${rep.nombres} ${rep.apellidos}` : ''}</strong>, identificado con DNI N.º{' '}
+              <strong>{rep?.dni}</strong>, por derecho propio, con domicilio en <Dato ancho="20em" />, a quien en adelante
+              se denominará <strong>EL AVAL</strong>
             </>
           ) : (
             <>
@@ -180,7 +188,8 @@ export default function Contrato() {
               domicilio en <Dato v={cli.direccion} ancho="20em" />
             </>
           )}
-          , a quien en adelante se denominará <strong>EL MUTUATARIO</strong>; en los términos y condiciones siguientes:
+          {!esEmpresa && <>, a quien en adelante se denominará <strong>EL MUTUATARIO</strong></>}; en los términos y
+          condiciones siguientes:
         </p>
 
         <h2>Primera: objeto</h2>
@@ -219,7 +228,7 @@ export default function Contrato() {
           EL MUTUANTE entregará, por los intereses y la mora que comprenda, el comprobante de pago que
           corresponda (boleta de venta o factura). Cada cuota (interés y capital) incluye el IGV; la mora no está gravada. Cada
           pago se aplica primero a la mora, luego al interés y por último al capital de la cuota. Cada cuota puede pagarse
-          en uno o varios pagos, empezando por la cuota pendiente más antigua. Los pagos en efectivo se hacen con un solo decimal, porque ya no circulan monedas de un céntimo: si para completar una cuota faltan menos de S/ 0.10, EL MUTUATARIO puede pagar el monto inmediato inferior (la diferencia se suma a la cuota siguiente y, si es la última cuota, EL MUTUANTE la asume) o el inmediato superior (lo que sobre se descuenta de la cuota siguiente; en la última cuota no se admite).
+          en uno o varios pagos, empezando por la cuota pendiente más antigua. Los pagos en efectivo se hacen con un solo decimal, porque ya no circulan monedas de un céntimo, y siempre se redondean hacia abajo, a favor de EL MUTUATARIO: si para completar una cuota faltan menos de S/ 0.10, esa diferencia se suma a la cuota siguiente y, si es la última cuota, EL MUTUANTE la asume.
         </p>
 
         <h2>Quinta: pago antes del vencimiento</h2>
@@ -250,20 +259,41 @@ export default function Contrato() {
           medios de la cláusula cuarta, y EL MUTUANTE podrá exigir el saldo adeudado más la mora por la vía judicial.
         </p>
 
-        <h2>Octava: domicilios</h2>
+        {esEmpresa && (
+          <>
+            <h2>{orden()}: aval solidario</h2>
+            <p>
+              EL AVAL se constituye en fiador solidario de EL MUTUATARIO y garantiza con su patrimonio personal el pago
+              total del préstamo, sus intereses y la mora, conforme a los artículos 1868 y siguientes del Código Civil.
+              EL AVAL renuncia al beneficio de excusión, por lo que EL MUTUANTE podrá exigirle el pago directamente, sin
+              necesidad de dirigirse primero contra EL MUTUATARIO. Esta garantía se mantiene aunque EL MUTUATARIO sea
+              dado de baja, se disuelva o se liquide, y aunque EL AVAL deje de ser su representante.
+            </p>
+
+            <h2>{orden()}: vencimiento anticipado</h2>
+            <p>
+              Si EL MUTUATARIO es dado de baja en el Registro Único de Contribuyentes de la SUNAT, se disuelve o entra en
+              liquidación o insolvencia, deberá comunicarlo por escrito a EL MUTUANTE en un plazo de cinco días. En
+              cualquiera de esos casos, el préstamo vence de forma anticipada y EL MUTUANTE podrá exigir de inmediato, a
+              EL MUTUATARIO o a EL AVAL, el saldo total adeudado más la mora que corresponda.
+            </p>
+          </>
+        )}
+
+        <h2>{orden()}: domicilios</h2>
         <p>
           Las partes señalan como sus domicilios los indicados en la introducción de este contrato, donde se tendrán por
           válidamente realizadas todas las comunicaciones. Cualquier cambio de domicilio deberá comunicarse por escrito
           a la otra parte para que surta efecto.
         </p>
 
-        <h2>Novena: datos personales</h2>
+        <h2>{orden()}: datos personales</h2>
         <p>
-          EL MUTUATARIO autoriza a EL MUTUANTE a tratar sus datos personales únicamente para la gestión y cobranza del
+          EL MUTUATARIO{esEmpresa && ' y EL AVAL'} {esEmpresa ? 'autorizan' : 'autoriza'} a EL MUTUANTE a tratar sus datos personales únicamente para la gestión y cobranza del
           presente préstamo, conforme a la Ley N.º 29733, Ley de Protección de Datos Personales.
         </p>
 
-        <h2>Décima: jurisdicción</h2>
+        <h2>{orden()}: jurisdicción</h2>
         <p>
           Para cualquier controversia derivada del presente contrato, las partes se someten a la competencia de los
           jueces y tribunales de <Dato v={ciudad} ancho="8em" />.
@@ -297,8 +327,17 @@ export default function Contrato() {
                 <span>DNI {cli.dni}</span>
               </>
             )}
-            <div className="firma-huella">Huella</div>
+            {!esEmpresa && <div className="firma-huella">Huella</div>}
           </div>
+          {esEmpresa && (
+            <div className="firma">
+              <div className="firma-linea" />
+              <strong>EL AVAL</strong>
+              <span>{rep ? `${rep.nombres} ${rep.apellidos}` : ''}</span>
+              <span>DNI {rep?.dni}</span>
+              <div className="firma-huella">Huella</div>
+            </div>
+          )}
         </div>
 
         <section className="contrato-anexo">

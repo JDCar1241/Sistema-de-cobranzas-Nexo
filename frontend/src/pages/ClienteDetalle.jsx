@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useRol } from '../lib/useRol';
 import { soles, fecha, hoyLima, METODO, cobrado, telefonoValido, estadoTexto } from '../lib/fmt';
 import { rucDeDni } from '../lib/ruc';
+import { verificarRuc10 } from '../lib/api';
 import { colorVencimiento, TEXTO_COLOR } from '../lib/semaforo';
 import LeyendaColores from '../components/LeyendaColores.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
@@ -103,6 +104,20 @@ export default function ClienteDetalle() {
       return setErrorEdicion('El correo no es válido.');
     }
     setGuardando(true);
+    // Marcar "Tiene RUC" por primera vez: SUNAT debe confirmar que la persona lo tiene y está activo
+    if (cliente.tipo === 'natural' && contacto.tiene_ruc && !cliente.ruc) {
+      const ruc = rucDeDni(cliente.dni);
+      try {
+        const d = await verificarRuc10(ruc);
+        if (!d.activo) {
+          setGuardando(false);
+          return setErrorEdicion(`El RUC ${ruc} está ${d.estado || 'sin estado'} en SUNAT: no puede recibir facturas.`);
+        }
+      } catch (e) {
+        setGuardando(false);
+        return setErrorEdicion(`${e.message}.`);
+      }
+    }
     const { error: eU } = await supabase
       .from('clientes')
       .update({
@@ -231,7 +246,7 @@ export default function ClienteDetalle() {
               <label className="check">
                 <input type="checkbox" checked={contacto.tiene_ruc}
                   onChange={(e) => setContacto({ ...contacto, tiene_ruc: e.target.checked })} />
-                {' '}Tiene RUC {rucDeDni(cliente.dni)} (persona con negocio): podrá pedir factura
+                {' '}Tiene RUC {rucDeDni(cliente.dni)} (persona con negocio): podrá pedir factura · se confirma en SUNAT al guardar
               </label>
             )}
             {errorEdicion && <div className="alerta alerta-error" role="alert">{errorEdicion}</div>}

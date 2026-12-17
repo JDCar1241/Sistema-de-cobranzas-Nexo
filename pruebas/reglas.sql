@@ -1120,17 +1120,18 @@ select t.ok('Registrar el pago ya no emite el comprobante',
   (:'rn'::jsonb ->> 'comprobante') is null
   and (select count(*) from comprobante_pagos where pago_id in (:'pn1', :'pn2')) = 0);
 select t.err('Sin elegir no se emite', format($$select emitir_comprobante_de_pago(%L, null)$$, :'pn1'), 'boleta o factura');
-select t.err('Factura a una persona sin RUC: pide el RUC', format($$select emitir_comprobante_de_pago(%L, 'factura')$$, :'pn1'), 'exige RUC');
-select t.err('Una persona no factura con un RUC 20', format($$select emitir_comprobante_de_pago(%L, 'factura', '20000000001')$$, :'pn1'), 'no es del cliente');
-select t.err('El RUC debe ser el de su DNI', format($$select emitir_comprobante_de_pago(%L, 'factura', %L)$$, :'pn1', ruc_de_dni('10000098')), 'no es del cliente');
-set test.uid = :'AT';
+select t.err('Persona sin RUC: solo boleta (60)', format($$select emitir_comprobante_de_pago(%L, 'factura')$$, :'pn1'), 'solo se le puede emitir boleta');
+select t.err('...aunque dé un RUC en caja (60)', format($$select emitir_comprobante_de_pago(%L, 'factura', %L)$$, :'pn1', ruc_de_dni('10000097')), 'solo se le puede emitir boleta');
 set test.uid = :'CP';
 select t.err('Cobranzas de otra sede no emite el de un pago que no cobró', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'sede|permiso');
-set test.uid = :'CT';
-select emitir_comprobante_de_pago(:'pn2', 'factura', ruc_de_dni('10000097')) as cn1 \gset
-select t.ok('Factura con el RUC 10 que dio en caja', (select tipo = 'factura' and doc_tipo = 'RUC' and doc_numero = ruc_de_dni('10000097') from comprobantes where id = :'cn1'));
+reset role;
+-- en su ficha se marca "Tiene RUC": su RUC 10 (37)
+update clientes set ruc = ruc_de_dni('10000097') where id = :'cn';
+set role authenticated; set test.uid = :'CT';
+select t.err('Con RUC, no se puede poner otro RUC (60)', format($$select emitir_comprobante_de_pago(%L, 'factura', '10123456789')$$, :'pn2'), 'no se puede cambiar');
+select emitir_comprobante_de_pago(:'pn2', 'factura') as cn1 \gset
+select t.ok('Factura con el RUC 10 de su ficha', (select tipo = 'factura' and doc_tipo = 'RUC' and doc_numero = ruc_de_dni('10000097') from comprobantes where id = :'cn1'));
 select t.ok('...un solo comprobante para los dos medios de la operación', (select count(*) from comprobante_pagos where comprobante_id = :'cn1') = 2);
-select t.ok('...y el RUC queda guardado en su ficha', (select ruc = ruc_de_dni('10000097') from clientes where id = :'cn'));
 select t.err('Un pago con comprobante no se emite dos veces', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'ya tiene comprobante');
 reset role;
 

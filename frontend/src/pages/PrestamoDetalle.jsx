@@ -152,10 +152,6 @@ export default function PrestamoDetalle() {
         </div>
         <div className="acciones" style={{ marginTop: 0 }}>
           <Link className="btn btn-sec btn-auto" to={`/prestamos/${p.id}/contrato`}>Ver contrato</Link>
-          {['administrador', 'asesor'].includes(rol) && (
-            <Link className="btn btn-sec btn-auto" to={`/clientes/${p.cliente_id}`}
-              state={{ editar: true, volverA: `/prestamos/${p.id}` }}>Editar cliente</Link>
-          )}
           <a className="btn btn-sec btn-auto" href={`/prestamos/${p.id}/contrato?pdf=1`} target="_blank" rel="noreferrer"
             title="En la ventana de impresión elige «Guardar como PDF»">Descargar PDF</a>
           {puedeCobrar && (

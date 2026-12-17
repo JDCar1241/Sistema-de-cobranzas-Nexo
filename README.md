@@ -47,16 +47,16 @@ Los pagos no se pueden editar ni borrar, para que el historial de caja sea confi
 
 ## Cargos y permisos
 
-| Pantalla | Administrador | Gerente | Asesor | Cobranzas |
-| --- | --- | --- | --- | --- |
-| Ver clientes y préstamos | Sí | Sí | Sí | Sí |
-| Registrar cliente o préstamo | Sí | No | Sí | No |
-| Solicitudes | Sí | Sí (aprueba) | Sí (envía) | No |
-| Pagos y Por cobrar | Sí | No | No | Sí |
-| Indicadores y Reportes | Sí | Sí | No | No |
-| Usuarios | Sí | No | No | No |
+| Pantalla | Administrador | Gerente | Asesor |
+| --- | --- | --- | --- |
+| Ver clientes y préstamos | Sí | Sí | Sí |
+| Registrar cliente o préstamo | Sí | No | Sí |
+| Solicitudes | Sí | Sí (aprueba) | Sí (envía) |
+| Pagos y Por cobrar | Sí | No | Sí |
+| Indicadores y Reportes | Sí | Sí | No |
+| Usuarios | Sí | No | No |
 
-Administrador y gerente ven todas las sedes; asesores y cobranzas, solo la suya. Los permisos se aplican en la base de datos (RLS de Supabase), no solo en las pantallas.
+Administrador y gerente ven todas las sedes; los asesores, solo la suya. Los permisos se aplican en la base de datos (RLS de Supabase), no solo en las pantallas.
 
 ## Pruebas automáticas
 
@@ -88,7 +88,7 @@ Para presentar el sistema con datos, ejecuta `supabase/demo/datos_demo.sql` en e
 | Empresa con representante legal | Clientes |
 | Solicitud que supera el tope, pendiente | Solicitudes (gerente) |
 
-Las fechas se calculan desde el día en que se ejecuta. Los préstamos y pagos se crean con las mismas funciones del sistema, así que respetan todas las reglas. Los préstamos y pagos quedan a nombre del asesor y de cobranzas de cada sede (si no hay, del administrador). Todo va marcado con correo `@demo.nexo.test` y se borra con `supabase/demo/borrar_demo.sql`, sin tocar los datos reales. Las pruebas automáticas cargan y borran la demo en cada PR.
+Las fechas se calculan desde el día en que se ejecuta. Los préstamos y pagos se crean con las mismas funciones del sistema, así que respetan todas las reglas. Los préstamos y pagos quedan a nombre del asesor de cada sede (si no hay, del administrador). Todo va marcado con correo `@demo.nexo.test` y se borra con `supabase/demo/borrar_demo.sql`, sin tocar los datos reales. Las pruebas automáticas cargan y borran la demo en cada PR.
 
 ## Tecnologías
 
@@ -153,6 +153,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `47_efectivo_un_decimal.sql` | En efectivo se cobra con un solo decimal (no hay monedas de 1 céntimo). Si al pagar en efectivo faltan menos de S/ 0.10, la cuota queda pagada y esos céntimos pasan a la cuota siguiente; si es la última, la empresa los asume. Cada caso queda en `redondeos_efectivo` |
 | `48_efectivo_hacia_arriba.sql` | En efectivo, si lo que falta tiene céntimos sueltos (S/ 2.16), el cliente elige: S/ 2.10 (los céntimos pasan a la cuota siguiente) o S/ 2.20 (el sobrante se descuenta de la cuota siguiente). En la última cuota solo hacia abajo. `redondeos_efectivo` anota el tipo: traslado, asumido o descuento |
 | `49_tcea_30_anual.sql` | Los préstamos nuevos pasan a una TCEA de 30 % anual (tasa mensual exacta 2,2104 %, guardada en el contrato de cada préstamo para el cronograma y el reparto interés/capital). Los ya otorgados no cambian |
+| `50_asesor_y_cobranzas_un_solo_cargo.sql` | Asesor y cobranzas pasan a ser un solo cargo: el asesor registra clientes y préstamos, y también cobra (pagos, links, comprobantes y gestiones de cobranza). Los usuarios de cobranzas pasan a asesor con su misma sede |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

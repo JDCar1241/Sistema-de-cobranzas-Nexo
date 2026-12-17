@@ -37,7 +37,7 @@ const CAMPOS_MORA = ', mora_pendiente, fecha_extrajudicial';
 
 export default function PrestamosLista() {
   const rol = useRol();
-  const puedeCobrar = ['administrador', 'cobranzas'].includes(rol);   // también préstamos de otras sedes (32)
+  const puedeCobrar = ['administrador', 'asesor'].includes(rol);   // también préstamos de otras sedes (32)
   const puedeRegistrar = ['administrador', 'asesor'].includes(rol);
   const [params] = useSearchParams();
   const veTodas = useVeTodas();

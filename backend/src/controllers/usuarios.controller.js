@@ -1,7 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { asyncH, HttpError } from '../utils/HttpError.js';
 
-const ROLES = ['administrador', 'asesor', 'cobranzas', 'gerente'];
+const ROLES = ['administrador', 'asesor', 'gerente'];
 // Gerente y administrador pueden no tener sede (ven todas); el resto necesita una.
 const SIN_SEDE = ['administrador', 'gerente'];
 
@@ -9,7 +9,7 @@ const SIN_SEDE = ['administrador', 'gerente'];
 function errorPerfil(e, accion) {
   if (e.code === '23505') return new HttpError(409, 'Ya existe un usuario con ese DNI');
   if (e.code === '23503') return new HttpError(400, 'La sede elegida no existe');
-  if (e.code === '23514') return new HttpError(400, 'Asesores, recepción y cobranzas deben tener una sede');
+  if (e.code === '23514') return new HttpError(400, 'Los asesores deben tener una sede');
   return new HttpError(500, `No se pudo ${accion} el usuario`);
 }
 

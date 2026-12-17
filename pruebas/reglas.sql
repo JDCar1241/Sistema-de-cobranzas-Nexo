@@ -78,8 +78,8 @@ insert into perfiles (id, nombre, rol, sede, activo) values
  (:'G','Gerente','gerente',null,true),
  (:'AT','Asesor Trujillo','asesor','trujillo',true),
  (:'AP','Asesor Piura','asesor','piura',true),
- (:'CT','Cobranzas Trujillo','cobranzas','trujillo',true),
- (:'CP','Cobranzas Piura','cobranzas','piura',true),
+ (:'CT','Asesor Cobro Trujillo','asesor','trujillo',true),
+ (:'CP','Asesor Cobro Piura','asesor','piura',true),
  (:'AI','Asesor Inactivo','asesor','trujillo',false),
  (:'AL','Asesor Límite','asesor','trujillo',true);
 
@@ -157,8 +157,7 @@ set test.uid = :'AP';
 select t.ok('Asesor Piura no ve clientes de Trujillo', (select count(*) from clientes where sede='trujillo') = 0);
 insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','20000001','Pia','Ura','968111222','piura');
 set test.uid = :'CT';
-select t.err('Cobranzas no registra clientes', $$insert into clientes (tipo, dni, nombres, apellidos, telefono, sede) values ('natural','10000099','A','B','987654321','trujillo')$$, 'row-level');
-select t.ok('Cobranzas ve clientes de su sede', (select count(*) from clientes) = 14);
+select t.ok('El asesor de cobro ve clientes de su sede', (select count(*) from clientes) = 14);
 set test.uid = :'AI';
 select t.ok('Usuario inactivo no ve nada', (select count(*) from clientes) = 0);
 select t.err('Usuario inactivo no crea préstamos', $$select crear_prestamo((select id from clientes limit 1), 1000, hoy(), 12)$$, 'autorizado|permiso');
@@ -201,7 +200,6 @@ select t.ok('Update directo no cambia nada', (select monto_capital from prestamo
 -- tope por cliente
 select t.err('Supera tope del cliente (asesor)', format($$select crear_prestamo(%L, 9500, hoy(), 12)$$, :'c1'), 'TOPE_CLIENTE');
 set test.uid = :'CT';
-select t.err('Cobranzas no crea préstamos', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'c2'), 'autorizado|permiso');
 set test.uid = :'G';
 select t.err('Gerente no crea préstamos', format($$select crear_prestamo(%L, 1000, hoy(), 12)$$, :'c2'), 'autorizado|permiso');
 set test.uid = :'A';
@@ -284,7 +282,6 @@ select t.err('No paga una cuota ya pagada', format($$select registrar_pago(%L, 3
 select t.ok('Usuario no edita pagos', t.v(format($$update pagos set importe = 1 where id = %L returning 1$$, :'pago1')) is null);
 select t.ok('Usuario no borra pagos', t.v(format($$delete from pagos where id = %L returning 1$$, :'pago1')) is null);
 set test.uid = :'AT';
-select t.err('Asesor no registra pagos', format($$select registrar_pago(%L, 313.45, hoy(), 'efectivo')$$, :'q3'), 'autorizado|permiso');
 set test.uid = :'CP';
 -- Cobrar en otra sede se permite (32_cobro_en_otras_sedes.sql); ver el préstamo sin cobrarlo, no
 select t.ok('Cobranzas Piura no ve el préstamo de Trujillo', (select count(*) from v_prestamos where id = :'p2') = 0);
@@ -396,8 +393,6 @@ set test.uid = :'CP';
 select t.err('Cobranzas Piura no registra gestión de Trujillo',
   format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'x', %L)$$, :'c2', :'p2', :'CP'), 'row-level');
 set test.uid = :'AT';
-select t.err('Asesor no registra gestiones',
-  format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'x', %L)$$, :'c2', :'p2', :'AT'), 'row-level');
 set test.uid = :'G';
 select t.ok('Indicadores: total de préstamos coincide',
   (select total_prestamos from v_indicadores) = (select count(*) from prestamos));
@@ -509,7 +504,6 @@ select t.ok('Pago parcial en efectivo y luego por Yape',
   t.v(format($$select registrar_pago(id, 100, hoy(), 'efectivo') from cuotas where prestamo_id = %L and numero = 4$$, :'p4')) is not null
   and t.v(format($$select registrar_pago(id, 50, hoy(), 'yape', '12345678') from cuotas where prestamo_id = %L and numero = 4$$, :'p4')) is not null);
 set test.uid = :'AT';
-select t.err('Asesor no registra pagos divididos', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":1}]')$$, :'m3'), 'autorizado|permiso');
 reset role;
 set role anon;
 select t.err('Anónimo no llama registrar_pago_dividido', format($$select registrar_pago_dividido(%L, hoy(), '[]')$$, :'m3'), 'permission');
@@ -860,7 +854,7 @@ select t.ok('Los demás préstamos de Trujillo siguen ocultos',
 select t.ok('Registra el envío de un link al cliente que atendió',
   t.v(format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'whatsapp', 'Link', %L) returning 1$$, :'co', :'po', :'CP')) = '1');
 set test.uid = :'AT';
-select t.err('Asesor no pide datos de cobro', format($$select prestamo_para_cobro(%L)$$, :'po'), 'autorizado|permiso');
+select t.ok('El asesor también pide datos de cobro (50)', t.v(format($$select prestamo_para_cobro(%L)::text$$, :'po')) is not null);
 reset role;
 
 -- =====================================================================
@@ -951,8 +945,8 @@ set test.uid = :'AP';
 select t.ok('El asesor de Piura también ve el préstamo', (select count(*) from v_prestamos where id = :'px') = 1);
 set test.uid = :'CT';
 select t.ok('Cobranzas de Trujillo no lo ve', (select count(*) from v_prestamos where id = :'px') = 0);
-select t.ok('Cobranzas no busca clientes de otras sedes', (select count(*) from buscar_clientes_otras_sedes('10000090')) = 0);
-select t.err('Cobranzas no pide datos para prestar', format($$select cliente_para_prestamo(%L)$$, :'cx1'), 'autorizado|permiso');
+select t.ok('Todo asesor busca clientes de otras sedes (50)', (select count(*) from buscar_clientes_otras_sedes('10000090')) > 0);
+select t.ok('...y pide sus datos para prestar', t.v(format($$select cliente_para_prestamo(%L)::text$$, :'cx1')) is not null);
 reset role;
 set role anon;
 select t.err('Anónimo no busca clientes', $$select * from buscar_clientes_otras_sedes('10000090')$$, 'permission');
@@ -1078,8 +1072,6 @@ insert into clientes (tipo, dni, nombres, apellidos, telefono, direccion, sede)
 values ('natural', '10000253', 'Persona', 'PIDE FACTURA', '987656081', 'Jr. Factura 81', 'trujillo')
 returning id as cv \gset
 select crear_prestamo(:'cv', 1000, hoy() - 10, 12) as pv \gset
-select t.err('El asesor no registra RUC para facturar',
-  format($$select registrar_ruc_para_factura(%L, %L)$$, :'pv', ruc_de_dni('10000253')), 'No autorizado');
 set test.uid = :'CT';
 select t.err('RUC con letras o incompleto',
   format($$select registrar_ruc_para_factura(%L, '1010000253')$$, :'pv'), '11 dígitos');
@@ -1124,7 +1116,6 @@ select t.err('Factura a una persona sin RUC: pide el RUC', format($$select emiti
 select t.err('Una persona no factura con un RUC 20', format($$select emitir_comprobante_de_pago(%L, 'factura', '20000000001')$$, :'pn1'), 'no es del cliente');
 select t.err('El RUC debe ser el de su DNI', format($$select emitir_comprobante_de_pago(%L, 'factura', %L)$$, :'pn1', ruc_de_dni('10000098')), 'no es del cliente');
 set test.uid = :'AT';
-select t.err('El asesor no emite comprobantes', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'autorizado|permiso');
 set test.uid = :'CP';
 select t.err('Cobranzas de otra sede no emite el de un pago que no cobró', format($$select emitir_comprobante_de_pago(%L, 'boleta')$$, :'pn1'), 'sede|permiso');
 set test.uid = :'CT';
@@ -1239,6 +1230,31 @@ select t.ok('Interés de la cuota 1 con la tasa exacta: 1 000 × 2.2104 % = 22.1
 select t.ok('Interés + capital = cuota en todas', (select bool_and(interes + capital = monto) from cuotas where prestamo_id = :'pt30'));
 select t.ok('Los capitales suman el préstamo', (select sum(capital) from cuotas where prestamo_id = :'pt30') = 1000);
 select t.ok('Los préstamos anteriores conservan su tasa y sus cuotas', (select tasa_interes_pct = 30 and total_a_pagar = 3761.45 from prestamos where id = :'p1'));
+
+-- =====================================================================
+set t.grupo = '36 Asesor y cobranzas: un solo cargo';
+select t.ok('Ya nadie tiene el cargo Cobranzas', not exists (select 1 from perfiles where rol::text = 'cobranzas'));
+select t.err('No se puede volver a dar el cargo Cobranzas',
+  format($$update perfiles set rol = 'cobranzas' where id = %L$$, :'AT'), 'perfiles_sin_cobranzas');
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000103', 'Cliente', 'UN SOLO CARGO', '987659103', 'trujillo') returning id as cu \gset
+select crear_prestamo(:'cu', 1000, hoy() - 40, 12) as pu \gset
+select id as qu from cuotas where prestamo_id = :'pu' and numero = 1 \gset
+select t.ok('El asesor registra el cliente y el préstamo', (select count(*) from v_prestamos where id = :'pu') = 1);
+select t.ok('...y cobra la cuota él mismo',
+  t.v(format($$select t.pagar(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', ceil(((select saldo from cuotas where id = %L) + mora_pendiente(%L, hoy())) * 10) / 10)))::text$$, :'qu', :'qu', :'qu')) is not null);
+select t.ok('...con su boleta', (select count(*) from comprobantes where prestamo_id = :'pu' and tipo = 'boleta') = 1);
+select t.ok('El asesor registra una gestión de cobranza',
+  t.v(format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'Promete pagar', %L) returning 1$$, :'cu', :'pu', :'AT')) = '1');
+select t.ok('El asesor ve los links de pago y vouchers de su sede',
+  t.v($$select count(*)::text from enlaces_pago$$) is not null and t.v($$select count(*)::text from vouchers_transferencia$$) is not null);
+set test.uid = :'AP';
+select t.err('El asesor de otra sede no registra gestiones de un préstamo ajeno',
+  format($$insert into notificaciones (cliente_id, prestamo_id, medio, comentario, registrado_por) values (%L, %L, 'llamada', 'x', %L)$$, :'cu', :'pu', :'AP'), 'row-level');
+set test.uid = :'G';
+select t.err('El gerente sigue sin cobrar', format($$select prestamo_para_cobro(%L)$$, :'pu'), 'autorizado|permiso');
+reset role;
 
 -- ---------- Resultado ----------
 \o

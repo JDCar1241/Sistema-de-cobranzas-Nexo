@@ -10,7 +10,7 @@ import { useSedes, nombreSede } from '../lib/sedes';
 import { useTiempoReal } from '../lib/useTiempoReal';
 
 const EDITAN = ['administrador', 'asesor'];
-const VEN_PAGOS = ['administrador', 'gerente', 'cobranzas'];
+const VEN_PAGOS = ['administrador', 'gerente', 'asesor'];
 
 export default function ClienteDetalle() {
   const { id } = useParams();

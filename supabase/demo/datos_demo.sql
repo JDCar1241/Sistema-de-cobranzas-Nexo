@@ -13,7 +13,7 @@
 -- (insertar_prestamo, registrar_pago), así que
 -- cumplen todas las reglas: tasa, cronograma, cuota más antigua, etc.
 --
--- Necesita un administrador activo. Si hay asesores o cobranzas en cada
+-- Necesita un administrador activo. Si hay asesores en cada
 -- sede, los préstamos y pagos quedan a su nombre; si no, a nombre del admin.
 -- Todo queda marcado con correo @demo.nexo.test y se borra con
 -- supabase/demo/borrar_demo.sql
@@ -100,7 +100,7 @@ create or replace function pg_temp.demo_contacto(
 ) returns void language plpgsql as $$
 declare v_quien uuid;
 begin
-  v_quien := pg_temp.demo_como('cobranzas', sede_de_prestamo(p_prestamo));
+  v_quien := pg_temp.demo_como('asesor', sede_de_prestamo(p_prestamo));
   insert into notificaciones (cliente_id, prestamo_id, medio, comentario, fecha_contacto, registrado_por)
   select cliente_id, id, p_medio::medio_notificacion, p_comentario,
          now() - make_interval(days => p_dias), v_quien
@@ -142,7 +142,7 @@ begin
   c := pg_temp.demo_cliente('00000104', 'Jorge', 'Salazar Vega', '900000104', 'trujillo', 75);
   p := pg_temp.demo_prestamo(c, 3000, 10, 70);
   perform pg_temp.demo_pagar(p, 2);
-  perform pg_temp.demo_como('cobranzas', 'trujillo');
+  perform pg_temp.demo_como('asesor', 'trujillo');
   select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
   -- partes de la cuota (sirven con cualquier tasa): 40 % en efectivo (un decimal), 25 % por Yape y 20 % por transferencia
   select saldo into v_saldo_q from cuotas where id = q;
@@ -155,7 +155,7 @@ begin
   c := pg_temp.demo_cliente('00000105', 'Ana', 'Flores Paredes', '900000105', 'trujillo', 68);
   p := pg_temp.demo_prestamo(c, 1200, 6, 65);
   perform pg_temp.demo_pagar(p, 2);
-  perform pg_temp.demo_como('cobranzas', 'trujillo');
+  perform pg_temp.demo_como('asesor', 'trujillo');
   select id into q from cuotas where prestamo_id = p and saldo > 0 order by numero limit 1;
   perform registrar_pago(q, (select saldo from cuotas where id = q), hoy(), 'yape'::metodo_pago, '04519962');
 

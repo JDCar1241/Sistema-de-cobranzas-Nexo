@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { soles, fecha, hoyLima, pct, tceaDeMensual, estadoTexto } from '../lib/fmt';
 import { useConfirmar } from '../components/Confirmar.jsx';
 import { useSedes, nombreSede } from '../lib/sedes';
+import { consultarRuc } from '../lib/api';
 
 const redondear = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -21,6 +22,9 @@ export default function PrestamoNuevo() {
   const [cliente, setCliente] = useState(null);
   const [activo, setActivo] = useState(0);
   const [atrasos, setAtrasos] = useState([]);   // préstamos del cliente vencidos o en cobranza judicial
+  // Empresa: se vuelve a consultar SUNAT en cada préstamo (pudo darse de baja después de registrarse)
+  // { ruc, estado: 'buscando' | 'ok' | 'baja' | 'error', sunat, condicion, msg }
+  const [empresaSunat, setEmpresaSunat] = useState(null);
 
   const [monto, setMonto] = useState('');
   const [plazo, setPlazo] = useState('');
@@ -71,12 +75,30 @@ export default function PrestamoNuevo() {
     });
   }, []);
 
+  async function revisarEmpresa(c) {
+    if (c.tipo !== 'juridica' || !c.ruc) { setEmpresaSunat(null); return; }
+    setEmpresaSunat({ ruc: c.ruc, estado: 'buscando' });
+    try {
+      const r = await consultarRuc(c.ruc);
+      const d = r?.data ?? r ?? {};
+      const sunat = String(d.estado ?? '').toUpperCase();
+      const condicion = String(d.condicion ?? '').toUpperCase();
+      if (!sunat) throw new Error('SUNAT no devolvió el estado del RUC');
+      setEmpresaSunat((e) => (e?.ruc !== c.ruc ? e
+        : { ruc: c.ruc, estado: sunat === 'ACTIVO' ? 'ok' : 'baja', sunat, condicion }));
+    } catch (err) {
+      setEmpresaSunat((e) => (e?.ruc !== c.ruc ? e
+        : { ruc: c.ruc, estado: 'error', msg: err.message || 'No se pudo consultar SUNAT' }));
+    }
+  }
+
   async function elegir(c) {
     setCliente(c);
     setResultados([]);
     setQ('');
     setError('');
     setAtrasos([]);
+    revisarEmpresa(c);
     if (c.otra_sede) {
       // Cliente de otra sede: capital activo y atrasos los da la base (34_prestamos_otras_sedes.sql)
       const { data: d } = await supabase.rpc('cliente_para_prestamo', { p_cliente_id: c.id });
@@ -101,6 +123,8 @@ export default function PrestamoNuevo() {
     supabase.from('clientes').select('id, tipo, dni, ruc, nombre_mostrar')
       .eq('id', clienteInicial).single()
       .then(({ data }) => { if (data) elegir(data); });
+    // solo al llegar con un cliente elegido (desde Registrar cliente)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clienteInicial]);
 
   useEffect(() => {
@@ -134,7 +158,8 @@ export default function PrestamoNuevo() {
   const condicionesValidas =
     montoNum > 0 && redondear(montoNum) === montoNum
     && Number.isInteger(plazoNum) && plazoNum >= 1 && plazoNum <= 60 && !!fechaIni;
-  const datosValidos = !!cliente && condicionesValidas && atrasos.length === 0;
+  const empresaOk = !empresaSunat || empresaSunat.estado === 'ok';   // persona natural: no aplica
+  const datosValidos = !!cliente && condicionesValidas && atrasos.length === 0 && empresaOk;
   // El contrato impreso vale para estas condiciones exactas
   const claveContrato = datosValidos ? `${cliente.id}|${montoNum}|${plazoNum}|${fechaIni}` : '';
   const urlContrato = (pdf) => `/prestamos/contrato-previo?${new URLSearchParams({
@@ -184,6 +209,9 @@ export default function PrestamoNuevo() {
     if (!Number.isInteger(plazoNum) || plazoNum < 1 || plazoNum > 60)
       return 'El número de cuotas debe ser un entero de 1 a 60.';
     if (atrasos.length > 0) return 'El cliente tiene préstamos con atraso: debe ponerse al día antes de recibir otro.';
+    if (empresaSunat?.estado === 'buscando') return 'Espera la consulta del RUC en SUNAT.';
+    if (empresaSunat?.estado === 'baja') return `La empresa está ${empresaSunat.sunat} en SUNAT: no se le puede prestar.`;
+    if (empresaSunat?.estado === 'error') return 'No se pudo confirmar en SUNAT que la empresa esté activa: vuelve a consultar.';
     if (!fechaIni) return 'Indica la fecha de otorgamiento.';
     if (excedeDia && !motivo.trim()) return 'Explica al gerente el motivo de la solicitud.';
     return '';
@@ -259,7 +287,7 @@ export default function PrestamoNuevo() {
   }
 
   function otro() {
-    setCliente(null); setActivo(0); setMonto(''); setPlazo(''); setMotivo('');
+    setCliente(null); setActivo(0); setEmpresaSunat(null); setMonto(''); setPlazo(''); setMotivo('');
     setFechaIni(hoyLima()); setError(''); setImpreso(''); setSolicitado(null); setForzarSolicitud(false);
   }
 
@@ -395,7 +423,29 @@ export default function PrestamoNuevo() {
                 <strong>Cupo del cliente {soles(disponible)}</strong>
               </div>
               <button type="button" className="btn btn-sec btn-auto btn-chico"
-                onClick={() => { setCliente(null); setActivo(0); setAtrasos([]); }}>Cambiar</button>
+                onClick={() => { setCliente(null); setActivo(0); setAtrasos([]); setEmpresaSunat(null); }}>Cambiar</button>
+            </div>
+          )}
+          {cliente && empresaSunat?.estado === 'buscando' && (
+            <p className="ayuda">Consultando en SUNAT si la empresa sigue activa…</p>
+          )}
+          {cliente && empresaSunat?.estado === 'ok' && (
+            <p className={`ayuda ${empresaSunat.condicion && empresaSunat.condicion !== 'HABIDO' ? 'txt-error' : 'txt-ok'}`}>
+              SUNAT hoy: {empresaSunat.sunat}{empresaSunat.condicion && ` · ${empresaSunat.condicion}`}
+              {empresaSunat.condicion && empresaSunat.condicion !== 'HABIDO' && '. Ojo: SUNAT no la ubica en su domicilio fiscal.'}
+            </p>
+          )}
+          {cliente && empresaSunat?.estado === 'baja' && (
+            <div className="alerta alerta-error" role="alert">
+              <strong>No se le puede otorgar el préstamo.</strong> La empresa figura <strong>{empresaSunat.sunat}</strong> en
+              SUNAT (cambió desde que se registró).
+            </div>
+          )}
+          {cliente && empresaSunat?.estado === 'error' && (
+            <div className="alerta alerta-error" role="alert">
+              No se pudo confirmar en SUNAT que la empresa esté activa ({empresaSunat.msg.replace(/\.$/, '')}).
+              A una empresa no se le presta sin verificarla.{' '}
+              <button type="button" className="btn-enlace" onClick={() => revisarEmpresa(cliente)}>Volver a consultar</button>
             </div>
           )}
           {cliente && atrasos.length > 0 && (

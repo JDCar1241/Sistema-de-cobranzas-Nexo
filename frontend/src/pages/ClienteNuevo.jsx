@@ -33,6 +33,8 @@ function leerRuc(resp) {
   return {
     razon_social: razon,
     direccion: d.direccion ?? d.domicilio_fiscal ?? '',
+    estado: String(d.estado ?? '').toUpperCase(),         // ACTIVO, BAJA DE OFICIO, BAJA DEFINITIVA…
+    condicion: String(d.condicion ?? '').toUpperCase(),   // HABIDO, NO HABIDO…
     representantes: Array.isArray(d.representantes) ? d.representantes : null,
   };
 }
@@ -112,6 +114,8 @@ export default function ClienteNuevo() {
   const nombreAMano = f.dni.length === 8 && dniManual === f.dni;
   // RUC 10: se marca solo si SUNAT confirma que la persona lo tiene y está activo
   const [rucSunat, setRucSunat] = useState({ estado: '', datos: null, msg: '' });   // '' | buscando | ok | error
+  // Empresa: estado y condición del RUC 20 en SUNAT. Solo se registra si está ACTIVO
+  const [empresaSunat, setEmpresaSunat] = useState({ ruc: '', estado: '', condicion: '' });
 
   async function marcarRuc(marcado) {
     if (!marcado) {
@@ -158,6 +162,7 @@ export default function ClienteNuevo() {
     const ruc = soloDigitos(e.target.value, 11);
     if (ruc === f.ruc) return;
     setF((p) => ({ ...p, ruc, rep_dni: '', rep_nombres: '', rep_apellidos: '', declara: false }));
+    setEmpresaSunat({ ruc: '', estado: '', condicion: '' });
     setReps([]);
     setRepManual(false);
     setAviso((a) => ({ ...a, rep_dni: '' }));
@@ -193,6 +198,7 @@ export default function ClienteNuevo() {
         if (problemaRuc(ruc)) throw new Error(problemaRuc(ruc));
         setReps([]);
         const r = leerRuc(await consultarRuc(ruc));
+        setEmpresaSunat({ ruc, estado: r.estado, condicion: r.condicion });
         setF((p) => (p.ruc !== ruc ? p : {   // si mientras tanto cambió el RUC, esta respuesta ya no sirve
           ...p,
           razon_social: r.razon_social,
@@ -235,6 +241,11 @@ export default function ClienteNuevo() {
     if (esEmpresa) {
       if (!/^20\d{9}$/.test(f.ruc)) return 'El RUC debe tener 11 dígitos y empezar con 20.';
       if (problemaRuc(f.ruc)) return `${problemaRuc(f.ruc)}.`;
+      // A una empresa no se le presta sin confirmar en SUNAT que existe y está activa
+      if (empresaSunat.ruc !== f.ruc || !empresaSunat.estado)
+        return 'Busca el RUC: la empresa se registra solo si SUNAT confirma que está activa.';
+      if (empresaSunat.estado !== 'ACTIVO')
+        return `La empresa está ${empresaSunat.estado} en SUNAT: no se puede registrar como cliente.`;
       if (!f.razon_social.trim()) return 'Falta la razón social.';
       if (!repManual && !reps.some((r) => r.documento === f.rep_dni))
         return 'Busca el RUC y elige uno de los representantes registrados en SUNAT.';
@@ -432,8 +443,21 @@ export default function ClienteNuevo() {
                 onChange={cambiarRuc} onBuscar={buscar} buscando={buscando} aviso={aviso} />
               <div className="campo">
                 <label htmlFor="razon_social">Razón social</label>
-                <input id="razon_social" value={f.razon_social} onChange={set('razon_social')} />
+                <input id="razon_social" value={f.razon_social} onChange={set('razon_social')}
+                  readOnly={empresaSunat.ruc === f.ruc && !!empresaSunat.estado} />
               </div>
+              {empresaSunat.ruc === f.ruc && empresaSunat.estado === 'ACTIVO' && (
+                <p className={`ayuda ${empresaSunat.condicion && empresaSunat.condicion !== 'HABIDO' ? 'txt-error' : 'txt-ok'}`}>
+                  SUNAT: {empresaSunat.estado}{empresaSunat.condicion && ` · ${empresaSunat.condicion}`}
+                  {empresaSunat.condicion && empresaSunat.condicion !== 'HABIDO'
+                    && '. Ojo: SUNAT no la ubica en su domicilio fiscal; evalúa bien antes de prestarle.'}
+                </p>
+              )}
+              {empresaSunat.ruc === f.ruc && empresaSunat.estado && empresaSunat.estado !== 'ACTIVO' && (
+                <div className="alerta alerta-error" role="alert">
+                  La empresa está <strong>{empresaSunat.estado}</strong> en SUNAT: no se puede registrar como cliente.
+                </div>
+              )}
             </section>
 
             <section className="bloque">

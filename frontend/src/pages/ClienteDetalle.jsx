@@ -58,7 +58,7 @@ export default function ClienteDetalle() {
       const ids = ps.map((p) => p.id);
       if (ids.length) {
         const { data: cs } = await supabase
-          .from('cuotas').select('*').in('prestamo_id', ids).order('numero');
+          .from('v_cuotas').select('*').in('prestamo_id', ids).order('numero');   // con la mora de hoy
         const porPrestamo = {};
         (cs || []).forEach((q) => { (porPrestamo[q.prestamo_id] ||= []).push(q); });
         setCuotas(porPrestamo);
@@ -274,13 +274,14 @@ export default function ClienteDetalle() {
                 {color !== 'negro' && color !== 'rojo' && <span className={`etiqueta-color etiqueta-${color}`}>{TEXTO_COLOR[color]}</span>}
                 <span>Capital {soles(p.monto_capital)}</span>
                 <span>Saldo {soles(p.saldo_pendiente)}</span>
+                {Number(p.mora_pendiente) > 0 && <span className="txt-error">Mora {soles(p.mora_pendiente)}</span>}
                 <span className="suave">{fecha(p.fecha_otorgamiento)} · {p.plazo_meses} cuotas</span>
               </summary>
 
               <div className="tabla-wrap tabla-interna">
                 <table className="tabla">
                   <thead>
-                    <tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th></tr>
+                    <tr><th>Cuota</th><th>Vence</th><th>Monto</th><th>Pagado</th><th>Saldo</th><th>Mora</th><th>A pagar</th></tr>
                   </thead>
                   <tbody>
                     {(cuotas[p.id] || []).map((q) => {
@@ -295,6 +296,15 @@ export default function ClienteDetalle() {
                           <td>{soles(q.monto)}</td>
                           <td>{soles(q.monto_pagado)}</td>
                           <td>{Number(q.saldo) === 0 ? <strong>✓ Pagada</strong> : soles(q.saldo)}</td>
+                          <td>
+                            {Number(q.mora) > 0 ? (
+                              <>
+                                <span className="txt-error">{soles(q.mora)}</span>
+                                <div className="suave chico">{q.dias_mora ?? q.dias_atraso} día(s) de mora</div>
+                              </>
+                            ) : '—'}
+                          </td>
+                          <td>{Number(q.saldo) === 0 ? '—' : <strong>{soles(Number(q.saldo) + Number(q.mora || 0))}</strong>}</td>
                         </tr>
                       );
                     })}

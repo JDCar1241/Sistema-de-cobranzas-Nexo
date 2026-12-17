@@ -56,6 +56,8 @@ export default function PrestamosLista({ enInicio = false }) {
   const [pagina, setPagina] = useState(0);
   const [total, setTotal] = useState(0);
   const [filas, setFilas] = useState([]);
+  // Próxima cuota por pagar de cada préstamo, con su mora (v_cuotas)
+  const [proxima, setProxima] = useState({});
   const [otras, setOtras] = useState([]);   // al buscar: préstamos de otras sedes (solo para verlos)
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -122,6 +124,15 @@ export default function PrestamosLista({ enInicio = false }) {
       else {
         setFilas(data);
         setTotal(count ?? data.length);
+        const ids = data.filter((p) => p.estado_actual !== 'cancelado').map((p) => p.id);
+        const { data: qs } = ids.length
+          ? await supabase.from('v_cuotas').select('prestamo_id, numero, monto, saldo, mora')
+            .in('prestamo_id', ids).gt('saldo', 0).order('numero')
+          : { data: [] };
+        if (cancelado) return;
+        const porPrestamo = {};
+        (qs || []).forEach((c) => { porPrestamo[c.prestamo_id] ||= c; });
+        setProxima(porPrestamo);
         // Si un pago sacó préstamos de la lista y la página quedó vacía, vuelve a la anterior
         if (!data.length && pagina > 0) setPagina((n) => n - 1);
       }
@@ -134,7 +145,7 @@ export default function PrestamosLista({ enInicio = false }) {
   const filtrar = (fn) => (v) => { fn(v); setPagina(0); };
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
 
-  const columnas = veTodas ? 9 : 8;
+  const columnas = veTodas ? 10 : 9;
 
   return (
     <div className={enInicio ? 'seccion' : 'pagina pagina-ancha'}>
@@ -203,7 +214,7 @@ export default function PrestamosLista({ enInicio = false }) {
           <thead>
             <tr>
               <th>Código</th><th>Cliente</th>{veTodas && <th>Sede</th>}<th>Otorgado</th><th>Capital</th>
-              <th>Total</th><th>Saldo</th><th>Próx. vencimiento</th><th>Estado</th>
+              <th>Total</th><th>Cuota a pagar</th><th>Saldo</th><th>Próx. vencimiento</th><th>Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -230,11 +241,9 @@ export default function PrestamosLista({ enInicio = false }) {
                 </td>
                 <td>{soles(p.monto_capital)}</td>
                 <td>{soles(p.total_a_pagar)}</td>
+                <td><CuotaAPagar c={proxima[p.id]} /></td>
                 <td>
                   {soles(p.saldo_pendiente)}
-                  {p.estado_actual === 'vencido' && (
-                    <div className="txt-error chico">En mora {soles(p.saldo_vencido)}</div>
-                  )}
                   {Number(p.mora_pendiente) > 0 && (
                     <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>
                   )}
@@ -281,6 +290,7 @@ export default function PrestamosLista({ enInicio = false }) {
                   </td>
                   <td>{soles(p.monto_capital)}</td>
                   <td>{soles(p.total_a_pagar)}</td>
+                  <td>—</td>
                   <td>
                     {soles(p.saldo_pendiente)}
                     {Number(p.mora_pendiente) > 0 && <div className="txt-error chico">Mora {soles(p.mora_pendiente)}</div>}
@@ -310,5 +320,21 @@ export default function PrestamosLista({ enInicio = false }) {
         </div>
       )}
     </div>
+  );
+}
+
+// Lo que hay que pagar de la próxima cuota: lo que falta de la cuota más su mora
+function CuotaAPagar({ c }) {
+  if (!c) return '—';
+  const mora = Number(c.mora || 0);
+  return (
+    <>
+      <strong>{soles(Number(c.saldo) + mora)}</strong>
+      <div className="suave chico">
+        Cuota {c.numero}: {soles(Number(c.saldo) < Number(c.monto) ? c.saldo : c.monto)}
+        {Number(c.saldo) < Number(c.monto) && ' (lo que falta)'}
+      </div>
+      {mora > 0 && <div className="txt-error chico">+ mora {soles(mora)}</div>}
+    </>
   );
 }

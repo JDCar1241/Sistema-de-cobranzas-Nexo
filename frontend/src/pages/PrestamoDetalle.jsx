@@ -40,6 +40,7 @@ export default function PrestamoDetalle() {
   const [avisoEnlace, setAvisoEnlace] = useState(null);
   const [version, setVersion] = useState(0);          // se sube para volver a leer todo
   const [cli, setCli] = useState(null);                // tipo y RUC del cliente: para emitir su comprobante (40)
+  const [redondeos, setRedondeos] = useState([]);      // céntimos del efectivo que pasaron de una cuota a otra (47)
   const recargar = () => setVersion((v) => v + 1);
 
   const verPagos = VEN_PAGOS.includes(rol);
@@ -61,6 +62,9 @@ export default function PrestamoDetalle() {
       let { data: cs, error: eq } = await supabase.from('v_cuotas').select('*').eq('prestamo_id', id).order('numero');
       if (eq) ({ data: cs } = await supabase.from('cuotas').select('*').eq('prestamo_id', id).order('numero'));
       setCuotas(cs || []);
+      // sin 47_efectivo_un_decimal.sql la tabla no existe: no se muestra nada
+      supabase.from('redondeos_efectivo').select('*').eq('prestamo_id', id)
+        .then(({ data: rs }) => setRedondeos(rs || []));
       setCargando(false);
     })();
   }, [id, version]);
@@ -205,6 +209,22 @@ export default function PrestamoDetalle() {
                     <td>
                       {soles(q.monto)}
                       {conAdelanto.has(q.numero) && <div className="suave chico">incluye adelanto</div>}
+                      {redondeos.filter((r) => r.cuota_destino === q.id).map((r) => (
+                        <div key={`d-${r.id}`} className="suave chico">
+                          {r.tipo === 'descuento'
+                            ? <>descuento de {soles(r.monto)} (sobró en la cuota {cuotas.find((c) => c.id === r.cuota_origen)?.numero})</>
+                            : <>incluye {soles(r.monto)} de la cuota {cuotas.find((c) => c.id === r.cuota_origen)?.numero}</>}
+                        </div>
+                      ))}
+                      {redondeos.filter((r) => r.cuota_origen === q.id).map((r) => (
+                        <div key={`o-${r.id}`} className="suave chico">
+                          {r.tipo === 'descuento'
+                            ? <>sobraron {soles(r.monto)}: descuento en la cuota {cuotas.find((c) => c.id === r.cuota_destino)?.numero}</>
+                            : r.cuota_destino
+                            ? <>{soles(r.monto)} pasaron a la cuota {cuotas.find((c) => c.id === r.cuota_destino)?.numero}</>
+                            : <>{soles(r.monto)} asumidos por la empresa</>}
+                        </div>
+                      ))}
                     </td>
                     <td>{soles(q.monto_pagado)}</td>
                     <td>{soles(q.saldo)}</td>

@@ -488,10 +488,11 @@ select t.err('Varios medios no se pasan de la cuota', format($$select registrar_
 select t.ok('Si falla, no queda ningún pago (todo o nada)', (select count(*) from pagos where cuota_id = :'m2') = 0);
 select t.err('Más de cinco medios', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"efectivo","importe":1},{"metodo":"efectivo","importe":1},{"metodo":"efectivo","importe":1},{"metodo":"efectivo","importe":1},{"metodo":"efectivo","importe":1},{"metodo":"efectivo","importe":1}]')$$, :'m2'), 'entre uno y cinco');
 select t.err('Yape dividido sin N.º de operación', format($$select registrar_pago_dividido(%L, hoy(), '[{"metodo":"yape","importe":313.45}]')$$, :'m2'), 'operación');
+-- en efectivo, un solo decimal (47): los céntimos que faltan pasan a la cuota 3
 select t.ok('Mismo medio dos veces (efectivo + efectivo)',
   t.v(format($$select array_length(registrar_pago_dividido(%L, hoy(), jsonb_build_array(
     jsonb_build_object('metodo', 'efectivo', 'importe', 200),
-    jsonb_build_object('metodo', 'efectivo', 'importe', 113.45 + mora_pendiente(%L, hoy())))), 1)$$, :'m2', :'m2')) = '2');
+    jsonb_build_object('metodo', 'efectivo', 'importe', trunc((113.45 + mora_pendiente(%L, hoy())) * 10) / 10))), 1)$$, :'m2', :'m2')) = '2');
 select t.ok('Cuota 2 pagada', (select saldo from cuotas where id = :'m2') = 0);
 select t.ok('Efectivo + transferencia en una operación',
   t.v(format($$select array_length(registrar_pago_dividido(%L, hoy(), jsonb_build_array(
@@ -843,7 +844,7 @@ select t.ok('Trae lo necesario para cobrarlo',
   and (:'dc'::jsonb ->> 'telefono') = '987657070');
 select (:'dc'::jsonb -> 'cuotas' -> 0 ->> 'id')::uuid as oq1 \gset
 select t.ok('Calcula la mora de una cuota de otra sede', (mora_de_cuota(:'oq1') ->> 'saldo')::numeric = 313.45);
-select t.pagar(:'oq1', hoy(), '[{"metodo":"efectivo","importe":313.45}]') as ro \gset
+select t.pagar(:'oq1', hoy(), '[{"metodo":"yape","importe":313.45,"referencia":"YP-OTRA-SEDE-1"}]') as ro \gset
 select t.ok('Cobranzas Piura cobra la cuota de Trujillo', (select saldo from cuotas where id = :'oq1') = 0);
 select t.ok('...ve su constancia', (select count(*) from pagos where cuota_id = :'oq1') = 1);
 select t.ok('...ve su boleta', (select count(*) from comprobantes where id = (:'ro'::jsonb ->> 'comprobante')::uuid) = 1);
@@ -1145,6 +1146,75 @@ select t.ok('La cuota 1 vence 29 días después del préstamo (30 contando el d�
 select t.ok('Sin pagos, el día 360 desde la cuota impaga ya es judicial', es_extrajudicial(:'pj1') and fecha_extrajudicial(:'pj1') = hoy());
 select t.ok('El día 359 todavía no', not es_extrajudicial(:'pj2') and fecha_extrajudicial(:'pj2') = hoy() + 1);
 select t.ok('Los mensajes dicen 360 días', (select count(*) from pg_proc where prosrc like '%(1 año sin pagos)%') = 0);
+
+-- =====================================================================
+set t.grupo = '33 Efectivo con un solo decimal';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000100', 'Cliente', 'EFECTIVO', '987659100', 'trujillo') returning id as ce \gset
+-- 2 cuotas de S/ 706.13 + S/ 706.12 (préstamo de 1000 en 2 cuotas), la 1 vence en 29 días: sin mora
+select crear_prestamo(:'ce', 1000, hoy(), 2) as pe \gset
+reset role;
+select id as eq1, monto as em1 from cuotas where prestamo_id = :'pe' and numero = 1 \gset
+select id as eq2, monto as em2 from cuotas where prestamo_id = :'pe' and numero = 2 \gset
+set role authenticated; set test.uid = :'CT';
+select t.err('En efectivo no se aceptan céntimos sueltos',
+  format($$select pagar_cuota(%L, hoy(), '[{"metodo":"efectivo","importe":100.05}]')$$, :'eq1'), 'un solo decimal');
+select t.ok('Con un decimal sí', t.v(format($$select pagar_cuota(%L, hoy(), '[{"metodo":"efectivo","importe":100.50}]')$$, :'eq1')) is not null);
+-- a la cuota 1 le faltan ahora (monto − 100.50); se paga todo menos los céntimos sueltos
+select (trunc((:em1 - 100.50) * 10) / 10)::numeric(12,2) as resto1, (:em1 - 100.50 - trunc((:em1 - 100.50) * 10) / 10)::numeric(12,2) as cent1 \gset
+select pagar_cuota(:'eq1', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', :resto1)));
+select t.ok('La cuota queda pagada aunque falten céntimos', (select saldo = 0 from cuotas where id = :'eq1'));
+select t.ok('...y esos céntimos pasan a la cuota siguiente', (select monto = :em2 + :cent1 from cuotas where id = :'eq2'));
+select t.ok('La deuda total no cambia', (select saldo_pendiente from prestamos where id = :'pe') = (select sum(saldo) from cuotas where prestamo_id = :'pe'));
+select t.ok('Queda registrado el traslado', (select count(*) from redondeos_efectivo where cuota_origen = :'eq1' and cuota_destino = :'eq2' and monto = :cent1) = 1);
+-- última cuota: la empresa asume los céntimos
+select (select saldo from cuotas where id = :'eq2') as saldo2 \gset
+select pagar_cuota(:'eq2', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', trunc(:saldo2 * 10) / 10)));
+select t.ok('Última cuota: queda pagada y el préstamo se cancela',
+  (select saldo = 0 from cuotas where id = :'eq2') and (select estado = 'cancelado' and saldo_pendiente = 0 from prestamos where id = :'pe'));
+select t.ok('...la empresa asume la diferencia (sin cuota destino)',
+  (select count(*) from redondeos_efectivo where cuota_origen = :'eq2' and cuota_destino is null and monto = :saldo2 - trunc(:saldo2 * 10) / 10) = 1);
+select t.ok('Con otro medio no hay redondeo: Yape puede pagar céntimos', t.v($$select count(*) from redondeos_efectivo r join pagos g on g.id = r.pago_id where g.metodo <> 'efectivo'$$) = '0');
+reset role;
+
+-- =====================================================================
+set t.grupo = '34 Efectivo: pagar hasta los 10 céntimos de arriba';
+set role authenticated; set test.uid = :'AT';
+insert into clientes (tipo, dni, nombres, apellidos, telefono, sede)
+values ('natural', '10000101', 'Cliente', 'HACIA ARRIBA', '987659101', 'trujillo') returning id as ch \gset
+select crear_prestamo(:'ch', 1000, hoy(), 3) as ph \gset
+reset role;
+select id as hq1, saldo as hs1 from cuotas where prestamo_id = :'ph' and numero = 1 \gset
+select id as hq2, monto as hm2 from cuotas where prestamo_id = :'ph' and numero = 2 \gset
+select id as hq3 from cuotas where prestamo_id = :'ph' and numero = 3 \gset
+select t.ok('La cuota 1 tiene céntimos sueltos (para la prueba)', round(:hs1 * 100)::int % 10 <> 0);
+select ceil(:hs1 * 10) / 10 as arriba1, ceil(:hs1 * 10) / 10 - :hs1 as sobra1 \gset
+set role authenticated; set test.uid = :'CT';
+select t.err('No más de los 10 céntimos de arriba',
+  format($$select pagar_cuota(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', %s)))$$, :'hq1', :arriba1 + 0.10), 'supera');
+select pagar_cuota(:'hq1', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', :arriba1))) as rh \gset
+select t.ok('Pagar hacia arriba deja la cuota pagada', (select saldo = 0 from cuotas where id = :'hq1'));
+select t.ok('...el pago queda por lo que se debía', (select importe = :hs1 from pagos where id = (:'rh'::jsonb -> 'pagos' ->> 0)::uuid));
+select t.ok('...y el sobrante se descuenta de la cuota siguiente', (select monto = :hm2 - :sobra1 from cuotas where id = :'hq2'));
+select t.ok('...y de lo que debe el préstamo', (select saldo_pendiente from prestamos where id = :'ph') = (select sum(saldo) from cuotas where prestamo_id = :'ph'));
+select t.ok('Queda anotado como descuento', (select count(*) from redondeos_efectivo where cuota_origen = :'hq1' and cuota_destino = :'hq2' and tipo = 'descuento' and monto = :sobra1) = 1);
+reset role;
+-- última cuota: se paga la 2 entera y la 3 solo acepta hacia abajo
+set role authenticated; set test.uid = :'CT';
+select pagar_cuota(:'hq2', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'yape', 'importe', saldo, 'referencia', 'YP-ARRIBA-2'))) from cuotas where id = :'hq2';
+reset role;
+select saldo as hs3 from cuotas where id = :'hq3' \gset
+set role authenticated; set test.uid = :'CT';
+select t.ok('La última cuota tiene céntimos sueltos (para la prueba)', round(:hs3 * 100)::int % 10 <> 0);
+select t.err('En la última cuota no se paga hacia arriba',
+  format($$select pagar_cuota(%L, hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', %s)))$$, :'hq3', ceil(:hs3 * 10) / 10), 'última cuota');
+select pagar_cuota(:'hq3', hoy(), jsonb_build_array(jsonb_build_object('metodo', 'efectivo', 'importe', trunc(:hs3 * 10) / 10)));
+select t.ok('...hacia abajo sí: la empresa asume los céntimos y el préstamo se cancela',
+  (select estado = 'cancelado' from prestamos where id = :'ph')
+  and (select count(*) from redondeos_efectivo where cuota_origen = :'hq3' and tipo = 'asumido') = 1);
+reset role;
+select t.ok('Los redondeos anteriores quedan con su tipo', (select bool_and((tipo = 'asumido') = (cuota_destino is null)) from redondeos_efectivo));
 
 -- ---------- Resultado ----------
 \o

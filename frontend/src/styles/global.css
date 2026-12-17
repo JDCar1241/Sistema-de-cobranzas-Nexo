@@ -939,3 +939,8 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .elegir-comprobante .alerta, .elegir-comprobante .ayuda { margin: 0; }
 .elegir-acciones { display: flex; gap: .6rem; align-items: center; }
 .elegir-comprobante.compacto { white-space: normal; min-width: 200px; }
+
+/* ---------- Efectivo: los dos montos posibles (48_efectivo_hacia_arriba.sql) ---------- */
+.opciones-efectivo { display: flex; flex-direction: column; gap: .35rem; margin: -.25rem 0 .6rem; }
+.opciones-efectivo-botones { display: flex; flex-wrap: wrap; gap: .5rem; }
+.opciones-efectivo .btn.activo { border-color: var(--pri-900); box-shadow: inset 0 0 0 1px var(--pri-900); }

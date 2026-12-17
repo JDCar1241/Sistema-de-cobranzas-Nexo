@@ -150,6 +150,8 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `44_comprobante_despues_del_pago.sql` | El pago ya no emite el comprobante solo: después de cobrar, el cliente pide boleta o factura. Empresa → factura con su RUC; persona natural → para factura da su RUC 10 en caja, que se valida y queda en su ficha (con `registrar_ruc_para_factura` del 40). Quita otra vez la emisión automática que restauró el 42; emitido el comprobante, la pantalla lo envía a SUNAT. Si no elige en ese momento, se emite después desde el historial |
 | `45_mora_compuesta.sql` | La mora es el 1 % diario sobre lo que falta pagar de la cuota más la mora acumulada (compuesta: 100 → 1.00, luego 1.01…). Tras un abono se pausa hasta el siguiente vencimiento y después corre sobre lo que quedó (reemplaza a la regla de la 30) |
 | `46_judicial_360_dias.sql` | El préstamo pasa a cobranza judicial el día 360 (no a "1 año") desde el último abono o desde el vencimiento de la cuota impaga más antigua. Ej.: préstamo del 22/11/2025 sin pagos → judicial el 16/12/2026 |
+| `47_efectivo_un_decimal.sql` | En efectivo se cobra con un solo decimal (no hay monedas de 1 céntimo). Si al pagar en efectivo faltan menos de S/ 0.10, la cuota queda pagada y esos céntimos pasan a la cuota siguiente; si es la última, la empresa los asume. Cada caso queda en `redondeos_efectivo` |
+| `48_efectivo_hacia_arriba.sql` | En efectivo, si lo que falta tiene céntimos sueltos (S/ 2.16), el cliente elige: S/ 2.10 (los céntimos pasan a la cuota siguiente) o S/ 2.20 (el sobrante se descuenta de la cuota siguiente). En la última cuota solo hacia abajo. `redondeos_efectivo` anota el tipo: traslado, asumido o descuento |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

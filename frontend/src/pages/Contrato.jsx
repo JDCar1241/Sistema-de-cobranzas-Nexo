@@ -210,7 +210,7 @@ export default function Contrato() {
           EL MUTUANTE entregará, por los intereses y la mora que comprenda, el comprobante de pago que
           corresponda (boleta de venta o factura). Cada cuota (interés y capital) incluye el IGV; la mora no está gravada. Cada
           pago se aplica primero a la mora, luego al interés y por último al capital de la cuota. Cada cuota puede pagarse
-          en uno o varios pagos, empezando por la cuota pendiente más antigua.
+          en uno o varios pagos, empezando por la cuota pendiente más antigua. Los pagos en efectivo se hacen con un solo decimal, porque ya no circulan monedas de un céntimo: si para completar una cuota faltan menos de S/ 0.10, EL MUTUATARIO puede pagar el monto inmediato inferior (la diferencia se suma a la cuota siguiente y, si es la última cuota, EL MUTUANTE la asume) o el inmediato superior (lo que sobre se descuenta de la cuota siguiente; en la última cuota no se admite).
         </p>
 
         <h2>Quinta: pago antes del vencimiento</h2>

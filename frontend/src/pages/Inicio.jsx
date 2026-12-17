@@ -77,9 +77,9 @@ export default function Inicio() {
   const accesos = RUTAS.filter((r) => r.roles.includes(rol));
   // Quien cobra ve en el Inicio la lista de préstamos por cobrar, con buscador y filtros
   const cobra = ['administrador', 'asesor'].includes(rol);
-  // El asesor tiene lo demás en el menú: aquí solo sus dos atajos
+  // El asesor tiene lo demás en el menú: aquí solo sus atajos
   const atajos = rol === 'asesor'
-    ? accesos.filter((r) => ['prestamos/nuevo', 'solicitudes'].includes(r.path))
+    ? accesos.filter((r) => ['clientes/nuevo', 'prestamos/nuevo', 'solicitudes'].includes(r.path))
     : accesos;
   const nuevos = accesos.filter((r) => r.path.endsWith('/nuevo'));
   const secciones = accesos.filter((r) => !r.path.endsWith('/nuevo'));

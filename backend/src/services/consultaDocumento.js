@@ -1,19 +1,43 @@
 // ÚNICO archivo que conoce al proveedor (apiperu.dev).
+// Acepta varios tokens y guarda lo consultado para gastar menos del plan.
 // Para cambiar de proveedor solo se modifica este archivo.
 import { env } from '../config/env.js';
 import { HttpError } from '../utils/HttpError.js';
 
 const BASE = 'https://apiperu.dev/api';
 
-async function llamar(ruta, cuerpo) {
-  let resp;
+// Varios tokens separados por coma (APIPERU_TOKEN=tok1,tok2): cuando uno agota
+// su plan (100 consultas en el plan gratis) se pasa al siguiente.
+const TOKENS = String(env.apiperuToken || '').split(',').map((t) => t.trim()).filter(Boolean);
+const agotadoHasta = new Map();   // token -> momento en que se vuelve a probar
+const PAUSA_AGOTADO = 6 * 60 * 60 * 1000;   // 6 h
+
+// Lo ya consultado no se vuelve a pedir (cada consulta gasta del plan).
+// El DNI no cambia; el estado del RUC sí, por eso dura menos.
+const cache = new Map();
+const DURACION = { dni: 30 * 24 * 3600e3, ruc: 6 * 3600e3, 'ruc-representantes': 24 * 3600e3 };
+const MAX_CACHE = 3000;
+
+function desdeCache(clave) {
+  const c = cache.get(clave);
+  if (!c) return null;
+  if (c.vence < Date.now()) { cache.delete(clave); return null; }
+  return c.data;
+}
+
+function guardarCache(clave, ruta, data) {
+  if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);   // el más antiguo
+  cache.set(clave, { data, vence: Date.now() + (DURACION[ruta] ?? 3600e3) });
+}
+
+async function pedir(ruta, cuerpo, token) {
   try {
-    resp = await fetch(`${BASE}/${ruta}`, {
+    return await fetch(`${BASE}/${ruta}`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.apiperuToken}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(10000),
@@ -21,20 +45,36 @@ async function llamar(ruta, cuerpo) {
   } catch {
     throw new HttpError(502, 'No se pudo contactar al servicio de consulta. Ingresa los datos manualmente.');
   }
+}
 
-  if (resp.status === 401 || resp.status === 403) {
-    console.error('[apiperu] Token rechazado (revisa APIPERU_TOKEN o tu plan)');
-    throw new HttpError(502, 'El servicio de consulta no está disponible. Ingresa los datos manualmente.');
-  }
-  if (resp.status === 429) {
-    throw new HttpError(429, 'Se alcanzó el límite de consultas. Intenta más tarde o ingresa los datos manualmente.');
+async function llamar(ruta, cuerpo) {
+  const clave = `${ruta}:${JSON.stringify(cuerpo)}`;
+  const guardado = desdeCache(clave);
+  if (guardado) return guardado;
+
+  const ahora = Date.now();
+  const disponibles = TOKENS.filter((t) => !(agotadoHasta.get(t) > ahora));
+  if (!disponibles.length) {
+    throw new HttpError(429, 'Se acabaron las consultas a RENIEC/SUNAT del plan. Avisa al administrador para que agregue un token nuevo.');
   }
 
-  const json = await resp.json().catch(() => null);
-  if (!json?.success || !json?.data) {
-    throw new HttpError(404, 'No se encontraron datos. Puedes ingresarlos manualmente.');
+  for (const token of disponibles) {
+    const resp = await pedir(ruta, cuerpo, token);
+    if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
+      const cuerpoError = await resp.json().catch(() => null);
+      const agotado = resp.status !== 429 || cuerpoError?.code === 'PLAN_LIMIT_REACHED';
+      console.error(`[apiperu] token …${token.slice(-4)} ${resp.status} ${cuerpoError?.code || ''}: se prueba el siguiente`);
+      if (agotado) agotadoHasta.set(token, ahora + PAUSA_AGOTADO);
+      continue;
+    }
+    const json = await resp.json().catch(() => null);
+    if (!json?.success || !json?.data) {
+      throw new HttpError(404, 'No se encontraron datos. Puedes ingresarlos manualmente.');
+    }
+    guardarCache(clave, ruta, json.data);
+    return json.data;
   }
-  return json.data;
+  throw new HttpError(429, 'Se acabaron las consultas a RENIEC/SUNAT del plan. Avisa al administrador para que agregue un token nuevo.');
 }
 
 export async function consultarDni(dni) {

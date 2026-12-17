@@ -814,6 +814,13 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 .tabla tbody tr.fila-amarillo td:first-child { box-shadow: inset 4px 0 0 var(--sem-amarillo); }
 .tabla tbody tr.fila-verde td:first-child    { box-shadow: inset 4px 0 0 var(--sem-verde); }
 .tabla tbody tr.fila-rojo a, .tabla tbody tr.fila-amarillo a, .tabla tbody tr.fila-verde a { color: inherit; }
+/* Un solo color por fila: las etiquetas toman el color de la fila (pedido del profesor) */
+.tabla tbody tr.fila-rojo .badge, .tabla tbody tr.fila-amarillo .badge,
+.tabla tbody tr.fila-verde .badge, .tabla tbody tr.fila-negro .badge {
+  background: transparent; color: inherit; border-color: currentColor;
+}
+.tabla tbody tr.fila-rojo .txt-error, .tabla tbody tr.fila-amarillo .txt-error,
+.tabla tbody tr.fila-verde .txt-error, .tabla tbody tr.fila-negro .txt-error { color: inherit; font-weight: 600; }
 .tabla tbody tr.fila-rojo:hover     { background: #fbdcd8; }
 .tabla tbody tr.fila-amarillo:hover { background: #ffefa8; }
 .tabla tbody tr.fila-verde:hover    { background: #d4ecd6; }
@@ -915,7 +922,8 @@ dialog.confirmar .acciones { margin-top: 1rem; }
 /* ---------- Préstamos de otras sedes en la búsqueda ---------- */
 .fila-separador td { background: var(--superficie-2); padding-top: .6rem; padding-bottom: .6rem; }
 .fila-otra-sede td { opacity: .85; }
-.badge-otra-sede { background: #eef1ff; color: #3b4aa8; border: 1px solid #cfd6ff; margin-top: .25rem; }
+/* Sede de otro préstamo: solo en negrita, sin color propio (el color es solo del estado) */
+.badge-otra-sede { background: none; color: inherit; border: none; padding: 0; font-weight: 700; margin-top: .25rem; }
 
 /* ---------- QR: pantalla completa y pago recibido ---------- */
 .qr-acciones { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin-top: .35rem; }

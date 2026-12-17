@@ -404,6 +404,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--acento); box-s
 .celda-acciones > * + * { margin-left: 1rem; }
 .check { display: flex; gap: .5rem; align-items: center; font-weight: 600; }
 .check input { width: 18px; height: 18px; margin: 0; }
+.declaracion-jurada p { background: var(--fondo-suave, #f5f6f7); border-left: 3px solid currentColor; padding: .6rem .8rem; border-radius: 6px; line-height: 1.5; }
 .fila-form td { background: var(--superficie-2); }
 .filtro-fechas { display: flex; gap: 1rem; flex-wrap: wrap; }
 .filtro-fechas label { display: flex; gap: .5rem; align-items: center; margin: 0; }

@@ -156,6 +156,7 @@ En **SQL Editor**, ejecuta los archivos de `supabase/` en orden:
 | `50_asesor_y_cobranzas_un_solo_cargo.sql` | Asesor y cobranzas pasan a ser un solo cargo: el asesor registra clientes y préstamos, y también cobra (pagos, links, comprobantes y gestiones de cobranza). Los usuarios de cobranzas pasan a asesor con su misma sede |
 | `51_redondeo_a_favor_del_cliente.sql` | Efectivo: no se cobra de más (Código de Protección al Consumidor). Una cuota de S/ 2.16 se cobra S/ 2.10, no S/ 2.20; los S/ 0.06 pasan a la cuota siguiente (en la última los asume la empresa). Reemplaza 48 |
 | `52_buscar_por_dni_ruc.sql` | Los préstamos de otras sedes también se encuentran por DNI o RUC del cliente (buscador del Inicio y de Préstamos) |
+| `53_reclamos_sin_asesor.sql` | El Libro de Reclamaciones solo lo ven y responden el administrador y el gerente (el asesor ya no) |
 
 El archivo `03` no existe: fue reemplazado por el `04`.
 

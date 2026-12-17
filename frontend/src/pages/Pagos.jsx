@@ -513,7 +513,7 @@ export default function Pagos() {
       mensaje: textoRedondeo
         ? `${textoRedondeo} Un pago registrado no se puede editar ni borrar.`
         : soloMora
-        ? `Todo el pago va a la mora: ${moraQueda > 0 ? `quedan ${soles(moraQueda)} de mora` : 'la mora queda pagada'} y la cuota sigue en ${soles(saldoCuota)}. La mora sigue corriendo hasta que se abone a la cuota. Un pago registrado no se puede editar ni borrar.`
+        ? `Todo el pago va a la mora: ${moraQueda > 0 ? `quedan ${soles(moraQueda)} de mora` : 'la mora queda pagada'} y la cuota sigue en ${soles(saldoCuota)}. La mora se detiene hasta el próximo vencimiento. Un pago registrado no se puede editar ni borrar.`
         : quedara > 0
         ? `Es un pago parcial: la cuota quedará con ${soles(quedara)} y se puede completar con más pagos después.${abonoChico
           ? ` Como abona menos del ${abonoMinPct} % de la cuota (${soles(minimoAbono)}), la mora no se detiene.` : ''} Un pago registrado no se puede editar ni borrar.`

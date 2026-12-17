@@ -547,7 +547,8 @@ select registrar_pago(:'mq1', 20, hoy(), 'efectivo') as pgm0 \gset
 select t.ok('Un pago menor a la mora va todo a la mora (61)',
   (select mora = 20 and importe = 0 from pagos where id = :'pgm0') and (select saldo from cuotas where id = :'mq1') = 313.45);
 select t.ok('...la mora pendiente baja a 12.79', mora_pendiente(:'mq1', hoy()) = 12.79);
-select t.ok('...no cuenta como abono a la cuota (no pausa la mora ni reinicia judicial)', (select count(*) from abonos_de_cuota(:'mq1')) = 0);
+select t.ok('...y detiene la mora hasta el siguiente vencimiento', mora_pendiente(:'mq1', hoy() + 5) = 12.79);
+select t.ok('...pero no reinicia los 360 días para judicial', fecha_extrajudicial(:'pm1') = (select fecha_vencimiento from cuotas where id = :'mq1') + 360);
 select t.ok('...y los S/ 20 en efectivo entran a la caja', (select monto from caja_movimientos where pago_id = :'pgm0') = 20);
 select registrar_pago(:'mq1', 313.45, hoy(), 'efectivo') as pgm \gset
 select t.ok('Lo recibido cubre primero la mora y el resto va a la cuota',

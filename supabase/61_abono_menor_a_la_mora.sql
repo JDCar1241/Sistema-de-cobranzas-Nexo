@@ -9,8 +9,9 @@
 --        la cuota sigue en S/ 100.
 --  1. pagos: importe (lo que va a la cuota) puede ser 0 si el pago es solo de mora.
 --  2. registrar_pago(): sin la regla "debe cubrir la mora y parte de la cuota".
---  3. Un pago solo de mora NO es un abono a la cuota: no pausa la mora ni
---     reinicia el conteo de los 360 días para cobranza judicial.
+--  3. Un pago solo de mora también detiene la mora hasta el siguiente
+--     vencimiento (como un abono a la cuota), pero NO reinicia el conteo de
+--     los 360 días para cobranza judicial: eso solo lo hace un abono a la cuota.
 --  4. Caja: un cobro en efectivo suma todo lo recibido, mora incluida
 --     (antes solo sumaba lo que iba a la cuota).
 -- =====================================================================
@@ -132,20 +133,36 @@ end $$;
 revoke all on function registrar_pago(uuid, numeric, date, metodo_pago, text) from public, anon;
 grant execute on function registrar_pago(uuid, numeric, date, metodo_pago, text) to authenticated;
 
--- ---------- 3. Solo los abonos a la cuota pausan la mora y cuentan para judicial ----------
+-- ---------- 3. Un pago solo de mora también detiene la mora ----------
 create or replace function abonos_de_cuota(p_cuota_id uuid)
 returns table (fecha_pago date, abono numeric, completa boolean, valido boolean)
 language sql stable set search_path = public as $$
   select g.fecha_pago, sum(g.importe), bool_or(g.saldo_cuota = 0),
          bool_or(g.saldo_cuota = 0)
+           or (sum(g.importe) = 0 and sum(g.mora) > 0)                      -- 61: pago solo de mora
            or sum(g.importe) >= c.monto * coalesce((select valor from configuracion
                                                      where clave = 'abono_minimo_pct'), 0) / 100
     from pagos g join cuotas c on c.id = g.cuota_id
-   where g.cuota_id = p_cuota_id and not g.es_adelanto and g.importe > 0   -- 61: sin pagos solo de mora
+   where g.cuota_id = p_cuota_id and not g.es_adelanto
    group by g.fecha_pago, c.monto
 $$;
 revoke all on function abonos_de_cuota(uuid) from public, anon;
 grant execute on function abonos_de_cuota(uuid) to authenticated, service_role;
+
+-- Los 360 días para cobranza judicial cuentan desde el último abono A LA CUOTA
+-- (igual que en 46): un pago solo de mora no los reinicia
+create or replace function fecha_extrajudicial(p_prestamo_id uuid) returns date
+language sql stable set search_path = public as $$
+  select greatest(
+           (select max(a.fecha_pago) from cuotas q cross join lateral abonos_de_cuota(q.id) a
+             where q.prestamo_id = p.id and a.valido and a.abono > 0),
+           (select max(g.fecha_pago) from pagos g where g.prestamo_id = p.id and g.es_adelanto),
+           (select min(q.fecha_vencimiento) from cuotas q where q.prestamo_id = p.id and q.saldo > 0)
+         ) + 360
+    from prestamos p
+   where p.id = p_prestamo_id and p.estado = 'activo'
+     and exists (select 1 from cuotas q where q.prestamo_id = p.id and q.saldo > 0)
+$$;
 
 -- ---------- 4. Caja: entra todo lo cobrado en efectivo (cuota + mora) ----------
 create or replace function caja_cobro() returns trigger

@@ -562,6 +562,9 @@ export default function Pagos() {
     setHecho({ pagos: gs || [], comprobante: comp, importe: suma, mora: Math.min(suma, mora), saldoPrestamo: Math.round((Number(gs?.[gs.length - 1]?.saldo_prestamo ?? 0) - (esUltima ? redondeo : 0)) * 100) / 100,
       saldoCuota: redondeo > 0 ? 0 : quedara, textoRedondeo,
       esEmpresa: prestamo.es_empresa, ruc: prestamo.ruc });
+    // El aviso "Pago registrado" (y la boleta o factura) está arriba de la página
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('main')?.scrollTo?.({ top: 0, behavior: 'smooth' });
 
     await cargarPrestamo(prestamo.id);
     cargarRecientes();

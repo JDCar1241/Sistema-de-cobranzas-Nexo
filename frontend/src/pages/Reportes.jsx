@@ -4,6 +4,7 @@ import { soles, fecha, hoyLima, METODO, METODOS_ACTUALES, cobrado, descargarCsv,
 import { traerTodo } from '../lib/traerTodo';
 import { useVeTodas } from '../lib/sedes';
 import SelectorSede from '../components/SelectorSede.jsx';
+import CampoFecha from '../components/CampoFecha.jsx';
 
 export default function Reportes() {
   const hoy = hoyLima();
@@ -108,8 +109,8 @@ export default function Reportes() {
 
         {tipo === 'pagos' ? (
           <div className="filtro-fechas">
-            <label>Desde <input type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} /></label>
-            <label>Hasta <input type="date" value={hasta} max={hoy} onChange={(e) => setHasta(e.target.value)} /></label>
+            <label>Desde <CampoFecha value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} /></label>
+            <label>Hasta <CampoFecha value={hasta} max={hoy} onChange={(e) => setHasta(e.target.value)} /></label>
           </div>
         ) : (
           <div className="segmentado" role="group" aria-label="Estado">

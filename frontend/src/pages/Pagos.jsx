@@ -43,6 +43,59 @@ function EnlaceComprobante({ comprobante, boton = false }) {
   );
 }
 
+// Detalle del pago, igual que en la boleta o factura: el IGV (18 %) va incluido en lo que se abona
+// a la cuota (39_igv_toda_la_cuota.sql) y la mora es inafecta (sin IGV)
+function DetallePago({ numero, aCuota, mora, dias, partes, montos, quedara }) {
+  const valorVenta = Math.round((aCuota / 1.18) * 100) / 100;
+  const igv = Math.round((aCuota - valorVenta) * 100) / 100;
+  const total = Math.round((aCuota + mora) * 100) / 100;
+  return (
+    <section className="bloque detalle-pago" aria-labelledby="detalle-pago-titulo">
+      <h2 id="detalle-pago-titulo">4. Detalle del pago</h2>
+      <table className="detalle-pago-tabla">
+        <tbody>
+          <tr>
+            <th scope="row">Cuota N.º {numero}</th>
+            <td>{soles(aCuota)}</td>
+          </tr>
+          <tr className="detalle-pago-sub">
+            <th scope="row">Valor de venta (sin IGV)</th>
+            <td>{soles(valorVenta)}</td>
+          </tr>
+          <tr className="detalle-pago-sub">
+            <th scope="row">IGV 18 % (incluido en la cuota)</th>
+            <td>{soles(igv)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Mora{dias > 0 ? ` (${dias} día(s), 1 % diario)` : ''} · inafecta, sin IGV</th>
+            <td className={mora > 0 ? 'txt-error' : ''}>{soles(mora)}</td>
+          </tr>
+          <tr className="detalle-pago-total">
+            <th scope="row">Total a pagar</th>
+            <td>{soles(total)}</td>
+          </tr>
+          {partes.length > 1 && partes.map((x, i) => (
+            <tr className="detalle-pago-sub" key={i}>
+              <th scope="row">{METODO[x.metodo]}</th>
+              <td>{soles(montos[i] || 0)}</td>
+            </tr>
+          ))}
+          {quedara > 0 && (
+            <tr className="detalle-pago-sub">
+              <th scope="row">La cuota queda con</th>
+              <td>{soles(quedara)}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <p className="ayuda">
+        {partes.length === 1 && <>Medio de pago: <strong>{METODO[partes[0].metodo]}</strong>. </>}
+        Lo que paga el cliente cubre primero la mora y el resto va a la cuota.
+      </p>
+    </section>
+  );
+}
+
 // Por qué el importe del medio no se puede cobrar en su recuadro (null si se puede)
 function problemaImporte(importe, mora, total) {
   if (!(importe > 0)) return 'Ingresa el importe.';
@@ -813,6 +866,12 @@ export default function Pagos() {
                 </p>
               )}
             </section>
+
+            {/* Para cualquier medio: con lo escrito, o la cuota completa si aún no hay importe */}
+            <DetallePago numero={pendiente.numero}
+              aCuota={suma > 0 ? Math.min(aCuota, saldoCuota) : saldoCuota}
+              mora={suma > 0 ? Math.min(suma, mora) : mora} dias={cobro.dias}
+              partes={partes} montos={montos} quedara={suma > 0 ? (redondeo > 0 ? 0 : quedara) : 0} />
 
             {error && <div className="alerta alerta-error" role="alert">{error}</div>}
             <div className="resumen-cobro">
